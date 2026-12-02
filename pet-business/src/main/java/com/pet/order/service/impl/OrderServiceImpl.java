@@ -64,9 +64,11 @@ import com.pet.pet.mapper.PetMapper;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -210,6 +212,16 @@ public class OrderServiceImpl implements OrderService {
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver businessHoursTargetResolver;
     private final RatingMapper ratingMapper;
+
+    /**
+     * 自身代理引用。
+     * <p>
+     * 批量兜底扫描要逐单开启独立事务（REQUIRES_NEW），直接调 this 会绕过 Spring 代理，
+     * 注解失效；注入自身代理才能让每笔订单真正独立提交/回滚。
+     */
+    @Lazy
+    @Autowired
+    private OrderService self;
 
     public OrderServiceImpl(OrderMapper orderMapper,
                             PaymentMapper paymentMapper,
@@ -534,6 +546,7 @@ public class OrderServiceImpl implements OrderService {
         order.setPickup_time_wsh(q.pickupTime());                                        // 宠物取回时间 / 服务结束
         order.setFinal_report_generated_wsh(0);                                          // 尚未生成 boarding report
 
+        // 落库
         orderMapper.insert(order);                                                       // 落库，拿到自增主键
 
         couponService.lockForOrder(ownerId, request.getUser_coupon_id_wsh(),             // 锁定优惠券到该订单
@@ -1069,7 +1082,7 @@ public class OrderServiceImpl implements OrderService {
         }
         BigDecimal subsidy = defaultMoney(order.getPlatform_subsidy_wsh());
         if (subsidy.compareTo(BigDecimal.ZERO) > 0) {
-            accountingService.debit(accountingService.systemUserId(), subsidy, reason + "_subsidy", order.getId_wsh(),
+            accountingService.debit(accountingService.systemUserId(), subsidy, "subsidy_refund", order.getId_wsh(),
                     "coupon", String.valueOf(order.getCoupon_id_wsh()),
                     reason + ":subsidy:" + order.getId_wsh(),
                     description + "回冲平台补贴 - " + order.getOrder_no_wsh(), null);
@@ -1159,11 +1172,10 @@ public class OrderServiceImpl implements OrderService {
      * 调用链：
      * OrderService.autoAcceptPaidOrdersIfTimeout()
      * ↓
-     * 查询超时payment记录 → 关联order → 遍历confirmPaidOrder()
+     * 扫超时 paid 订单 → 逐单 autoAcceptPaidOrderIfTimeout()（各自独立事务）
      *
      * @return 自动接单数量
      */
-    @Transactional
     @Override
     public int autoAcceptPaidOrdersIfTimeout() {
         LocalDateTime cutoff = LocalDateTime.now().minus(ACCEPT_TIMEOUT);
@@ -1176,21 +1188,18 @@ public class OrderServiceImpl implements OrderService {
                         .orderByAsc(PetOrder::getUpdated_at_wsh)
                         .last("LIMIT " + ACCEPT_TIMEOUT_SCAN_LIMIT));
         int accepted = 0;
+        // 本方法刻意不加事务：逐单走 autoAcceptPaidOrderIfTimeout 的 REQUIRES_NEW。
+        // 若整批共用一个事务，任一笔失败都会把事务标成 rollback-only，100 单全部回滚；
+        // 订单仍是 paid、updated_at 不变，下一轮又扫到同一批，永久自旋。
+        OrderService target = self == null ? this : self;
         for (PetOrder order : orders) {
             try {
-                boolean assigned = order.getKeeper_id_wsh() == null
-                        ? autoAssignOrCancel(order)
-                        : confirmPaidOrder(order);
-                if (assigned) {
+                if (target.autoAcceptPaidOrderIfTimeout(order.getOrder_no_wsh())) {
                     accepted++;
                     log.info("兜底扫描器自动接单, 订单编号: {}", order.getOrder_no_wsh());
                 }
             } catch (Exception e) {
                 log.warn("自动接单兜底扫描器处理失败: {}", order.getOrder_no_wsh(), e);
-                if (order.getKeeper_id_wsh() != null) {
-                    // 历史带负责人的订单没有自动分配兜底，必须在这里给它一个终态
-                    cancelPaidOrderForInvalidKeeper(order);
-                }
             }
         }
         return accepted;

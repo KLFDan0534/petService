@@ -212,6 +212,8 @@ class OrderAutoAcceptTimeoutTest {
 
         // 兜底扫描直接查订单表（status=paid 且 updated_at 早于阈值），不再从支付记录反查
         when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(order));
+        // 批量扫描逐单委托给单笔方法（各自独立事务），单笔方法按订单号重新查一次
+        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         when(keeperMapper.selectById(20L)).thenReturn(keeper);
         when(merchantMapper.selectById(10L)).thenReturn(futureBookingMerchant());
         when(qualificationService.listByOwner(QualificationService.OWNER_TYPE_KEEPER, 20L, false))

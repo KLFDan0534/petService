@@ -132,6 +132,7 @@ const TYPE_MAP = {
   payment: '订单支付',
   coupon_subsidy: '优惠券补贴',
   reject_subsidy: '补贴退回',
+  subsidy_refund: '补贴退回',
   tip: '打赏'
 }
 

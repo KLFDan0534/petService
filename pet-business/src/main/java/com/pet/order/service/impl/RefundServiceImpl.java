@@ -288,7 +288,7 @@ public class RefundServiceImpl implements RefundService {
         // 退款时必须单独撤回，不能从用户退款额里扣——那是用户实付之外的钱。
         BigDecimal subsidy = defaultMoney(order.getPlatform_subsidy_wsh());
         if (subsidy.compareTo(BigDecimal.ZERO) > 0) {
-            accountingService.debit(accountingService.systemUserId(), subsidy, "coupon_subsidy_refund", order.getId_wsh(),
+            accountingService.debit(accountingService.systemUserId(), subsidy, "subsidy_refund", order.getId_wsh(),
                 "coupon", String.valueOf(order.getCoupon_id_wsh()),
                 "refund:coupon-subsidy:" + refund.getId_wsh(),
                 "退款回冲平台优惠券补贴 - " + order.getOrder_no_wsh(), null);

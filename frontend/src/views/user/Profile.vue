@@ -396,7 +396,7 @@ const TYPE_MAP = {
   recharge: '充值', admin_adjust: '管理员调整', order_pay: '订单支付',
   order_refund: '退款', withdrawal: '提现', membership: '会员', tip: '打赏',
   membership_payment: '会员支付', payment: '订单支付',
-  coupon_subsidy: '优惠券补贴', reject_subsidy: '补贴退回',
+  coupon_subsidy: '优惠券补贴', reject_subsidy: '补贴退回', subsidy_refund: '补贴退回',
 }
 function typeLabel(t) { return TYPE_MAP[t.type_wsh] || t.business_type_wsh || t.type_wsh }
 function withdrawalBadge(status) {
