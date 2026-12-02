@@ -3,6 +3,10 @@ package com.pet.system.profile;
 /**
  * 【用户资料前置条件动作枚举】
  *
+ * 定义位置：pet-system/src/main/java/com/pet/system/profile/UserProfileAction.java。
+ * 实现形式：enum（全项目仅 2 个 enum，另一个为 StatusCode），不落库，无 DB 存储类型与 CHECK 概念。
+ * 合法值全集：ADD_PET / CREATE_ORDER / APPLY_MERCHANT / APPLY_KEEPER（共 4 个）。
+ *
  * 业务作用：
  * 定义需要特定用户资料（实名认证/手机绑定）前置条件的业务动作。
  * 由 UserProfileRequirementService 在校验时使用，确保用户在
@@ -26,13 +30,25 @@ package com.pet.system.profile;
  * requireRealName 和 requireBoundPhone 标志即可。
  */
 public enum UserProfileAction {
-    /** 【上传宠物】需要实名认证，不需要绑定手机 */
+    /**
+     * 值：ADD_PET("上传宠物", true, false)。业务含义：上传宠物动作，需实名认证、不需绑定手机。
+     * 触发角色/前置态/后继态：以业务代码为准（前置条件动作枚举，非状态流转）。
+     */
     ADD_PET("上传宠物", true, false),
-    /** 【下单】需要实名认证，并且需要绑定手机 */
+    /**
+     * 值：CREATE_ORDER("下单", true, true)。业务含义：下单动作，需实名认证且需绑定手机。
+     * 触发角色/前置态/后继态：以业务代码为准（前置条件动作枚举，非状态流转）。
+     */
     CREATE_ORDER("下单", true, true),
-    /** 【成为商家】需要实名认证，并且需要绑定手机 */
+    /**
+     * 值：APPLY_MERCHANT("成为商家", true, true)。业务含义：成为商家动作，需实名认证且需绑定手机。
+     * 触发角色/前置态/后继态：以业务代码为准（前置条件动作枚举，非状态流转）。
+     */
     APPLY_MERCHANT("成为商家", true, true),
-    /** 【成为看护者】需要实名认证，并且需要绑定手机 */
+    /**
+     * 值：APPLY_KEEPER("成为keeper", true, true)。业务含义：成为看护者动作，需实名认证且需绑定手机。
+     * 触发角色/前置态/后继态：以业务代码为准（前置条件动作枚举，非状态流转）。
+     */
     APPLY_KEEPER("成为keeper", true, true);
 
     private final String label;
@@ -61,7 +77,8 @@ public enum UserProfileAction {
 
     /**
      * 业务作用：标识执行该动作前是否要求已完成实名认证。
-     * 业务规则：仅 ADD_PET 为 false，其余三个动作为 true。
+     * 业务规则：四个动作均为 true（全部要求实名）。旧注释"仅 ADD_PET 为 false"与源码矛盾，
+     * 已按实际取值更正：ADD_PET 的 requireRealName 同为 true，仅 requireBoundPhone 为 false。
      */
     public boolean isRequireRealName() {
         return requireRealName;

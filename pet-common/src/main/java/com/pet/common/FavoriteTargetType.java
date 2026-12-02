@@ -6,9 +6,20 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Constants and utility methods for favorite target types.
- * Supports merchant, keeper, and service as valid target types
- * for the user's favorite/bookmark functionality.
+ * 【收藏对象类型常量与工具方法】
+ *
+ * 定义位置：pet-common/src/main/java/com/pet/common/FavoriteTargetType.java。
+ * 实现形式：final class + public static final String（非 enum），提供 normalize / isSupported /
+ * requireSupported / labelOf / codes / labels / detailPath 等静态工具方法。
+ * DB 存储：favorite_wsh.target_type_wsh VARCHAR(20) NOT NULL COMMENT 'merchant/keeper/service'
+ * （pet-admin/src/main/resources/db/schema.sql:379）；全项目数据库无 CHECK 约束，非法值可入库，
+ * 合法性依赖本类的白名单校验（isSupported / requireSupported）。
+ * 合法值全集：merchant / keeper / service（共 3 个，与前端 FavoriteTargetTypeMap 完全一致）。
+ * 本类非状态机：不存在状态流转、触发角色、前置态/后继态，相关语义以业务代码为准。
+ *
+ * 业务作用：
+ * 为收藏/书签功能支持的目标类型（商家、看护者、服务）提供唯一口径，
+ * 统一大小写归一化、合法性校验、中文文案与详情页路径生成。
  */
 public final class FavoriteTargetType {
     /**
@@ -18,10 +29,23 @@ public final class FavoriteTargetType {
      */
     private FavoriteTargetType() {}
 
+    /**
+     * 值：merchant。业务含义：收藏目标为商家，详情页路径 /merchants/{id}，展示文案"商家"。
+     * 触发角色/前置态/后继态：以业务代码为准（收藏对象类型，非状态流转）。
+     */
     public static final String MERCHANT = "merchant";
+    /**
+     * 值：keeper。业务含义：收藏目标为看护者（寄养员），详情页路径 /keepers/{id}，展示文案"寄养员"。
+     * 触发角色/前置态/后继态：以业务代码为准（收藏对象类型，非状态流转）。
+     */
     public static final String KEEPER = "keeper";
+    /**
+     * 值：service。业务含义：收藏目标为服务，详情页路径 /services/{id}，展示文案"服务"。
+     * 触发角色/前置态/后继态：以业务代码为准（收藏对象类型，非状态流转）。
+     */
     public static final String SERVICE = "service";
 
+    /** 类型值到中文展示文案的映射；仅用于 labelOf / labels，不参与状态流转。 */
     private static final Map<String, String> LABELS = new LinkedHashMap<>();
 
     static {

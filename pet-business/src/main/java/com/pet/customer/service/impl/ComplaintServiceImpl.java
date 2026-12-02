@@ -718,7 +718,7 @@ public class ComplaintServiceImpl implements ComplaintService {
         complaint.setStatus_wsh(status);
         complaint.setResult_wsh(targetResult);
 
-        // 5) 用户通知的唯一投递路径是 MQ（ComplaintProcessHandlerImpl），此处不再同步发通知，
+        // 5) 用户通知的唯一投递路径是 MQ（ComplaintProcessListener），此处不再同步发通知，
         //    否则一次处理会产生两条内容重复、语言不一致的站内通知。
         Long complaintId = complaint.getId_wsh();
         Runnable task = () -> {
