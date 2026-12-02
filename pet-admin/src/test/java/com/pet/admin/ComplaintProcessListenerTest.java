@@ -3,9 +3,10 @@ package com.pet.admin;
 import com.pet.customer.entity.Complaint;
 import com.pet.customer.mapper.ComplaintMapper;
 import com.pet.customer.mapper.MqConsumeLogMapper;
-import com.pet.customer.mq.ComplaintProcessHandlerImpl;
+import com.pet.customer.mq.ComplaintProcessListener;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
+import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.dao.DuplicateKeyException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,10 +36,13 @@ import static org.mockito.Mockito.when;
  * <p>消费者是「先写通知、再 basicAck」，进程在两步之间崩溃会让 Broker 重投，
  * 通知就会重复。这里锁定：同一条投诉的同一个终态只发一次通知，
  * 且业务失败时必须释放占位以便重投能重试。</p>
+ *
+ * <p>调用的是真实的 MQ 入口方法 handleComplaintProcess(String, Message, Channel)，
+ * 与生产环境走的路径一致，而不是直接调内部业务方法。</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("投诉处理 MQ 消费幂等")
-class ComplaintProcessHandlerTest {
+class ComplaintProcessListenerTest {
 
     private static final long COMPLAINT_ID = 12L;
     private static final long OWNER_ID = 10L;
@@ -43,12 +50,23 @@ class ComplaintProcessHandlerTest {
     @Mock private ComplaintMapper complaintMapper;
     @Mock private NotificationService notificationService;
     @Mock private MqConsumeLogMapper consumeLogMapper;
+    @Mock private Channel channel;
 
-    private ComplaintProcessHandlerImpl handler;
+    private ComplaintProcessListener listener;
+    private Message message;
 
     @BeforeEach
     void setUp() {
-        handler = new ComplaintProcessHandlerImpl(complaintMapper, notificationService, consumeLogMapper);
+        listener = new ComplaintProcessListener(complaintMapper, notificationService, consumeLogMapper);
+        message = mock(Message.class);
+        MessageProperties props = new MessageProperties();
+        props.setDeliveryTag(1L);
+        when(message.getMessageProperties()).thenReturn(props);
+    }
+
+    /** 模拟一次完整的消息投递（字符串消息体 + AMQP 消息 + 信道） */
+    private void consume(long complaintId) {
+        listener.handleComplaintProcess(String.valueOf(complaintId), message, channel);
     }
 
     @Test
@@ -57,7 +75,7 @@ class ComplaintProcessHandlerTest {
         when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(consumeLogMapper).insertClaim("complaint-process", COMPLAINT_ID + ":resolved");
         verify(notificationService, times(1)).create(any(Notification.class));
@@ -70,7 +88,7 @@ class ComplaintProcessHandlerTest {
         when(consumeLogMapper.insertClaim(anyString(), anyString()))
                 .thenThrow(new DuplicateKeyException("uk_consumer_event"));
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(notificationService, never()).create(any(Notification.class));
     }
@@ -84,8 +102,8 @@ class ComplaintProcessHandlerTest {
                 .thenReturn(1)
                 .thenThrow(new DuplicateKeyException("uk_consumer_event"));
 
-        handler.handle(COMPLAINT_ID);
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(notificationService, times(1)).create(any(Notification.class));
     }
@@ -96,7 +114,7 @@ class ComplaintProcessHandlerTest {
         when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("rejected", "驳回"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(consumeLogMapper).insertClaim("complaint-process", COMPLAINT_ID + ":rejected");
     }
@@ -108,7 +126,7 @@ class ComplaintProcessHandlerTest {
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
         doThrow(new RuntimeException("db down")).when(notificationService).create(any(Notification.class));
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(consumeLogMapper).releaseClaim("complaint-process", COMPLAINT_ID + ":resolved");
         // 失败被吞掉（与既有语义一致：通知失败不影响消息消费）
@@ -120,7 +138,7 @@ class ComplaintProcessHandlerTest {
     void missingComplaintSkipsEverything() {
         when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(null);
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(consumeLogMapper, never()).insertClaim(anyString(), anyString());
         verify(notificationService, never()).create(any(Notification.class));
@@ -133,7 +151,7 @@ class ComplaintProcessHandlerTest {
         complaint.setOwner_id_wsh(null);
         when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint);
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         verify(consumeLogMapper, never()).insertClaim(anyString(), anyString());
         verify(notificationService, never()).create(any(Notification.class));
@@ -145,7 +163,7 @@ class ComplaintProcessHandlerTest {
         when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已退款"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
-        handler.handle(COMPLAINT_ID);
+        consume(COMPLAINT_ID);
 
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationService).create(captor.capture());

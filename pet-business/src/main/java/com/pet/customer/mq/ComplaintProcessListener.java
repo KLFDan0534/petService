@@ -1,23 +1,27 @@
 package com.pet.customer.mq;
 
-import com.pet.mq.handler.ComplaintProcessHandler;
+import com.pet.config.RabbitMQConfig;
 import com.pet.customer.entity.Complaint;
 import com.pet.customer.mapper.ComplaintMapper;
 import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
+import com.rabbitmq.client.Channel;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 /**
- * 【业务模块】投诉处理 MQ 消费者（实现）
- * 业务作用：监听 RabbitMQ complaint.process 队列，处理投诉解决事件。
- * 当投诉处理完成后，创建站内通知告知投诉人处理结果。
+ * 【消费者】complaint.process 队列
+ *
+ * 生产者：MessageSender.sendComplaintProcess()，在 ComplaintService.approve() 审核通过时投递。
+ * 业务作用：投诉处理完成后，创建站内通知告知投诉人处理结果。
  */
 @Slf4j
 @Component
-public class ComplaintProcessHandlerImpl implements ComplaintProcessHandler {
+public class ComplaintProcessListener {
 
     /** 消费台账里的消费者标识，与队列语义对齐 */
     private static final String CONSUMER = "complaint-process";
@@ -31,14 +35,37 @@ public class ComplaintProcessHandlerImpl implements ComplaintProcessHandler {
      *
      * 业务作用：由 Spring 注入 ComplaintMapper 与 NotificationService，供消费投诉处理消息时查询投诉并发送通知。
      * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段；本类未使用 @Slf4j，而是手工声明 LoggerFactory 日志对象。
+     * 注意事项：依赖为 final 字段。
      */
-    public ComplaintProcessHandlerImpl(ComplaintMapper complaintMapper,
-                                       NotificationService notificationService,
-                                       MqConsumeLogMapper consumeLogMapper) {
+    public ComplaintProcessListener(ComplaintMapper complaintMapper,
+                                    NotificationService notificationService,
+                                    MqConsumeLogMapper consumeLogMapper) {
         this.complaintMapper = complaintMapper;
         this.notificationService = notificationService;
         this.consumeLogMapper = consumeLogMapper;
+    }
+
+    /**
+     * 消费投诉处理事件（MQ 入口）。
+     *
+     * 业务作用：把消息体解析为投诉ID后交给业务方法处理，并按结果确认或拒绝消息。
+     * 异常情况：解析失败或业务方法抛出未捕获异常时 nack 且不重新入队，避免消息死循环。
+     *
+     * @param complaintId 投诉ID（消息体，字符串形式）
+     * @param message AMQP 消息
+     * @param channel RabbitMQ 信道
+     */
+    @RabbitListener(queues = RabbitMQConfig.QUEUE_COMPLAINT_PROCESS)
+    public void handleComplaintProcess(String complaintId, Message message, Channel channel) {
+        long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        try {
+            log.info("投诉处理: {}", complaintId);
+            process(Long.valueOf(complaintId));
+            channel.basicAck(deliveryTag, false);
+        } catch (Exception e) {
+            log.error("处理投诉失败: {}", complaintId, e);
+            try { channel.basicNack(deliveryTag, false, false); } catch (Exception ignored) {}
+        }
     }
 
     /**
@@ -49,10 +76,9 @@ public class ComplaintProcessHandlerImpl implements ComplaintProcessHandler {
      * 异常情况：通知创建失败仅记录日志，不影响主流程。
      * 注意事项：异步处理，不抛异常。
      */
-    @Override
-    public void handle(Long complaintId) {
+    private void process(Long complaintId) {
         if (complaintId == null) {
-            log.warn("ComplaintProcessHandler 收到空的 complaintId");
+            log.warn("ComplaintProcessListener 收到空的 complaintId");
             return;
         }
 

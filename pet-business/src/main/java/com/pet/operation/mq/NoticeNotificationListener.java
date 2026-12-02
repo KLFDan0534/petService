@@ -2,7 +2,7 @@ package com.pet.operation.mq;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.StatusCode;
-import com.pet.mq.handler.NoticeNotificationHandler;
+import com.pet.config.RabbitMQConfig;
 import com.pet.operation.entity.Notice;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.mapper.NoticeMapper;
@@ -10,8 +10,11 @@ import com.pet.operation.mapper.NotificationMapper;
 import com.pet.operation.service.NotificationBroadcaster;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import com.rabbitmq.client.Channel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 
@@ -20,12 +23,11 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * 为什么放 pet-business：
- * 接口 NoticeNotificationHandler 定义在 pet-framework 的 com.pet.mq，供 framework 的
- * MessageListener 编译期引用；实现由本模块提供，运行时由 Spring 注入。
- * 这样 framework 不需要（也不能）反向依赖 pet-business。
+ * 【消费者】notice.notification 队列
  *
- * 业务作用：消费 MQ 队列 notice.notification 投递的公告ID，在后台为该公告 批量创建全量用户的站内通知，并向在线用户推送 SSE。
+ * 生产者：MessageSender.sendNoticeNotification()，在 NoticeServiceImpl.create() / update() 成功后投递。
+ * 业务作用：消费公告ID，在后台为该公告批量创建全量用户的站内通知，并向在线用户推送 SSE。
+ *
  * 异常情况：公告不存在或状态不满足时静默跳过，仅记录日志，不抛异常。
  * 注意事项：
  * - 消息只携带 noticeId，标题/内容等以数据库当前值为准，避免消息里的数据过期
@@ -33,11 +35,13 @@ import java.util.stream.Collectors;
  * 后续需改为分页流式处理
  * - 当前未做幂等保护：MQ 只保证至少一次投递，重复消费会产生重复通知，
  * 后续需配合唯一索引 + INSERT IGNORE 实现幂等
+ * - @CacheEvict 必须挂在 public 方法上，Spring AOP 无法代理 private 方法，
+ * 因此放在 MQ 入口方法而非内部的业务方法
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class NoticeNotificationHandlerImpl implements NoticeNotificationHandler {
+public class NoticeNotificationListener {
 
     /** 公告通知的类型标识 */
     private static final String TYPE_NOTICE = "notice";
@@ -52,6 +56,35 @@ public class NoticeNotificationHandlerImpl implements NoticeNotificationHandler 
     private final NotificationBroadcaster notificationBroadcaster;
 
     /**
+     * 消费公告通知事件（MQ 入口）。
+     *
+     * 业务作用：把消息体解析为公告ID后交给业务方法处理，并按结果确认或拒绝消息。
+     * 数据处理：无论处理成功还是失败（消息已投递给用户），处理完成后都确认消息；
+     * 仅当解析或未捕获异常时才 nack 且不重新入队。
+     *
+     * @param noticeId 公告ID（消息体，字符串形式）
+     * @param message AMQP 消息
+     * @param channel RabbitMQ 信道
+     */
+    @RabbitListener(queues = RabbitMQConfig.QUEUE_NOTICE_NOTIFICATION)
+    @CacheEvict(value = "notification", allEntries = true)
+    public void handleNoticeNotification(String noticeId, Message message, Channel channel) {
+        long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        try {
+            log.info("公告通知事件: {}", noticeId);
+            process(Long.valueOf(noticeId));
+            channel.basicAck(deliveryTag, false);
+        } catch (Exception e) {
+            // 不重入队，交给 DLX 转入 notice.notification.dead
+            log.error("处理公告通知失败，将转入死信队列: {}", noticeId, e);
+            try { channel.basicNack(deliveryTag, false, false); }
+            catch (Exception nackError) {
+                log.error("公告通知 nack 失败，消息将重投: {}", noticeId, nackError);
+            }
+        }
+    }
+
+    /**
      * 为指定公告生成全量用户通知
      * <p>
      * 消费端会重新查询公告并用最新状态校验：公告可能在消息排队期间被删除、
@@ -59,9 +92,7 @@ public class NoticeNotificationHandlerImpl implements NoticeNotificationHandler 
      *
      * @param noticeId 公告ID
      */
-    @Override
-    @CacheEvict(value = "notification", allEntries = true)
-    public void handle(Long noticeId) {
+    private void process(Long noticeId) {
         if (noticeId == null) {
             log.warn("公告通知事件缺少 noticeId，消息跳过");
             return;

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
  * automatically accepts (confirms) the paid order if the merchant has not
  * responded within the allowed window.
  */
+
 public class OrderAcceptTimeoutListener {
 
     private final OrderService orderService;

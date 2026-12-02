@@ -14,23 +14,26 @@ import org.springframework.stereotype.Component;
  * 生产者模块（OrderService、ComplaintService 等）在关键业务节点调用此服务发送消息。
  *
  * 消息路由概览：
- * ┌──────────────────────────┬──────────────────────────────┬──────────────────────────┐
- * │ 方法                     │ Routing Key                  │ 消费者                    │
- * ├──────────────────────────┼──────────────────────────────┼──────────────────────────┤
- * │ sendOrderCreate          │ order.create                 │ MessageListener          │
- * │ sendOrderCancel          │ order.cancel                 │ MessageListener          │
- * │ sendOrderPaymentTimeout  │ order.payment.timeout.delay  │ 延迟队列 → payment.timeout│
- * │ sendOrderAcceptTimeout   │ order.accept.timeout.delay   │ 延迟队列 → accept.timeout │
- * │ sendOrderRefund          │ order.refund                 │ MessageListener          │
- * │ sendMessage              │ message.send                 │ MessageListener          │
- * │ sendAiReport             │ ai.report                    │ OrderCompletedReportListener│
- * │ sendComplaintProcess     │ complaint.process            │ MessageListener          │
- * └──────────────────────────┴──────────────────────────────┴──────────────────────────┘
+ * ┌──────────────────────────┬──────────────────────────────┬────────────────────────────┐
+ * │ 方法                     │ Routing Key                  │ 消费者                     │
+ * ├──────────────────────────┼──────────────────────────────┼────────────────────────────┤
+ * │ sendOrderCreate          │ order.create                 │ OrderCreateListener        │
+ * │ sendOrderCancel          │ order.cancel                 │ OrderCancelListener        │
+ * │ sendOrderPaymentTimeout  │ order.payment.timeout.delay  │ 延迟队列 → payment.timeout │
+ * │ sendOrderAcceptTimeout   │ order.accept.timeout.delay   │ 延迟队列 → accept.timeout  │
+ * │ sendOrderRefund          │ order.refund                 │ OrderRefundCompleteListener│
+ * │ sendMessage              │ message.send                 │ MessageSendListener        │
+ * │ sendAiReport             │ ai.report                    │ AiReportListener           │
+ * │ sendComplaintProcess     │ complaint.process            │ ComplaintProcessListener   │
+ * │ sendNoticeNotification   │ notice.notification          │ NoticeNotificationListener │
+ * └──────────────────────────┴──────────────────────────────┴────────────────────────────┘
  *
  * 注意事项：
  * - 所有消息通过 DirectExchange(pet.direct) 发送
  * - 超时相关消息使用 TTL 延迟队列，到期后自动转入实际处理队列
- * - AI 报告消息由单独的 OrderCompletedReportListener 消费
+ * - 死信消息不经过本类：由消费者 basicNack(requeue=false) 后经 DLX 自动转投
+ * - AI 报告的生成由 pet-ai 的 OrderCompletedReportListener 通过事务事件完成，
+ *   ai.report 队列仅做日志记录
  */
 @Component
 public class MessageSender {
@@ -56,7 +59,7 @@ public class MessageSender {
      * OrderService.createOrder() 执行成功后。
      *
      * 消费者：
-     * MessageListener.handleOrderCreate() — 当前仅记录日志确认消息。
+     * OrderCreateListener.handleOrderCreate() — 当前仅记录日志确认消息。
      *
      * @param orderNo 订单号
      */
@@ -76,7 +79,7 @@ public class MessageSender {
      * OrderService.cancelOrder() 或自动超时取消时。
      *
      * 消费者：
-     * MessageListener.handleOrderCancel() — 当前仅记录日志确认消息。
+     * OrderCancelListener.handleOrderCancel() — 当前仅记录日志确认消息。
      *
      * @param orderNo 订单号
      */
@@ -144,7 +147,7 @@ public class MessageSender {
      * 退款申请通过后。
      *
      * 消费者：
-     * MessageListener.handleOrderRefund() — 当前仅记录日志确认消息。
+     * OrderRefundCompleteListener.handleOrderRefund() — 返券、释放会员权益、发退款通知。
      *
      * @param refundId 退款单 ID
      */
@@ -164,7 +167,7 @@ public class MessageSender {
      * ChatService 发送消息时。
      *
      * 消费者：
-     * MessageListener.handleMessageSend() — 当前仅记录日志确认消息。
+     * MessageSendListener.handleMessageSend() — 当前仅记录日志确认消息。
      *
      * @param payload 消息内容负载
      */
@@ -184,7 +187,9 @@ public class MessageSender {
      * OrderFulfillmentService.completeOrder() 订单完成时。
      *
      * 消费者：
-     * OrderCompletedReportListener.handleAiReport() — 调用 AiReportService 生成分析报告。
+     * AiReportListener.handleAiReport() — 当前仅记录日志确认消息。
+     * AI 报告的真实生成由 pet-ai 的 OrderCompletedReportListener 通过 Spring 事务事件完成，
+     * 不消费本队列。
      *
      * 消息载荷：{"orderId": 123}
      *
@@ -206,7 +211,7 @@ public class MessageSender {
      * ComplaintService.approve() 审核通过时。
      *
      * 消费者：
-     * MessageListener.handleComplaintProcess() → ComplaintProcessHandler.handle()
+     * ComplaintProcessListener.handleComplaintProcess()
      *
      * @param complaintId 投诉记录 ID
      */
@@ -228,7 +233,7 @@ public class MessageSender {
      * NoticeServiceImpl.update() 调用时。
      *
      * 消费者：
-     * MessageListener.handleNoticeNotification() → NoticeNotificationHandler.handle()
+     * NoticeNotificationListener.handleNoticeNotification()
      *
      * @param noticeId 公告 ID
      */

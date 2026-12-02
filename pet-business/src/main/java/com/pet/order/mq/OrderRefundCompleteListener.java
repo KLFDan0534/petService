@@ -1,23 +1,26 @@
 package com.pet.order.mq;
 
 import com.pet.common.RefundStatus;
+import com.pet.config.RabbitMQConfig;
 import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.marketing.service.CouponService;
 import com.pet.membership.service.MembershipBenefitService;
-import com.pet.mq.handler.OrderRefundCompleteHandler;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.entity.Refund;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.RefundMapper;
+import com.rabbitmq.client.Channel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 /**
- * 【业务模块】退款完成 MQ 消费者（实现）
+ * 【消费者】order.refund 队列
  *
  * 业务作用：消费 order.refund 队列，处理「退款已完成」之后的后续动作。
  *
@@ -26,19 +29,16 @@ import org.springframework.stereotype.Component;
  *   ↓ 更新 refund → completed、order → refunded 之后
  * MessageSender.sendOrderRefund(refundId)
  *   ↓
- * MessageListener.handleOrderRefund()
- *   ↓
- * 本类 handle(refundId)
+ * 本类 handleOrderRefund(refundId)
  *
  * 注意事项：
  * - 消息载荷是「退款单 ID」的字符串形式，不是订单号、也不是订单 ID。
  * - 到达本类时退款单已经是 completed 状态，本类只做后续动作，不重复改状态。
- * - 本类由 pet-business 实现，接口在 pet-framework 的 com.pet.mq.handler，运行时由 Spring 注入。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class OrderRefundCompleteCompleteHandlerImpl implements OrderRefundCompleteHandler {
+public class OrderRefundCompleteListener {
 
     /** 消费台账里的消费者标识，与队列语义对齐 */
     private static final String CONSUMER = "refund-complete";
@@ -50,6 +50,28 @@ public class OrderRefundCompleteCompleteHandlerImpl implements OrderRefundComple
     private final CouponService couponService;
     private final MembershipBenefitService membershipBenefitService;
 
+    /**
+     * 消费退款完成事件（MQ 入口）。
+     *
+     * 业务作用：把消息体交给业务方法处理，并按结果确认或拒绝消息。
+     * 异常情况：业务方法抛出未捕获异常时 nack 且不重新入队。
+     *
+     * @param refundIdStr 退款单 ID（消息体，字符串形式）
+     * @param message AMQP 消息
+     * @param channel RabbitMQ 信道
+     */
+    @RabbitListener(queues = RabbitMQConfig.QUEUE_ORDER_REFUND)
+    public void handleOrderRefund(String refundIdStr, Message message, Channel channel) {
+        long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        try {
+            log.info("订单退款: {}", refundIdStr);
+            process(refundIdStr);
+            channel.basicAck(deliveryTag, false);
+        } catch (Exception e) {
+            log.error("处理订单退款失败: {}", refundIdStr, e);
+            try { channel.basicNack(deliveryTag, false, false); } catch (Exception ignored) {}
+        }
+    }
 
     /**
      * 处理退款完成事件
@@ -59,8 +81,7 @@ public class OrderRefundCompleteCompleteHandlerImpl implements OrderRefundComple
      * 异常情况：后续处理失败仅记录日志并释放幂等占位，不向监听器抛异常。
      * 注意事项：本方法不抛异常——order.refund 没有死信队列，异常会被 nack 丢弃，消息直接消失。
      */
-    @Override
-    public void handle(String refundIdStr) {
+    private void process(String refundIdStr) {
 
         if (refundIdStr == null || refundIdStr.isBlank()) {
             log.warn("收到空的退款消息载荷");
