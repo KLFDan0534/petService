@@ -38,18 +38,60 @@ services:
     networks:
       - pet-network
 
-  redis:
+  redis-master:
     image: redis:7
-    container_name: pet-redis
+    container_name: pet-redis-master
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
     ports:
       - "6379:6379"
     volumes:
       - redis-data:/data
+      - ./redis/master:/usr/local/etc/redis:ro # 将本机的 redis/master 目录挂载到容器的 /usr/local/etc/redis 目录，只读
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 3
+    networks:
+      - pet-network
+
+  redis-replica1:
+    image: redis:7
+    container_name: pet-redis-replica1
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "6380:6380"
+    volumes:
+      - redis-replica1-data:/data
+      - ./redis/replica1:/usr/local/etc/redis:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - pet-network
+
+  redis-replica2:
+    image: redis:7
+    container_name: pet-redis-replica2
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "6381:6381"
+    volumes:
+      - redis-replica2-data:/data
+      - ./redis/replica2:/usr/local/etc/redis:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6381", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
     networks:
       - pet-network
 
@@ -113,6 +155,10 @@ volumes:
     name: petservice_mysql_manual_copy_20260708-135648
   redis-data:
     name: petservice_redis-data
+  redis-replica1-data:
+    name: petservice_redis-replica1-data
+  redis-replica2-data:
+    name: petservice_redis-replica2-data
   rabbitmq-data:
     name: petservice_rabbitmq-data
   minio-data:
