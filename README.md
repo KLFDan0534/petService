@@ -100,4 +100,72 @@
 
 ---
 
+## 本地开发：宿主机访问 Docker Redis 哨兵（临时路由）
+
+> **当前实际采用的是直连方案（2026-12-04）**：`application.yml` 配 `127.0.0.1:6379`，三个 sentinel 容器已停止，
+> Redis 拓扑固定为 6379 主 / 6380、6381 从。不要再单独启动 sentinel 容器，否则会改写拓扑把 6379 降级为从库。
+>
+> 下面记录的是曾尝试的临时路由方案。**本机实测该方案不可用，临时路由已删除。** 原因：`wsl -d docker-desktop ip addr` 显示该发行版只有 `eth0`（172.18.111.80），没有 Docker 网桥；容器内 `host.docker.internal` 解析到引擎 VM 的 192.168.65.254，Windows 无法直连。分别尝试以 172.18.111.80 和 192.168.252.48 为下一跳添加持久路由后，`ping 172.20.0.13` 仍 100% 丢包，TCP 6379/6380/6381/26379 全部不可连。当前环境宿主机唯一可达的 Redis 通路是映射端口 `127.0.0.1:6379/6380/6381`。以下内容保留作其它 Docker 环境（网桥可被宿主路由时）的参考。
+
+### 背景
+
+后端 Spring Boot 在 IDEA 里跑（宿主机，`:8080`），Redis 一主两从三哨兵跑在 Docker（`docker-compose.yml`）。应用通过 `127.0.0.1:26379/26380/26381` 向哨兵询问主库地址，哨兵返回的是**容器内网 IP**（例如 `172.20.0.13:6381`）。Windows 宿主机没有到 `172.20.0.0/16` 的路由，因此 Lettuce 报：
+
+```
+RedisConnectionFailureException: Unable to connect to Redis
+Caused by: RedisConnectionException: Unable to connect to 172.20.0.13/<unresolved>:6381
+```
+
+宿主机走映射端口（`127.0.0.1:6379/6380/6381`）是通的，直连容器 IP 不通。
+
+### 添加路由（管理员权限）
+
+先查当前 Docker Desktop 的 WSL 虚拟机 IP——**它在 Docker Desktop 重启后会变化**：
+
+```bash
+wsl -d docker-desktop ip route show
+```
+
+输出示例：
+
+```
+default via 172.18.96.1 dev eth0 onlink
+172.18.96.0/20 dev eth0 scope link  src 172.18.111.80
+```
+
+取 `src` 后面的地址（此处为 `172.18.111.80`）作为下一跳。然后在**以管理员身份运行的 CMD** 里执行：
+
+```cmd
+route -p add 172.20.0.0 mask 255.255.0.0 172.18.111.80
+```
+
+`-p` 表示持久路由。验证：
+
+```cmd
+route print -4 | findstr 172.20
+ping 172.20.0.13
+```
+
+确认能 ping 通后，**重启 Spring Boot 应用**（Lettuce 会缓存之前的连接/拓扑）。
+
+### 删除路由（不再需要时）
+
+```cmd
+route delete 172.20.0.0
+```
+
+若之前用了 `-p`，需同时清除持久项：
+
+```cmd
+route -p delete 172.20.0.0
+```
+
+### 注意
+
+- 这是机器级配置，不在项目代码里，不会提交到仓库。
+- Docker Desktop 重启后 WSL 虚拟机 IP 可能变化，持久路由会失效（表现为连接超时）；重新按上面的步骤查 IP 并添加即可。
+- 若添加路由后宿主机仍连不上容器 IP，说明 WSL 虚拟机没有把 `eth0` 转发到 Docker 网桥，此时应换用其他方案（改哨兵通告地址 / 后端进容器），不要改业务代码来绕过。
+
+---
+
 *本文档仅说明平台功能与模块作用，具体接口字段与数据库表结构请参阅 `docs/` 目录下的详细文档。*

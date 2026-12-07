@@ -10,7 +10,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');   // petService 根
 const OUT = path.resolve(__dirname, '..', 'spec-out');
 
-const MODULES = ['pet-business', 'pet-system', 'pet-common'];
+const MODULES = ['pet-business', 'pet-system', 'pet-core'];
 
 function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out;

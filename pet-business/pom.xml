@@ -15,19 +15,11 @@
     <dependencies>
         <dependency>
             <groupId>com.pet</groupId>
-            <artifactId>pet-common</artifactId>
+            <artifactId>pet-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.pet</groupId>
             <artifactId>pet-system</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.pet</groupId>
-            <artifactId>pet-security</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.pet</groupId>
-            <artifactId>pet-framework</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

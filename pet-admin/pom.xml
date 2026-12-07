@@ -17,11 +17,7 @@
 <!--        内部模块依赖-->
         <dependency>
             <groupId>com.pet</groupId>
-            <artifactId>pet-common</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.pet</groupId>
-            <artifactId>pet-framework</artifactId>
+            <artifactId>pet-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.pet</groupId>

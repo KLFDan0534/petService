@@ -32,12 +32,16 @@ services:
       - ./pet-admin/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # 每隔10秒检查
       interval: 10s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试5次
       retries: 5
     networks:
       - pet-network
 
+  # redis 主从哨兵
   redis-master:
     image: redis:7
     container_name: pet-redis-master
@@ -46,14 +50,19 @@ services:
       - "6379:6379"
     volumes:
       - redis-data:/data
-      - ./redis/master:/usr/local/etc/redis:ro # 将本机的 redis/master 目录挂载到容器的 /usr/local/etc/redis 目录，只读
+      # 将本机的 redis/master 目录挂载到容器的 /usr/local/etc/redis 目录，读写
+      - ./redis/master:/usr/local/etc/redis:rw
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      # 每隔5秒检查
       interval: 5s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试3次
       retries: 3
     networks:
-      - pet-network
+      pet-network:
+         ipv4_address: 172.20.0.11
 
   redis-replica1:
     image: redis:7
@@ -63,17 +72,21 @@ services:
       - "6380:6380"
     volumes:
       - redis-replica1-data:/data
-      - ./redis/replica1:/usr/local/etc/redis:ro
+      - ./redis/replica1:/usr/local/etc/redis:rw
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      # 每隔5秒检查
       interval: 5s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试3次
       retries: 3
     depends_on:
       redis-master:
         condition: service_healthy
     networks:
-      - pet-network
+      pet-network:
+         ipv4_address: 172.20.0.12
 
   redis-replica2:
     image: redis:7
@@ -83,17 +96,121 @@ services:
       - "6381:6381"
     volumes:
       - redis-replica2-data:/data
-      - ./redis/replica2:/usr/local/etc/redis:ro
+      - ./redis/replica2:/usr/local/etc/redis:rw
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "6381", "ping"]
+      # 每隔5秒检查
       interval: 5s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试3次
       retries: 3
     depends_on:
       redis-master:
         condition: service_healthy
     networks:
-      - pet-network
+      pet-network:
+         ipv4_address: 172.20.0.13
+
+  # redis 哨兵
+  sentinel1:
+    image: redis:7
+    # 容器名
+    container_name: pet-redis-sentinel1
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      # 端口映射
+      - "26379:26379"
+    volumes:
+      - ./redis/sentinel1:/usr/local/etc/redis:rw
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "ping"]
+      # 每隔5秒检查
+      interval: 5s
+      # 超时时间为5秒
+      timeout: 5s
+      # 最多重试3次
+      retries: 3
+    # 依赖于
+    depends_on:
+      # 依赖于 redis-master
+      redis-master:
+        # 依赖于 redis-master 服务正常
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    # 连接 pet-network 网络
+    networks:
+      pet-network:
+        ipv4_address: 172.20.0.21
+
+  sentinel2:
+    image: redis:7
+    # 容器名
+    container_name: pet-redis-sentinel2
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      # 端口映射
+      - "26380:26380"
+    volumes:
+      - ./redis/sentinel2:/usr/local/etc/redis:rw
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26380", "ping"]
+      # 每隔5秒检查
+      interval: 5s
+      # 超时时间为5秒
+      timeout: 5s
+      # 最多重试3次
+      retries: 3
+    # 依赖于
+    depends_on:
+      # 依赖于 redis-master
+      redis-master:
+        # 依赖于 redis-master 服务正常
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    # 连接 pet-network 网络
+    networks:
+      pet-network:
+        ipv4_address: 172.20.0.22
+
+  sentinel3:
+    image: redis:7
+    # 容器名
+    container_name: pet-redis-sentinel3
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      # 端口映射
+      - "26381:26381"
+    volumes:
+      - ./redis/sentinel3:/usr/local/etc/redis:rw
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26381", "ping"]
+      # 每隔5秒检查
+      interval: 5s
+      # 超时时间为5秒
+      timeout: 5s
+      # 最多重试3次
+      retries: 3
+    # 依赖于
+    depends_on:
+      # 依赖于 redis-master
+      redis-master:
+        # 依赖于 redis-master 服务正常
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    # 连接 pet-network 网络
+    networks:
+      pet-network:
+        ipv4_address: 172.20.0.23
 
   rabbitmq:
     image: rabbitmq:3.13-management
@@ -108,8 +225,11 @@ services:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      # 每隔10秒检查
       interval: 10s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试5次
       retries: 5
     networks:
       - pet-network
@@ -118,7 +238,8 @@ services:
     # NOTE: 上游 minio/minio 已归档下架（官方镜像/二进制停止分发），改用同源 MinIO 的可用镜像
     image: cgr.dev/chainguard/minio:latest
     container_name: pet-minio
-    user: "0:0"  # 原数据卷文件属主为 root，需以 root 运行否则报 file access denied
+    # 原数据卷文件属主为 root，需以 root 运行否则报 file access denied
+    user: "0:0"
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: minioadmin
@@ -131,8 +252,11 @@ services:
       - minio-data:/data
     healthcheck:
       test: ["CMD", "/usr/bin/mc", "ready", "local"]
+      # 每隔10秒检查
       interval: 10s
+      # 超时时间为5秒
       timeout: 5s
+      # 最多重试5次
       retries: 5
     networks:
       - pet-network
@@ -170,3 +294,6 @@ networks:
   pet-network:
     name: petservice_pet-network
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

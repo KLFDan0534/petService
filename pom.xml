@@ -19,9 +19,7 @@
     <description>Pet Boarding Platform - Multi-Module Parent</description>
 
     <modules>
-        <module>pet-common</module>
-        <module>pet-framework</module>
-        <module>pet-security</module>
+        <module>pet-core</module>
         <module>pet-system</module>
         <module>pet-business</module>
         <module>pet-ai</module>
@@ -43,17 +41,7 @@
         <dependencies>
             <dependency>
                 <groupId>com.pet</groupId>
-                <artifactId>pet-common</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.pet</groupId>
-                <artifactId>pet-security</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.pet</groupId>
-                <artifactId>pet-framework</artifactId>
+                <artifactId>pet-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -54,10 +54,13 @@ spring:
   # ==================== Redis 配置 ====================
   data:
     redis:
-      # Redis 主机
-      host: localhost
-      # Redis 端口
-      port: 6379
+      # 本地开发：应用跑在 Windows 宿主机，通过哨兵自动发现主库（2026-12-05 起启用故障切换）。
+      # 哨兵节点走 127.0.0.1（回环，不受防火墙影响）；哨兵返回的主库地址形如
+      # host.docker.internal:637x，由 Windows hosts 文件映射到 127.0.0.1 后连接。
+      # Redis 节点以 replica-announce-ip 向哨兵申报外部地址，避免登记 Docker 内网 IP。
+      sentinel:
+        master: petMaster
+        nodes: 127.0.0.1:26379,127.0.0.1:26380,127.0.0.1:26381
       # 使用的数据库索引
       database: 0
       # 连接超时时间
