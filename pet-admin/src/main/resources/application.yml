@@ -54,10 +54,12 @@ spring:
   # ==================== Redis 配置 ====================
   data:
     redis:
-      # 本地开发：应用跑在 Windows 宿主机，通过哨兵自动发现主库（2026-12-05 起启用故障切换）。
-      # 哨兵节点走 127.0.0.1（回环，不受防火墙影响）；哨兵返回的主库地址形如
-      # host.docker.internal:637x，由 Windows hosts 文件映射到 127.0.0.1 后连接。
-      # Redis 节点以 replica-announce-ip 向哨兵申报外部地址，避免登记 Docker 内网 IP。
+      # 应用一律通过哨兵自动发现主库，不写死 host/port（2026-12-05 起启用故障切换）。
+      # 哨兵节点走 127.0.0.1：本地与生产都把三个哨兵端口发布到宿主机回环，不受防火墙影响。
+      # 哨兵返回的主库地址由各 Redis 节点的 replica-announce-ip 决定：
+      #   本地（Windows）申报 host.docker.internal:637x，经 hosts 映射到 127.0.0.1；
+      #   生产（Linux）申报容器真实 IP 172.19.0.1x:637x，宿主机可直达 bridge 网段。
+      # 生产编排见 deploy/prod/docker-compose.redis-ha.yml。
       sentinel:
         master: petMaster
         nodes: 127.0.0.1:26379,127.0.0.1:26380,127.0.0.1:26381

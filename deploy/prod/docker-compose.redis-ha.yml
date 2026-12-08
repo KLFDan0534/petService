@@ -1,0 +1,201 @@
+name: petservice-redis
+
+# ============================================================
+# 生产环境 Redis 主从 + 哨兵（1 主 2 从 3 哨兵）
+#
+# 设计依据（第一性原理，逐条对应）：
+#   1. 哨兵必须 >= 3 且 quorum=2 —— 否则单点宕机无法自主选举；
+#   2. 应用必须通过哨兵发现主库 —— 后端 application.yml 配 sentinel nodes，
+#      不再写死 host/port；
+#   3. 哨兵返回的地址必须同时能被「应用」和「其他节点」寻址 —— 因此所有节点
+#      都用容器真实 IP（172.19.0.x）做 replica-announce-ip，宿主机可直连
+#      bridge 网段，无需 host.docker.internal 绕行（那是 Windows Docker Desktop
+#      的补丁，Linux 上无此域名）。
+#
+# 网络：复用线上既有网络 petservice_pet-network（172.19.0.0/16，external）。
+#       不要改成仓库根目录 docker-compose.yml 里声明的 172.20.0.0/16 新网络，
+#       否则宿主机上的 systemd 后端路由不到。
+#
+# 端口暴露策略（最小暴露面）：
+#   - master 6379 与三个哨兵 26379/26380/26381 只绑 127.0.0.1，仅供宿主机后端访问；
+#   - 两个从库不发布端口，故障切换后由应用经容器 IP 直连。
+#
+# 启动：docker compose -f docker-compose.redis-ha.yml up -d
+# 状态：docker compose -f docker-compose.redis-ha.yml ps
+# 停止：docker compose -f docker-compose.redis-ha.yml down   （不加 -v，数据卷保留）
+# ============================================================
+
+services:
+  redis-master:
+    image: redis:7
+    container_name: pet-redis-master
+    restart: always
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      # 复用线上原有数据卷，保留已有键值
+      - redis-data:/data
+      - ./redis/master:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.11
+
+  redis-replica1:
+    image: redis:7
+    container_name: pet-redis-replica1
+    restart: always
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - redis-replica1-data:/data
+      - ./redis/replica1:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6380", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.12
+
+  redis-replica2:
+    image: redis:7
+    container_name: pet-redis-replica2
+    restart: always
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - redis-replica2-data:/data
+      - ./redis/replica2:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6381", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.13
+
+  sentinel1:
+    image: redis:7
+    container_name: pet-redis-sentinel1
+    restart: always
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      - "127.0.0.1:26379:26379"
+    volumes:
+      # 必须可写：哨兵要 CONFIG REWRITE 持久化 epoch / 主库变更
+      - ./redis/sentinel1:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.21
+
+  sentinel2:
+    image: redis:7
+    container_name: pet-redis-sentinel2
+    restart: always
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      - "127.0.0.1:26380:26380"
+    volumes:
+      - ./redis/sentinel2:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26380", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.22
+
+  sentinel3:
+    image: redis:7
+    container_name: pet-redis-sentinel3
+    restart: always
+    command: ["redis-sentinel", "/usr/local/etc/redis/sentinel.conf"]
+    ports:
+      - "127.0.0.1:26381:26381"
+    volumes:
+      - ./redis/sentinel3:/usr/local/etc/redis:rw
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26381", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica1:
+        condition: service_healthy
+      redis-replica2:
+        condition: service_healthy
+    networks:
+      pet-network:
+        ipv4_address: 172.19.0.23
+
+volumes:
+  redis-data:
+    # 复用线上既有卷，主库数据不丢
+    name: petservice_redis-data
+  redis-replica1-data:
+    name: petservice_redis-replica1-data
+  redis-replica2-data:
+    name: petservice_redis-replica2-data
+
+networks:
+  pet-network:
+    name: petservice_pet-network
+    external: true
