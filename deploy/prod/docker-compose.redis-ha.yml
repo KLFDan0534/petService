@@ -17,8 +17,13 @@ name: petservice-redis
 #       否则宿主机上的 systemd 后端路由不到。
 #
 # 端口暴露策略（最小暴露面）：
-#   - master 6379 与三个哨兵 26379/26380/26381 只绑 127.0.0.1，仅供宿主机后端访问；
-#   - 两个从库不发布端口，故障切换后由应用经容器 IP 直连。
+#   - 三个哨兵 26379/26380/26381 绑 127.0.0.1，供宿主机后端做服务发现；
+#   - 三个 Redis 节点一律不发布端口。主从角色由哨兵动态决定、会漂移，
+#     若把某个节点的端口固定映射到宿主，切换后该端口就可能指向只读从库，
+#     导致「写不进去」。运维需要操作时请先问哨兵主库地址：
+#       docker run --rm --network host redis:7 \
+#         redis-cli -h 127.0.0.1 -p 26379 sentinel get-master-addr-by-name petMaster
+#     再直连返回的 172.19.0.x 容器 IP（宿主机可直达 bridge 网段）。
 #
 # 启动：docker compose -f docker-compose.redis-ha.yml up -d
 # 状态：docker compose -f docker-compose.redis-ha.yml ps
@@ -31,8 +36,6 @@ services:
     container_name: pet-redis-master
     restart: always
     command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
-    ports:
-      - "127.0.0.1:6379:6379"
     volumes:
       # 复用线上原有数据卷，保留已有键值
       - redis-data:/data
