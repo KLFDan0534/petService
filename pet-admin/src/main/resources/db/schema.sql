@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS `order_snapshot_wsh` (
 CREATE TABLE IF NOT EXISTS `coupon_template_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `name_wsh` VARCHAR(100) NOT NULL,
-    `type_wsh` VARCHAR(20) NOT NULL,
+    `type_wsh` ENUM('amount','percent') NOT NULL COMMENT '券类型：amount=满减 percent=折扣',
     `threshold_amount_wsh` DECIMAL(10, 2) DEFAULT 0,
     `discount_amount_wsh` DECIMAL(10, 2) DEFAULT 0,
     `discount_rate_wsh` DECIMAL(5, 2),
