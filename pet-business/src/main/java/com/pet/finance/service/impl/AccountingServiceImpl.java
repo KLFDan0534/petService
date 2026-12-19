@@ -8,6 +8,7 @@ import com.pet.finance.mapper.TransactionMapper;
 import com.pet.finance.mapper.WalletMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,24 +18,13 @@ import java.math.RoundingMode;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class AccountingServiceImpl implements AccountingService {
     private static final Long SYSTEM_USER_ID = 0L;
 
     private final WalletService walletService;
     private final WalletMapper walletMapper;
     private final TransactionMapper transactionMapper;
-
-    /**
-     * 业务作用：注入 WalletService（读钱包）、WalletMapper（原子改余额）与 TransactionMapper（写流水）。
-     * 注意事项：余额变更走 Mapper 的原生 SQL，读取走 WalletService，两者职责分离。
-     */
-    public AccountingServiceImpl(WalletService walletService,
-                                 WalletMapper walletMapper,
-                                 TransactionMapper transactionMapper) {
-        this.walletService = walletService;
-        this.walletMapper = walletMapper;
-        this.transactionMapper = transactionMapper;
-    }
 
     /**
      * 获取系统用户 ID（实现）

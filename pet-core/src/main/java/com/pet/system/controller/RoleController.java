@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -41,6 +42,7 @@ import java.util.stream.Collectors;
 @PreAuthorize("hasRole('ADMIN')")
 @Slf4j
 @Tag(name = "【后台管理】角色管理", description = "管理员管理角色及用户角色分配")
+@RequiredArgsConstructor
 public class RoleController {
     private static final String CUSTOMER_SERVICE_ROLE_CODE = "CUSTOMER_SERVICE";
     private static final String CUSTOMER_SERVICE_MANAGED_MESSAGE =
@@ -48,15 +50,6 @@ public class RoleController {
 
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
-
-    /**
-     * 业务作用：注入角色 Mapper 与用户角色 Mapper，供角色增删改查与用户角色分配使用。
-     * 注意事项：本类整体由类级 @PreAuthorize 限定为 ADMIN。
-     */
-    public RoleController(RoleMapper roleMapper, UserRoleMapper userRoleMapper) {
-        this.roleMapper = roleMapper;
-        this.userRoleMapper = userRoleMapper;
-    }
 
     /**
      * 获取角色列表

@@ -1,5 +1,6 @@
 package com.pet.admin.statistics.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pet.order.mapper.OrderMapper;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class StatisticsServiceImpl implements StatisticsService {
 
     private final OrderMapper orderMapper;
@@ -29,17 +31,6 @@ public class StatisticsServiceImpl implements StatisticsService {
     private final PetMapper petMapper;
     private final MerchantMapper merchantMapper;
     private final KeeperMapper keeperMapper;
-
-    public StatisticsServiceImpl(OrderMapper orderMapper, UserMapper userMapper,
-                                  PetMapper petMapper,
-                                  MerchantMapper merchantMapper,
-                                  KeeperMapper keeperMapper) {
-        this.orderMapper = orderMapper;
-        this.userMapper = userMapper;
-        this.petMapper = petMapper;
-        this.merchantMapper = merchantMapper;
-        this.keeperMapper = keeperMapper;
-    }
 
     @Override
     public AdminDashboardVO getAdminDashboard() {

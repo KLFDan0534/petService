@@ -3,6 +3,7 @@ package com.pet.order.mq;
 import com.pet.config.RabbitMQConfig;
 import com.pet.order.service.OrderService;
 import com.rabbitmq.client.Channel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -17,20 +18,10 @@ import org.springframework.stereotype.Component;
  * responded within the allowed window.
  */
 
+@RequiredArgsConstructor
 public class OrderAcceptTimeoutListener {
 
     private final OrderService orderService;
-
-    /**
-     * 【构造方法】注入订单服务
-     *
-     * 业务作用：由 Spring 注入 OrderService，供接单超时消息消费时调用自动接单逻辑。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段；类上的 Javadoc 被放在 @Component 与 @Slf4j 之后、class 关键字之前，注释位置不规范但语法合法。
-     */
-    public OrderAcceptTimeoutListener(OrderService orderService) {
-        this.orderService = orderService;
-    }
 
     /**
      * Handles an accept timeout event for the given order.

@@ -1,5 +1,6 @@
 package com.pet.boarding.service;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.boarding.entity.Merchant;
 import com.pet.common.BusinessException;
 import com.pet.security.JwtAuthenticationToken;
@@ -12,17 +13,10 @@ import org.springframework.stereotype.Component;
  * 产品创建/图片上传等管理入口统一走该解析器，保证归属只能来自服务端。
  */
 @Component
+@RequiredArgsConstructor
 public class MerchantScopeResolver {
 
     private final MerchantService merchantService;
-
-    /**
-     * 业务作用：注入商家业务服务，用于反查商家归属与校验商家存在性。
-     * 业务规则：依赖为 final 字段。
-     */
-    public MerchantScopeResolver(MerchantService merchantService) {
-        this.merchantService = merchantService;
-    }
 
     /**
      * @param requestedMerchantId ADMIN 显式指定的目标商家ID（MERCHANT 可省略）

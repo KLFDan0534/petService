@@ -2,6 +2,7 @@ package com.pet.customer.service;
 
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -19,22 +20,11 @@ import java.util.Set;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class IssueNotifier {
 
     private final NotificationService notificationService;
     private final MerchantCustomerServiceService merchantCustomerServiceService;
-
-    /**
-     * 【构造注入】
-     *
-     * <p>业务作用：注入通知服务与客服授权查询。</p>
-     * <p>调用场景：Spring 容器启动创建单例时调用。</p>
-     */
-    public IssueNotifier(NotificationService notificationService,
-                         MerchantCustomerServiceService merchantCustomerServiceService) {
-        this.notificationService = notificationService;
-        this.merchantCustomerServiceService = merchantCustomerServiceService;
-    }
 
     /**
      * 【通知单个用户】

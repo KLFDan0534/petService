@@ -25,6 +25,7 @@ import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class TicketServiceImpl implements TicketService {
 
     /** 工单状态：待处理 */
@@ -65,28 +67,6 @@ public class TicketServiceImpl implements TicketService {
     private final IssueAccess issueAccess;
     /** 与投诉共用的站内通知投递 */
     private final IssueNotifier issueNotifier;
-
-    public TicketServiceImpl(TicketMapper ticketMapper,
-                             TicketMessageMapper ticketMessageMapper,
-                             UserMapper userMapper,
-                             NotificationService notificationService,
-                             OrderMapper orderMapper,
-                             MerchantMapper merchantMapper,
-                             MerchantCustomerServiceService merchantCustomerServiceService,
-                             ChatEventBroadcaster chatEventBroadcaster,
-                             IssueAccess issueAccess,
-                             IssueNotifier issueNotifier) {
-        this.ticketMapper = ticketMapper;
-        this.ticketMessageMapper = ticketMessageMapper;
-        this.userMapper = userMapper;
-        this.notificationService = notificationService;
-        this.orderMapper = orderMapper;
-        this.merchantMapper = merchantMapper;
-        this.merchantCustomerServiceService = merchantCustomerServiceService;
-        this.chatEventBroadcaster = chatEventBroadcaster;
-        this.issueAccess = issueAccess;
-        this.issueNotifier = issueNotifier;
-    }
 
     /**
      * 查询用户发起的工单列表（实现）

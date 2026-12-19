@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 @Slf4j
+@RequiredArgsConstructor
 public class AuthController {
 
     // 用户服务
@@ -34,15 +36,6 @@ public class AuthController {
 
     // 人机验证服务
     private final TurnstileVerifyService turnstileVerifyService;
-
-    /**
-     * 业务作用：注入用户服务与人机校验服务，供登录、注册、刷新令牌等接口使用。
-     * 注意事项：本控制器接口在 SecurityConfig 中整体放行，鉴权依赖人机校验与令牌逻辑。
-     */
-    public AuthController(UserService userService, TurnstileVerifyService turnstileVerifyService) {
-        this.userService = userService;
-        this.turnstileVerifyService = turnstileVerifyService;
-    }
 
     /**
      * 用户注册

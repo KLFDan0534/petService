@@ -11,6 +11,7 @@ import com.pet.customer.service.ChatService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.mapper.UserRoleMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
     /** 消息内容最大长度（字符数） */
     private static final int MAX_CONTENT_LENGTH = 2000;
@@ -38,17 +40,6 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMessageMapper chatMessageMapper;
     private final UserRoleMapper userRoleMapper;
     private final UserMapper userMapper;
-
-    /**
-     * 业务规则：依赖均为 final 字段。
-     */
-    public ChatServiceImpl(ChatMessageMapper chatMessageMapper,
-                           UserRoleMapper userRoleMapper,
-                           UserMapper userMapper) {
-        this.chatMessageMapper = chatMessageMapper;
-        this.userRoleMapper = userRoleMapper;
-        this.userMapper = userMapper;
-    }
 
     /**
      * 获取历史会话记录（实现）

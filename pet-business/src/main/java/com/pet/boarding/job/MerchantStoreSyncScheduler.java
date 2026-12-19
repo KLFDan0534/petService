@@ -1,6 +1,7 @@
 package com.pet.boarding.job;
 
 import com.pet.boarding.service.MerchantService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -25,18 +26,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class MerchantStoreSyncScheduler {
 
     private final MerchantService merchantService;
-
-    /**
-     * 业务作用：注入商家业务服务，供定时任务刷新店铺营业状态。
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：任务由 @Scheduled(fixedDelay = 60000) 驱动，本类自身不持有线程池配置。
-     */
-    public MerchantStoreSyncScheduler(MerchantService merchantService) {
-        this.merchantService = merchantService;
-    }
 
     /**
      * 定时刷新所有商家的店铺营业状态。

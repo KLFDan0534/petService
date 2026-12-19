@@ -1,5 +1,6 @@
 package com.pet.finance.service;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
 import com.pet.finance.dto.WithdrawalDTO;
@@ -12,15 +13,11 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class WithdrawalService {
 
     private final WithdrawalMapper withdrawalMapper;
     private final AccountingService accountingService;
-
-    public WithdrawalService(WithdrawalMapper withdrawalMapper, AccountingService accountingService) {
-        this.withdrawalMapper = withdrawalMapper;
-        this.accountingService = accountingService;
-    }
 
     public List<Withdrawal> listByUser(Long userId) {
         return withdrawalMapper.selectList(

@@ -1,5 +1,6 @@
 package com.pet.pet.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.pet.dto.CategoryCreateRequestDTO;
@@ -18,21 +19,19 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
+@ApiResponses({
+        @ApiResponse(responseCode = "200", description = "操作成功"),
+        @ApiResponse(responseCode = "400", description = "请求参数错误"),
+        @ApiResponse(responseCode = "403", description = "无权限访问"),
+        @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/categories")
 @Tag(name = "【用户端】宠物分类管理", description = "宠物分类管理（用户浏览/管理员维护）")
 @Slf4j
+@RequiredArgsConstructor
 public class CategoryController {
 
     private final CategoryService categoryService;
-
-    /**
-     * 业务作用：注入宠物分类业务服务，供各 REST 接口调用。
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：查询接口对所有人开放，增删改接口仅 ADMIN 可调用。
-     */
-    public CategoryController(CategoryService categoryService) {
-        this.categoryService = categoryService;
-    }
 
     /**
      * 获取所有宠物分类列表
@@ -42,12 +41,6 @@ public class CategoryController {
      **/
     @GetMapping
     @Operation(summary = "获取所有分类", description = "获取所有宠物分类列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<CategoryDTO>> listAll() {
         log.info("调用 listAll()");
         return Result.success(categoryService.listAll());
@@ -62,12 +55,6 @@ public class CategoryController {
      **/
     @GetMapping("/parent/{parentId}")
     @Operation(summary = "根据父分类获取子分类", description = "根据父分类ID获取子分类列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<CategoryDTO>> listByParent(@Parameter(description = "父分类ID") @PathVariable Long parentId) {
         log.info("调用 listByParent()");
         return Result.success(categoryService.listByParent(parentId));
@@ -82,12 +69,6 @@ public class CategoryController {
      **/
     @GetMapping("/{id}")
     @Operation(summary = "获取分类详情", description = "根据ID获取宠物分类详情")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<CategoryDTO> getById(@Parameter(description = "分类ID") @PathVariable Long id) {
         log.info("调用 getById()");
         return Result.success(categoryService.getById(id));
@@ -103,12 +84,6 @@ public class CategoryController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "创建分类", description = "管理员创建宠物分类")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<CategoryDTO> create(@Valid @RequestBody CategoryCreateRequestDTO request) {
         log.info("调用 create()");
         return Result.success(categoryService.create(request));
@@ -125,12 +100,6 @@ public class CategoryController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "更新分类", description = "管理员更新宠物分类")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<CategoryDTO> update(@Parameter(description = "分类ID") @PathVariable Long id, @Valid @RequestBody CategoryUpdateRequestDTO request) {
         log.info("调用 update()");
         return Result.success(categoryService.update(id, request));
@@ -146,12 +115,6 @@ public class CategoryController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "删除分类", description = "管理员删除宠物分类")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> delete(@Parameter(description = "分类ID") @PathVariable Long id) {
         log.info("调用 delete()");
         categoryService.delete(id);

@@ -9,6 +9,7 @@ import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -27,17 +28,10 @@ import java.util.UUID;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class AiChatHistoryService {
 
     private final AiChatHistoryMapper mapper;
-
-    /**
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：本类提供保存、会话列表、会话消息、清空会话等能力，会话 ID 由 newSessionId 生成。
-     */
-    public AiChatHistoryService(AiChatHistoryMapper mapper) {
-        this.mapper = mapper;
-    }
 
     /**
      * 保存一条聊天记录

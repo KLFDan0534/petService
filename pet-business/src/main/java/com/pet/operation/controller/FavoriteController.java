@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,16 +31,19 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "401", description = "未登录"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/favorites")
 @Tag(name = "【用户端】收藏管理", description = "用户收藏管理（收藏/取消收藏/查询）")
 @Slf4j
+@RequiredArgsConstructor
 public class FavoriteController {
 
     private final FavoriteService favoriteService;
-
-    public FavoriteController(FavoriteService favoriteService) {
-        this.favoriteService = favoriteService;
-    }
 
     /**
      * 业务作用：返回当前用户的收藏记录，可按目标类型筛选。
@@ -50,12 +54,6 @@ public class FavoriteController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取收藏列表", description = "获取当前用户的收藏记录")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<FavoriteDTO>> list(@AuthenticationPrincipal JwtAuthenticationToken token,
                                           @RequestParam(value = "target_type_wsh", required = false) String target_type_wsh,
                                           @RequestParam(value = "targetType", required = false) String legacyTargetType) {
@@ -74,12 +72,6 @@ public class FavoriteController {
     @GetMapping("/page")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "分页获取收藏列表", description = "获取分页的收藏卡片列表")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<PageResult<FavoriteCardDTO>> page(@AuthenticationPrincipal JwtAuthenticationToken token,
                                                     @RequestParam(value = "target_type_wsh", required = false) String target_type_wsh,
                                                     @RequestParam(value = "targetType", required = false) String legacyTargetType,
@@ -98,12 +90,6 @@ public class FavoriteController {
     @GetMapping("/types")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取收藏类型列表", description = "返回支持的收藏目标类型")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<FavoriteTargetTypeDTO>> types() {
         log.info("调用 types()");
         return Result.success(favoriteService.listTargetTypes());
@@ -118,12 +104,6 @@ public class FavoriteController {
     @PostMapping("/toggle")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "切换收藏状态", description = "切换目标的收藏状态")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> toggle(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Valid @RequestBody FavoriteToggleRequestDTO body) {
         log.info("调用 toggle()");
@@ -140,12 +120,6 @@ public class FavoriteController {
     @GetMapping("/check")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "检查收藏状态", description = "检查当前用户是否已收藏目标")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Boolean> check(@AuthenticationPrincipal JwtAuthenticationToken token,
                                  @RequestParam(value = "target_id_wsh", required = false) Long target_id_wsh,
                                  @RequestParam(value = "targetId", required = false) Long legacyTargetId,

@@ -1,5 +1,6 @@
 package com.pet.security;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -27,18 +28,10 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-
-    /**
-     * 业务作用：注入 JWT 认证过滤器，供安全过滤器链注册。
-     * 异常情况：无；过滤器 Bean 缺失时启动失败。
-     * 注意事项：该过滤器在 securityFilterChain 中被插到 UsernamePasswordAuthenticationFilter 之前。
-     */
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
-        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
-    }
 
     /**
      * 配置安全过滤器链

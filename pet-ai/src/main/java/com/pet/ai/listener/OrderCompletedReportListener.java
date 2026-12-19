@@ -4,6 +4,7 @@ import com.pet.ai.service.AiReportService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.event.OrderCompletedEvent;
 import com.pet.order.mapper.OrderMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -26,19 +27,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class OrderCompletedReportListener {
 
     private final AiReportService aiReportService;
     private final OrderMapper orderMapper;
-
-    /**
-     * 业务作用：注入 AI 报告服务与订单 Mapper，供事件回调中生成报告并更新标志位。
-     * 注意事项：监听在事务提交后执行，不参与主事务。
-     */
-    public OrderCompletedReportListener(AiReportService aiReportService, OrderMapper orderMapper) {
-        this.aiReportService = aiReportService;
-        this.orderMapper = orderMapper;
-    }
 
     /**
      * 订单完成事件处理 - AI报告生成

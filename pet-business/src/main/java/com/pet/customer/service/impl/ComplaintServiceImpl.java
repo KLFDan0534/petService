@@ -37,6 +37,7 @@ import com.pet.pet.entity.CareRecord;
 import com.pet.pet.mapper.CareRecordMapper;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +56,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ComplaintServiceImpl implements ComplaintService {
 
     private static final int EVIDENCE_CHAT_LIMIT = 50;
@@ -85,40 +87,6 @@ public class ComplaintServiceImpl implements ComplaintService {
     private final IssueAccess issueAccess;
     /** 与工单共用的站内通知投递 */
     private final IssueNotifier issueNotifier;
-
-    /**
-     * 业务作用：由 Spring 注入投诉、订单、聊天、护理记录、商家、寄养师、通知与消息发送等依赖。
-     * 注意事项：全部字段为 final，必须经构造器注入，无法使用字段注入。
-     */
-    public ComplaintServiceImpl(ComplaintMapper complaintMapper,
-                                ComplaintMessageMapper complaintMessageMapper,
-                                UserMapper userMapper,
-                                NotificationService notificationService,
-                                OrderMapper orderMapper,
-                                ChatMessageMapper chatMessageMapper,
-                                CareRecordMapper careRecordMapper,
-                                MerchantMapper merchantMapper,
-                                KeeperMapper keeperMapper,
-                                MerchantCustomerServiceService merchantCustomerServiceService,
-                                MessageSender messageSender,
-                                ChatEventBroadcaster chatEventBroadcaster,
-                                IssueAccess issueAccess,
-                                IssueNotifier issueNotifier) {
-        this.complaintMapper = complaintMapper;
-        this.complaintMessageMapper = complaintMessageMapper;
-        this.userMapper = userMapper;
-        this.notificationService = notificationService;
-        this.orderMapper = orderMapper;
-        this.chatMessageMapper = chatMessageMapper;
-        this.careRecordMapper = careRecordMapper;
-        this.merchantMapper = merchantMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantCustomerServiceService = merchantCustomerServiceService;
-        this.messageSender = messageSender;
-        this.chatEventBroadcaster = chatEventBroadcaster;
-        this.issueAccess = issueAccess;
-        this.issueNotifier = issueNotifier;
-    }
 
     /**
      * 按投诉人查询投诉列表（实现）

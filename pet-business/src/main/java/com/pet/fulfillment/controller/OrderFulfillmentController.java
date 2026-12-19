@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,20 +38,10 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/order-fulfillments")
 @Tag(name = "【用户端】订单履行管理", description = "订单时间线、护理记录和订单消息（用户/看护者/商家使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class OrderFulfillmentController {
 
     private final OrderFulfillmentService fulfillmentService;
-
-    /**
-     * 【构造方法】注入订单履行服务
-     *
-     * 业务作用：由 Spring 注入 OrderFulfillmentService，供各接口调用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public OrderFulfillmentController(OrderFulfillmentService fulfillmentService) {
-        this.fulfillmentService = fulfillmentService;
-    }
 
     /**
      * 【获取订单履行概览】返回订单、角色、时间线与每日上传状态

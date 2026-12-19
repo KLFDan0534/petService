@@ -1,5 +1,6 @@
 package com.pet.ai.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.ai.agent.AgentBookingService;
 import com.pet.ai.agent.AgentService;
 import com.pet.ai.dto.AgentChatRequestDTO;
@@ -25,16 +26,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/agent")
 @Tag(name = "【AI】智能体", description = "会调用平台工具的宠物服务助手")
+@RequiredArgsConstructor
 public class AgentController {
 
     private final AgentService agentService;
 
     private final AgentBookingService bookings;
-
-    public AgentController(AgentService agentService, AgentBookingService bookings) {
-        this.bookings = bookings;
-        this.agentService = agentService;
-    }
 
     /**
      * 发送一条消息（SSE 流式）。首轮不传 session_id_wsh，服务端通过 meta 事件返回；续轮带上它延续上下文。

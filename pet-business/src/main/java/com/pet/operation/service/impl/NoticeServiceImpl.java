@@ -13,6 +13,7 @@ import com.pet.operation.service.NoticeService;
 import com.pet.operation.service.NotificationService;
 import com.pet.mq.MessageSender;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class NoticeServiceImpl implements NoticeService {
 
     private static final String TYPE_NOTICE = "notice";
@@ -42,16 +44,6 @@ public class NoticeServiceImpl implements NoticeService {
     private final NotificationService notificationService;
     private final UserMapper userMapper;
     private final MessageSender messageSender;
-
-    public NoticeServiceImpl(NoticeMapper noticeMapper, NoticeReadMapper noticeReadMapper,
-                             NotificationService notificationService, UserMapper userMapper,
-                             MessageSender messageSender) {
-        this.noticeMapper = noticeMapper;
-        this.noticeReadMapper = noticeReadMapper;
-        this.notificationService = notificationService;
-        this.userMapper = userMapper;
-        this.messageSender = messageSender;
-    }
 
     /**
      * 获取所有公告列表，委托给 {@link #listAll(String)}

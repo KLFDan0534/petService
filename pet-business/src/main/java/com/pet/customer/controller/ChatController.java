@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,23 +35,11 @@ import java.util.List;
 @RequestMapping("/api/chat")
 @Tag(name = "【用户端】聊天管理", description = "用户聊天和订单消息管理（用户/商家/看护者使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class ChatController {
     private final ChatService chatService;
     private final OrderFulfillmentService fulfillmentService;
     private final ChatEventBroadcaster chatEventBroadcaster;
-
-    /**
-     * 业务作用：注入聊天服务、订单履约服务和聊天事件广播器。
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：订单维度与通用维度的聊天分别由 fulfillmentService 和 chatService 处理。
-     */
-    public ChatController(ChatService chatService,
-                          OrderFulfillmentService fulfillmentService,
-                          ChatEventBroadcaster chatEventBroadcaster) {
-        this.chatService = chatService;
-        this.fulfillmentService = fulfillmentService;
-        this.chatEventBroadcaster = chatEventBroadcaster;
-    }
 
     /**
      * 业务作用：拉取当前用户与指定用户的聊天记录，支持按订单维度和游标分页。

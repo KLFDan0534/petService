@@ -1,5 +1,6 @@
 package com.pet.operation.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.FavoriteTargetType;
@@ -18,17 +19,10 @@ import java.util.Map;
  * 组装信息包括：商家名称、描述/地址、评分、地址详情。
  */
 @Component
+@RequiredArgsConstructor
 public class MerchantFavoriteTargetResolver implements FavoriteTargetResolver {
 
     private final MerchantService merchantService;
-
-    /**
-     * 业务作用：注入商家业务服务，用于批量查询收藏的商家。
-     * 业务规则：依赖为 final 字段。
-     */
-    public MerchantFavoriteTargetResolver(MerchantService merchantService) {
-        this.merchantService = merchantService;
-    }
 
     /**
      * 返回目标类型编码 {@link FavoriteTargetType#MERCHANT}

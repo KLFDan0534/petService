@@ -2,6 +2,7 @@ package com.pet.operation.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.PageResult;
@@ -26,22 +27,20 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @RestController
+@ApiResponses({
+        @ApiResponse(responseCode = "200", description = "操作成功"),
+        @ApiResponse(responseCode = "400", description = "请求参数错误"),
+        @ApiResponse(responseCode = "403", description = "无权限访问"),
+        @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/notifications")
 @Tag(name = "【用户端】通知管理", description = "用户通知管理")
 @Slf4j
+@RequiredArgsConstructor
 public class NotificationController {
 
     private final NotificationService notificationService;
     private final UserMapper userMapper;
-
-    /**
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：userMapper 仅用于管理员列表批量回填用户昵称。
-     */
-    public NotificationController(NotificationService notificationService, UserMapper userMapper) {
-        this.notificationService = notificationService;
-        this.userMapper = userMapper;
-    }
 
     /**
      * 获取当前用户的通知列表
@@ -53,12 +52,6 @@ public class NotificationController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取我的通知列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<NotificationDTO>> list(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("list() 被调用");
         List<Notification> list = notificationService.listByUser(token.getUserId());
@@ -75,12 +68,6 @@ public class NotificationController {
     @GetMapping("/unread-count")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取未读通知数量")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<UnreadCountResponseDTO> unreadCount(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("unreadCount() 被调用");
         // TODO 需要调用SSE而不是轮询了
@@ -99,12 +86,6 @@ public class NotificationController {
     @PostMapping("/{id}/read")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "标记通知已读")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> markAsRead(@AuthenticationPrincipal JwtAuthenticationToken token,
                                    @Parameter(description = "通知ID") @PathVariable Long id) {
         log.info("markAsRead() 被调用");
@@ -122,12 +103,6 @@ public class NotificationController {
     @PostMapping("/read-all")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "标记所有通知已读")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> markAllAsRead(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("markAllAsRead() 被调用");
         notificationService.markAllAsRead(token.getUserId());
@@ -146,12 +121,6 @@ public class NotificationController {
     @GetMapping("/admin-list")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "管理员通知列表", description = "管理员分页查看全部通知，支持按类型、已读状态筛选")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<PageResult<NotificationDTO>> adminList(PageRequestDTO pageParam,
             @Parameter(description = "通知类型，精确匹配") @RequestParam(required = false) String type_wsh,
             @Parameter(description = "是否已读（0-未读 1-已读）") @RequestParam(required = false) Integer is_read_wsh) {

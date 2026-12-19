@@ -15,6 +15,7 @@ import com.pet.pet.dto.CareRecordRequestDTO;
 import com.pet.pet.entity.CareRecord;
 import com.pet.pet.mapper.CareRecordMapper;
 import com.pet.pet.service.CareRecordService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class CareRecordServiceImpl implements CareRecordService {
 
     private final CareRecordMapper careRecordMapper;
@@ -32,18 +34,6 @@ public class CareRecordServiceImpl implements CareRecordService {
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
     private final KeeperAttendanceService keeperAttendanceService;
-
-    public CareRecordServiceImpl(CareRecordMapper careRecordMapper,
-                                 OrderMapper orderMapper,
-                                 KeeperMapper keeperMapper,
-                                 MerchantMapper merchantMapper,
-                                 KeeperAttendanceService keeperAttendanceService) {
-        this.careRecordMapper = careRecordMapper;
-        this.orderMapper = orderMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-        this.keeperAttendanceService = keeperAttendanceService;
-    }
 
     /**
      * 按订单查询护理记录（实现-无权限）

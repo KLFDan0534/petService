@@ -1,5 +1,6 @@
 package com.pet.customer.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.customer.service.ChatEventBroadcaster;
 import com.pet.security.SseTokenService;
 import org.springframework.http.MediaType;
@@ -18,21 +19,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController
 @RequestMapping("/api/chat-events")
 @Tag(name = "【用户端】聊天事件", description = "SSE实时聊天事件推送")
+@RequiredArgsConstructor
 public class ChatEventController {
     private final ChatEventBroadcaster broadcaster;
     private final SseTokenService sseTokenService;
-
-    /**
-     * 【构造方法】注入聊天事件广播器与 SSE 令牌服务
-     *
-     * 业务作用：由 Spring 注入 ChatEventBroadcaster 与 SseTokenService，供 SSE 长连接建立时校验令牌并注册连接。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public ChatEventController(ChatEventBroadcaster broadcaster, SseTokenService sseTokenService) {
-        this.broadcaster = broadcaster;
-        this.sseTokenService = sseTokenService;
-    }
 
     /**
      * 订阅聊天事件流

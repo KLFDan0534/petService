@@ -1,5 +1,6 @@
 package com.pet.ai.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
@@ -22,15 +23,12 @@ import java.util.Map;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class LlmChatServiceImpl {
 
     private static final Logger log = LoggerFactory.getLogger(LlmChatServiceImpl.class);
 
     private final ChatModel chatModel;
-
-    public LlmChatServiceImpl(ChatModel chatModel) {
-        this.chatModel = chatModel;
-    }
 
     /**
      * AI单轮对话实现

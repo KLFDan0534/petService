@@ -1,5 +1,6 @@
 package com.pet.operation.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.operation.service.NotificationBroadcaster;
 import com.pet.security.SseTokenService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,18 +18,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RestController
 @RequestMapping("/api/notification-events")
 @Tag(name = "【用户端】通知事件", description = "SSE实时通知事件推送")
+@RequiredArgsConstructor
 public class NotificationEventController {
     private final NotificationBroadcaster broadcaster;
     private final SseTokenService sseTokenService;
-
-    /**
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：SSE 接口无法携带请求头，因此 token 通过查询参数传递，由 sseTokenService 校验。
-     */
-    public NotificationEventController(NotificationBroadcaster broadcaster, SseTokenService sseTokenService) {
-        this.broadcaster = broadcaster;
-        this.sseTokenService = sseTokenService;
-    }
 
     /**
      * 订阅通知事件流

@@ -5,6 +5,7 @@ import com.pet.operation.service.NotificationService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.event.OrderCompletedEvent;
 import com.pet.order.mapper.OrderMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -24,22 +25,11 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class OrderFeedbackNotifier {
 
     private final OrderMapper orderMapper;
     private final NotificationService notificationService;
-
-    /**
-     * 【构造方法】注入订单 Mapper 与通知服务
-     *
-     * 业务作用：由 Spring 注入 OrderMapper 与 NotificationService，供订单完成事件处理使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public OrderFeedbackNotifier(OrderMapper orderMapper, NotificationService notificationService) {
-        this.orderMapper = orderMapper;
-        this.notificationService = notificationService;
-    }
 
     /**
      * 【订单完成反馈提醒】事务提交后给订单主人发一条反馈引导通知

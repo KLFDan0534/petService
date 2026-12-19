@@ -1,5 +1,6 @@
 package com.pet.operation.service;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.operation.entity.Notification;
 import com.pet.sse.SseHub;
 import org.springframework.stereotype.Service;
@@ -16,16 +17,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 该时序为迁移前既有行为，本次未改变。</p>
  */
 @Service
+@RequiredArgsConstructor
 public class NotificationBroadcaster {
 
     /** 事件名固定，前端按此订阅；不得改写。 */
     private static final String EVENT_NOTIFICATION = "notification";
 
     private final SseHub sseHub;
-
-    public NotificationBroadcaster(SseHub sseHub) {
-        this.sseHub = sseHub;
-    }
 
     /**
      * 为用户建立 SSE 连接（委托 SseHub，握手行为不变：event connected / data ok / TEXT_PLAIN）。

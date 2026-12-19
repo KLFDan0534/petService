@@ -1,5 +1,6 @@
 package com.pet.finance.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
 import com.pet.finance.dto.WithdrawalApplyRequestDTO;
 import com.pet.finance.dto.WithdrawalDTO;
@@ -22,13 +23,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/withdrawals")
 @Tag(name = "【用户端】提现管理", description = "站内演示提现与个人记录")
+@RequiredArgsConstructor
 public class WithdrawalController {
 
     private final WithdrawalService withdrawalService;
-
-    public WithdrawalController(WithdrawalService withdrawalService) {
-        this.withdrawalService = withdrawalService;
-    }
 
     @GetMapping("/me")
     @Operation(summary = "获取我的提现记录", description = "获取当前用户的提现申请记录")

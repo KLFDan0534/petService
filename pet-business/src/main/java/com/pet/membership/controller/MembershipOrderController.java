@@ -1,5 +1,6 @@
 package com.pet.membership.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
 import com.pet.membership.dto.MembershipOrderCreateRequestDTO;
 import com.pet.membership.dto.MembershipOrderDTO;
@@ -26,16 +27,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/membership/orders")
 @Tag(name = "【用户端】会员订单管理", description = "会员购买和续费订单管理（创建待支付订单/查询/取消）")
+@RequiredArgsConstructor
 public class MembershipOrderController {
     private final MembershipOrderService membershipOrderService;
-
-    /**
-     * 业务作用：注入 MembershipOrderService 供创建、查询、取消、支付与管理员确认接口调用。
-     * 注意事项：用户侧接口均以令牌中的用户 ID 作为归属条件，管理员接口单独以 /admin 前缀区分。
-     */
-    public MembershipOrderController(MembershipOrderService membershipOrderService) {
-        this.membershipOrderService = membershipOrderService;
-    }
 
     /**
      * 创建会员订单

@@ -1,5 +1,6 @@
 package com.pet.operation.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.PageResult;
@@ -27,20 +28,10 @@ import com.pet.operation.dto.ContentReviewReviewRequestDTO;
 @RequestMapping("/api/reviews")
 @Tag(name = "【后台管理】内容审核管理", description = "用户举报和内容审核管理（管理员审核）")
 @Slf4j
+@RequiredArgsConstructor
 public class ContentReviewController {
 
     private final ContentReviewService contentReviewService;
-
-    /**
-     * 【构造方法】注入内容审核服务
-     *
-     * 业务作用：由 Spring 注入 ContentReviewService，供举报与审核接口使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public ContentReviewController(ContentReviewService contentReviewService) {
-        this.contentReviewService = contentReviewService;
-    }
 
     /**
      * 分页查询待审核内容

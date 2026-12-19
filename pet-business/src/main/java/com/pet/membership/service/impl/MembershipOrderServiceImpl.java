@@ -1,5 +1,6 @@
 package com.pet.membership.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,6 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 public class MembershipOrderServiceImpl implements MembershipOrderService {
     private static final int PLAN_ENABLED = 1;
     private static final String METHOD_BALANCE = "balance";
@@ -52,20 +54,6 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
     private final AccountingService accountingService;
     private final ObjectMapper objectMapper;
     private final Object[] activationLocks = createLockShards();
-
-    public MembershipOrderServiceImpl(MembershipOrderMapper membershipOrderMapper,
-                                      MemberPlanMapper memberPlanMapper,
-                                      UserMembershipMapper userMembershipMapper,
-                                      CouponService couponService,
-                                      AccountingService accountingService,
-                                      ObjectMapper objectMapper) {
-        this.membershipOrderMapper = membershipOrderMapper;
-        this.memberPlanMapper = memberPlanMapper;
-        this.userMembershipMapper = userMembershipMapper;
-        this.couponService = couponService;
-        this.accountingService = accountingService;
-        this.objectMapper = objectMapper;
-    }
 
     @Transactional
     @Override

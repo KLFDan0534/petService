@@ -1,5 +1,6 @@
 package com.pet.ai.agent;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.ai.dto.AgentChatRequestDTO;
 import com.pet.ai.dto.AgentChatResponseDTO;
 import com.pet.ai.entity.AiChatHistory;
@@ -37,6 +38,7 @@ import java.util.Map;
  * </ul>
  */
 @Service
+@RequiredArgsConstructor
 public class AgentServiceImpl implements AgentService {
 
     private static final Logger log = LoggerFactory.getLogger(AgentServiceImpl.class);
@@ -54,14 +56,6 @@ public class AgentServiceImpl implements AgentService {
     private final AiChatHistoryService historyService;
     private final AgentTools agentTools;
     private final AgentBookingService bookings;
-
-    public AgentServiceImpl(StreamingChatModel streamingChatModel, AiChatHistoryService historyService, AgentTools agentTools,
-                            AgentBookingService bookings) {
-        this.streamingChatModel = streamingChatModel;
-        this.historyService = historyService;
-        this.agentTools = agentTools;
-        this.bookings = bookings;
-    }
 
     @Override
     public SseEmitter chat(Long userId, AgentChatRequestDTO request) {

@@ -26,6 +26,7 @@ import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -49,6 +50,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class CsWorkbenchServiceImpl implements CsWorkbenchService {
 
     private final TicketMapper ticketMapper;
@@ -63,30 +65,6 @@ public class CsWorkbenchServiceImpl implements CsWorkbenchService {
     private final KeeperMapper keeperMapper;
     /** 与投诉/工单共用的商家范围判定，避免三处各写一份 */
     private final IssueAccess issueAccess;
-
-    public CsWorkbenchServiceImpl(TicketMapper ticketMapper,
-                                  ComplaintMapper complaintMapper,
-                                  MerchantMapper merchantMapper,
-                                  ChatMessageMapper chatMessageMapper,
-                                  UserMapper userMapper,
-                                  MerchantCustomerServiceService merchantCustomerServiceService,
-                                  ComplaintMessageMapper complaintMessageMapper,
-                                  TicketMessageMapper ticketMessageMapper,
-                                  OrderMapper orderMapper,
-                                  KeeperMapper keeperMapper,
-                                  IssueAccess issueAccess) {
-        this.ticketMapper = ticketMapper;
-        this.complaintMapper = complaintMapper;
-        this.merchantMapper = merchantMapper;
-        this.chatMessageMapper = chatMessageMapper;
-        this.userMapper = userMapper;
-        this.merchantCustomerServiceService = merchantCustomerServiceService;
-        this.complaintMessageMapper = complaintMessageMapper;
-        this.ticketMessageMapper = ticketMessageMapper;
-        this.orderMapper = orderMapper;
-        this.keeperMapper = keeperMapper;
-        this.issueAccess = issueAccess;
-    }
 
     /**
      * 【工作台统计】汇总待处理工单、处理中工单、待处理投诉与今日解决量

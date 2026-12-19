@@ -1,5 +1,6 @@
 package com.pet.operation.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.service.KeeperService;
@@ -21,22 +22,11 @@ import java.util.stream.Collectors;
  * 组装信息包括：看护人姓名、简介、从业年限、所属商家、每日价格、头像。
  */
 @Component
+@RequiredArgsConstructor
 public class KeeperFavoriteTargetResolver implements FavoriteTargetResolver {
 
     private final KeeperService keeperService;
     private final MerchantService merchantService;
-
-    /**
-     * 【构造方法】注入看护人与商家服务
-     *
-     * 业务作用：由 Spring 注入 KeeperService 与 MerchantService，供收藏卡片解析使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public KeeperFavoriteTargetResolver(KeeperService keeperService, MerchantService merchantService) {
-        this.keeperService = keeperService;
-        this.merchantService = merchantService;
-    }
 
     /**
      * 返回目标类型编码 {@link FavoriteTargetType#KEEPER}

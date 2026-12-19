@@ -1,5 +1,6 @@
 package com.pet.ai.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.ai.dto.AiReportCreateRequestDTO;
 import com.pet.ai.entity.AiReport;
@@ -40,6 +41,7 @@ import java.util.List;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class AiReportServiceImpl implements AiReportService {
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -52,26 +54,6 @@ public class AiReportServiceImpl implements AiReportService {
     private final LlmChatServiceImpl aiChatService;
     private final AiReportMapper aiReportMapper;
     private final RoleMapper roleMapper;
-
-    /**
-     * 业务作用：注入宠物、看护者、商家、订单、护理动态 Mapper 以及对话服务与报告 Mapper。
-     * 注意事项：直接注入多个 Mapper 用于跨模块取数，未走各模块 Service。
-     */
-    public AiReportServiceImpl(PetMapper petMapper,
-                                KeeperMapper keeperMapper, MerchantMapper merchantMapper, OrderMapper orderMapper,
-                                CareRecordMapper careRecordMapper,
-                                LlmChatServiceImpl aiChatService,
-                                AiReportMapper aiReportMapper,
-                                RoleMapper roleMapper) {
-        this.petMapper = petMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-        this.orderMapper = orderMapper;
-        this.careRecordMapper = careRecordMapper;
-        this.aiChatService = aiChatService;
-        this.aiReportMapper = aiReportMapper;
-        this.roleMapper = roleMapper;
-    }
 
     /**
      * 按订单查询AI报告实现

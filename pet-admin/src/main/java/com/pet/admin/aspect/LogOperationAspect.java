@@ -1,5 +1,6 @@
 package com.pet.admin.aspect;
 
+import lombok.RequiredArgsConstructor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.StatusCode;
 import com.pet.common.annotation.LogOperation;
@@ -31,20 +32,12 @@ import java.lang.reflect.Method;
  */
 @Aspect
 @Component
+@RequiredArgsConstructor
 public class LogOperationAspect {
 
     private static final Logger log = LoggerFactory.getLogger(LogOperationAspect.class);
     private final OperationLogService operationLogService;
     private final ObjectMapper objectMapper;
-
-    /**
-     * 业务作用：注入操作日志服务与 JSON 序列化器，供切面记录入参与结果。
-     * 注意事项：ObjectMapper 为全局共享实例。
-     */
-    public LogOperationAspect(OperationLogService operationLogService, ObjectMapper objectMapper) {
-        this.operationLogService = operationLogService;
-        this.objectMapper = objectMapper;
-    }
 
     /**
      * 操作日志环绕通知

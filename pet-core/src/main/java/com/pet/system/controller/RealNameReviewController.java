@@ -14,22 +14,26 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "403", description = "权限不足"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/admin/real-name-reviews")
 @Tag(name = "【后台管理】实名审核", description = "管理员审核用户实名认证")
 @Slf4j
+@RequiredArgsConstructor
 public class RealNameReviewController {
 
     private final RealNameReviewService realNameReviewService;
-
-    public RealNameReviewController(RealNameReviewService realNameReviewService) {
-        this.realNameReviewService = realNameReviewService;
-    }
 
     /**
      * 分页查询实名认证审核列表
@@ -56,12 +60,6 @@ public class RealNameReviewController {
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "分页查询实名认证审核列表", description = "管理员分页查询实名认证审核记录，可按状态和关键词筛选")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<PageResult<RealNameReviewVO>> listAll(PageRequestDTO pageParam,
                                                         @RequestParam(required = false) Integer status,
                                                         @RequestParam(required = false) String q) {
@@ -98,12 +96,6 @@ public class RealNameReviewController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "real-name-review", operation = "approve", description = "Approve real-name verification")
     @Operation(summary = "审核通过实名认证", description = "管理员审核通过用户的实名认证申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> approve(@AuthenticationPrincipal JwtAuthenticationToken token,
                                 @Parameter(description = "用户ID") @PathVariable Long userId,
                                 @RequestBody(required = false) RealNameReviewRequestDTO body) {
@@ -138,12 +130,6 @@ public class RealNameReviewController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "real-name-review", operation = "reject", description = "Reject real-name verification")
     @Operation(summary = "驳回实名认证", description = "管理员驳回用户的实名认证申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> reject(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Parameter(description = "用户ID") @PathVariable Long userId,
                                @RequestBody(required = false) RealNameReviewRequestDTO body) {

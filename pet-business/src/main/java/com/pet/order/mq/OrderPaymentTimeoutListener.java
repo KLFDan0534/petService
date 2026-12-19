@@ -3,6 +3,7 @@ package com.pet.order.mq;
 import com.pet.config.RabbitMQConfig;
 import com.pet.order.service.OrderService;
 import com.rabbitmq.client.Channel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -15,17 +16,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class OrderPaymentTimeoutListener {
 
     private final OrderService orderService;
-
-    /**
-     * 业务作用：注入 OrderService，供超时消息处理时执行订单取消。
-     * 注意事项：类级 Javadoc 写在 @Component/@Slf4j 之后，不符合注解在前、注释在上的常规写法，但不影响编译。
-     */
-    public OrderPaymentTimeoutListener(OrderService orderService) {
-        this.orderService = orderService;
-    }
 
     /**
      * 处理指定订单的支付超时事件。

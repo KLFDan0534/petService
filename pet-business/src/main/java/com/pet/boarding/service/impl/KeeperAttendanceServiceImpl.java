@@ -1,5 +1,6 @@
 package com.pet.boarding.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -39,6 +40,7 @@ import java.util.stream.Collectors;
  * 签到前会校验看护者状态、商家状态、是否存在未签退班次等业务规则。
  */
 @Service
+@RequiredArgsConstructor
 public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
 
     private final KeeperAttendanceMapper attendanceMapper;
@@ -47,17 +49,6 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
 
     @Value("${gao.map.attendance-radius-meters:${GAO_MAP_ATTENDANCE_RADIUS_METERS:300}}")
     private int attendanceRadiusMeters;
-
-    /**
-     * 注意事项：attendanceRadiusMeters 通过配置 gao.map.attendance-radius-meters 注入，默认 300 米。
-     */
-    public KeeperAttendanceServiceImpl(KeeperAttendanceMapper attendanceMapper,
-                                       KeeperMapper keeperMapper,
-                                       MerchantMapper merchantMapper) {
-        this.attendanceMapper = attendanceMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-    }
 
     /**
      * {@inheritDoc}

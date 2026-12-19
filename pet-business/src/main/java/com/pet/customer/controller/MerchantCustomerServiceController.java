@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -28,16 +29,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/merchant-customer-service")
 @Slf4j
+@RequiredArgsConstructor
 public class MerchantCustomerServiceController {
     private final MerchantCustomerServiceService service;
-
-    /**
-     * 业务作用：注入 MerchantCustomerServiceService 供申请、审核、辞职与终止接口调用。
-     * 注意事项：用户侧接口要求登录，商家侧接口要求 MERCHANT 角色，客服侧接口要求 CUSTOMER_SERVICE 角色。
-     */
-    public MerchantCustomerServiceController(MerchantCustomerServiceService service) {
-        this.service = service;
-    }
 
     /**
      * 申请成为客服

@@ -1,5 +1,6 @@
 package com.pet.customer.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
 import com.pet.customer.dto.ComplaintCreateRequestDTO;
@@ -32,17 +33,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/complaints")
 @Tag(name = "【用户端】投诉管理", description = "投诉管理（用户投诉/管理员处理）")
+@RequiredArgsConstructor
 public class ComplaintController {
 
     private final ComplaintService complaintService;
-
-    /**
-     * 业务作用：注入投诉业务服务，供各 REST 接口调用。
-     * 业务规则：依赖为 final 字段。
-     */
-    public ComplaintController(ComplaintService complaintService) {
-        this.complaintService = complaintService;
-    }
 
     /**
      * 业务作用：返回当前登录用户提交的全部投诉。

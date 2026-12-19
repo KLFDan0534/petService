@@ -1,5 +1,6 @@
 package com.pet.pet.service;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
 import com.pet.pet.dto.CategoryCreateRequestDTO;
@@ -14,17 +15,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class CategoryService {
 
     private final CategoryMapper categoryMapper;
-
-    /**
-     * 业务作用：注入 CategoryMapper 供各查询与增删改方法使用。
-     * 注意事项：本类未显式实现接口方法上的 @Override 之外逻辑，全部直接操作 Mapper。
-     */
-    public CategoryService(CategoryMapper categoryMapper) {
-        this.categoryMapper = categoryMapper;
-    }
 
     /**
      * 分类全量列表查询（实现）

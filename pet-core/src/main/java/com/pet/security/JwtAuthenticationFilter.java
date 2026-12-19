@@ -1,5 +1,6 @@
 package com.pet.security;
 
+import lombok.RequiredArgsConstructor;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,19 +25,11 @@ import java.util.stream.Collectors;
  * 注意事项：Redis连接异常时黑名单校验静默失败（降级为仅做JWT校验），避免影响核心认证流程
  */
 @Component
+@RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
-
-    /**
-     * 业务作用：注入 JWT 工具与 Redis 模板，供请求级令牌校验使用。
-     * 注意事项：过滤器在 SecurityConfig 中被注册到 UsernamePasswordAuthenticationFilter 之前。
-     */
-    public JwtAuthenticationFilter(JwtUtil jwtUtil, StringRedisTemplate redisTemplate) {
-        this.jwtUtil = jwtUtil;
-        this.redisTemplate = redisTemplate;
-    }
 
     /**
      * 执行JWT认证过滤

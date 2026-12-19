@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,28 +55,13 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/services")
 @Tag(name = "【用户端】服务项目管理", description = "商家服务项目CRUD管理（用户浏览/商家管理）")
 @Slf4j
+@RequiredArgsConstructor
 public class ServiceItemController {
 
     private final ServiceItemService serviceItemService;
     private final MerchantService merchantService;
     private final ServiceAvailabilityService serviceAvailabilityService;
     private final MerchantScopeResolver merchantScopeResolver;
-
-    /**
-     * 【构造方法】注入服务项目相关依赖
-     *
-     * 业务作用：由 Spring 注入服务项、商家、可预约性与商家范围解析器四个依赖。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public ServiceItemController(ServiceItemService serviceItemService, MerchantService merchantService,
-                                 ServiceAvailabilityService serviceAvailabilityService,
-                                 MerchantScopeResolver merchantScopeResolver) {
-        this.serviceItemService = serviceItemService;
-        this.merchantService = merchantService;
-        this.serviceAvailabilityService = serviceAvailabilityService;
-        this.merchantScopeResolver = merchantScopeResolver;
-    }
 
     /**
      * 【公开服务列表分页查询】

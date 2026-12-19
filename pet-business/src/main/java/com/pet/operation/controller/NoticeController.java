@@ -25,6 +25,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 @RestController
+@ApiResponses({
+        @ApiResponse(responseCode = "200", description = "操作成功"),
+        @ApiResponse(responseCode = "400", description = "请求参数错误"),
+        @ApiResponse(responseCode = "403", description = "无权限访问"),
+        @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/notices")
 @Tag(name = "【用户端】公告管理", description = "系统公告和横幅管理（用户查看/管理员维护）")
 @Slf4j
@@ -46,12 +52,6 @@ public class NoticeController {
     @GetMapping
     @Operation(summary = "获取所有公告", description = "管理员获取所有公告列表")
     @PreAuthorize("hasRole('ADMIN')")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<NoticeDTO>> listAll(@Parameter(description = "公告类型（可选）") @RequestParam(required = false) String type) {
         log.info("调用 listAll()");
         List<Notice> list = noticeService.listAll(type);
@@ -67,12 +67,6 @@ public class NoticeController {
      **/
     @GetMapping("/active")
     @Operation(summary = "获取生效公告", description = "获取当前生效的公告和Banner列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<NoticeDTO>> listActive(@Parameter(description = "公告类型（可选）") @RequestParam(required = false) String type) {
         log.info("调用 listActive()");
         List<Notice> list = noticeService.listActive(type);
@@ -89,12 +83,6 @@ public class NoticeController {
     @GetMapping("/unread")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取未读公告", description = "获取当前用户未读的公告列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<NoticeDTO>> listUnread(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 listUnread()");
         List<Notice> list = noticeService.listUnread(token.getUserId());
@@ -112,12 +100,6 @@ public class NoticeController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "notice", operation = "create", description = "新增公告")
     @Operation(summary = "新增公告", description = "管理员创建公告或Banner")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<NoticeDTO> create(@Valid @RequestBody NoticeCreateRequestDTO request) {
         log.info("调用 create()");
         return Result.success(toDTO(noticeService.create(request)));
@@ -135,12 +117,6 @@ public class NoticeController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "notice", operation = "update", description = "更新公告")
     @Operation(summary = "更新公告", description = "管理员更新公告")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<NoticeDTO> update(@Parameter(description = "公告ID") @PathVariable Long id, @Valid @RequestBody NoticeUpdateRequestDTO request) {
         log.info("调用 update()");
         return Result.success(toDTO(noticeService.update(id, request)));
@@ -156,12 +132,6 @@ public class NoticeController {
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取公告详情", description = "根据ID获取公告详情")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<NoticeDTO> getById(@Parameter(description = "公告ID") @PathVariable Long id) {
         log.info("调用 getById()");
         try {
@@ -182,12 +152,6 @@ public class NoticeController {
     @GetMapping("/popup")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取未读弹窗", description = "获取当前用户未读的弹窗公告")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<NoticeDTO>> listPopup(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 listPopup()");
         List<Notice> list = noticeService.listPopup(token.getUserId());
@@ -205,12 +169,6 @@ public class NoticeController {
     @PostMapping("/{id}/dismiss-popup")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "关闭弹窗", description = "当前用户关闭弹窗公告")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> dismissPopup(@AuthenticationPrincipal JwtAuthenticationToken token,
                                      @Parameter(description = "公告ID") @PathVariable Long id) {
         log.info("调用 dismissPopup()");
@@ -229,12 +187,6 @@ public class NoticeController {
     @PostMapping("/{id}/read")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "标记公告已读", description = "当前用户确认阅读公告")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> markAsRead(@AuthenticationPrincipal JwtAuthenticationToken token,
                                    @Parameter(description = "公告ID") @PathVariable Long id) {
         log.info("调用 markAsRead()");
@@ -253,12 +205,6 @@ public class NoticeController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "notice", operation = "delete", description = "删除公告")
     @Operation(summary = "删除公告", description = "管理员删除公告")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> delete(@Parameter(description = "公告ID") @PathVariable Long id) {
         log.info("调用 delete()");
         noticeService.delete(id);

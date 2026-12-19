@@ -39,6 +39,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * API 路由前缀：/api/merchants
  */
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "403", description = "权限不足"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/merchants")
 @Tag(name = "【用户端】商家管理", description = "商家注册、审核和信息管理（用户/商家/管理员使用）")
 @Slf4j
@@ -69,12 +75,6 @@ public class MerchantController {
      */
     @GetMapping
     @Operation(summary = "获取所有商家", description = "获取所有商家列表")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<MerchantDTO>> listAll() {
         log.info("调用 listAll()");
         return Result.success(merchantService.listAll().stream().map(merchantService::toDTO).collect(Collectors.toList()));
@@ -92,12 +92,6 @@ public class MerchantController {
      */
     @GetMapping("/{id}")
     @Operation(summary = "获取商家详情", description = "根据ID获取商家详情")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDTO> getById(@Parameter(description = "商家ID") @PathVariable Long id) {
         log.info("调用 getById()");
         return Result.success(merchantService.toDTO(merchantService.getById(id)));
@@ -119,12 +113,6 @@ public class MerchantController {
     @GetMapping("/my")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取我的商家信息", description = "获取当前用户的商家信息")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDTO> getMyMerchant(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 getMyMerchant()");
         return Result.success(merchantService.toDTO(merchantService.findByUserId(token.getUserId())));
@@ -154,12 +142,6 @@ public class MerchantController {
      */
     @GetMapping("/nearby")
     @Operation(summary = "搜索附近商家", description = "根据经纬度和半径搜索附近商家")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<MerchantDTO>> searchNearby(@Parameter(description = "纬度") @RequestParam double lat,
                                                  @Parameter(description = "经度") @RequestParam double lng,
                                                  @Parameter(description = "搜索半径（公里，默认5）") @RequestParam(defaultValue = "5") double radius) {
@@ -188,12 +170,6 @@ public class MerchantController {
     @PreAuthorize("isAuthenticated()")
     @LogOperation(module = "merchant", operation = "create", description = "新增商家")
     @Operation(summary = "新增商家", description = "当前用户注册为商家")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDTO> create(@AuthenticationPrincipal JwtAuthenticationToken token,
                                     @RequestBody MerchantCreateRequestDTO dto) {
         log.info("调用 create()");
@@ -220,12 +196,6 @@ public class MerchantController {
     @PreAuthorize("isAuthenticated()")
     @LogOperation(module = "merchant", operation = "update", description = "更新商家信息")
     @Operation(summary = "更新商家信息", description = "根据ID更新商家信息")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDTO> update(@AuthenticationPrincipal JwtAuthenticationToken token,
                                     @Parameter(description = "商家ID") @PathVariable Long id,
                                     @RequestBody MerchantUpdateRequestDTO dto) {
@@ -259,12 +229,6 @@ public class MerchantController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "merchant", operation = "update-status", description = "Update merchant status")
     @Operation(summary = "更新商家审核状态", description = "管理员直接将商家状态置为待审核/已通过/已拒绝")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> updateStatus(@Parameter(description = "商家ID") @PathVariable Long id,
                                      @RequestBody MerchantStatusRequestDTO body) {
         log.info("调用 updateStatus()");
@@ -290,12 +254,6 @@ public class MerchantController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "merchant", operation = "delete", description = "Delete merchant")
     @Operation(summary = "删除商家", description = "逻辑删除指定商家")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> delete(@Parameter(description = "商家ID") @PathVariable Long id) {
         log.info("调用 delete()");
         merchantService.delete(id);
@@ -322,12 +280,6 @@ public class MerchantController {
     @PreAuthorize("hasAnyRole('MERCHANT','ADMIN')")
     @LogOperation(module = "merchant", operation = "update-store-mode", description = "Update merchant store mode")
     @Operation(summary = "更新商家营业模式", description = "自动、开店、关店三种模式切换")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDTO> updateStoreMode(@AuthenticationPrincipal JwtAuthenticationToken token,
                                                @Parameter(description = "商家ID") @PathVariable Long id,
                                                @RequestBody MerchantStoreModeRequestDTO dto) {
@@ -356,12 +308,6 @@ public class MerchantController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "merchant", operation = "approve", description = "审核通过商家")
     @Operation(summary = "审核通过商家", description = "管理员审核通过商家申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> approve(@Parameter(description = "商家ID") @PathVariable Long id) {
         log.info("调用 approve()");
         merchantService.approve(id);
@@ -386,12 +332,6 @@ public class MerchantController {
     @PreAuthorize("hasRole('ADMIN')")
     @LogOperation(module = "merchant", operation = "reject", description = "驳回商家申请")
     @Operation(summary = "驳回商家", description = "管理员驳回商家申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> reject(@Parameter(description = "商家ID") @PathVariable Long id) {
         log.info("调用 reject()");
         merchantService.reject(id);

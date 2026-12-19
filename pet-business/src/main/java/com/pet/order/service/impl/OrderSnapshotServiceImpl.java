@@ -1,5 +1,6 @@
 package com.pet.order.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,21 +33,12 @@ import java.util.stream.Collectors;
  * order records remain accurate even if the underlying entities change later.
  */
 @Service
+@RequiredArgsConstructor
 public class OrderSnapshotServiceImpl implements OrderSnapshotService {
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final OrderSnapshotMapper orderSnapshotMapper;
     private final ObjectMapper objectMapper;
-
-    /**
-     * 业务作用：注入快照 Mapper 与 JSON 序列化器，供快照读写使用。
-     * 异常情况：无；依赖缺失时由 Spring 启动期报错。
-     * 注意事项：ObjectMapper 为全局共享实例，序列化行为受全局 Jackson 配置影响。
-     */
-    public OrderSnapshotServiceImpl(OrderSnapshotMapper orderSnapshotMapper, ObjectMapper objectMapper) {
-        this.orderSnapshotMapper = orderSnapshotMapper;
-        this.objectMapper = objectMapper;
-    }
 
     /**
      * 【创建订单快照（实现）】

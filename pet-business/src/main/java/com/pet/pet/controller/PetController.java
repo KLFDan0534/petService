@@ -1,5 +1,6 @@
 package com.pet.pet.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.common.annotation.LogOperation;
@@ -28,22 +29,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 @RequestMapping("/api/pets")
 @Tag(name = "【用户端】宠物管理", description = "宠物信息管理（用户/管理员使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class PetController {
 
     private final PetService petService;
     private final MerchantService merchantService;
-
-    /**
-     * 【构造方法】注入宠物服务
-     *
-     * 业务作用：由 Spring 注入 PetService，供宠物查询、新增、更新与删除接口使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public PetController(PetService petService, MerchantService merchantService) {
-        this.petService = petService;
-        this.merchantService = merchantService;
-    }
 
     /**
      * 获取当前用户的宠物列表

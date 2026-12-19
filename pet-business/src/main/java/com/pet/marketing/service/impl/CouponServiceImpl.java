@@ -1,5 +1,6 @@
 package com.pet.marketing.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.BusinessException;
@@ -35,6 +36,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class CouponServiceImpl implements CouponService {
     private static final int STATUS_ENABLED = 1;
     private static final int STATUS_DISABLED = 0;
@@ -51,18 +53,6 @@ public class CouponServiceImpl implements CouponService {
     private final CouponUsageMapper usageMapper;
     private final UserMapper userMapper;
     private final ObjectMapper objectMapper;
-
-    public CouponServiceImpl(CouponTemplateMapper templateMapper,
-                             UserCouponMapper userCouponMapper,
-                             CouponUsageMapper usageMapper,
-                             UserMapper userMapper,
-                             ObjectMapper objectMapper) {
-        this.templateMapper = templateMapper;
-        this.userCouponMapper = userCouponMapper;
-        this.usageMapper = usageMapper;
-        this.userMapper = userMapper;
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     public List<CouponTemplateDTO> listTemplates(boolean activeOnly) {

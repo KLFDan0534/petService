@@ -1,5 +1,6 @@
 package com.pet.system.service;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.BusinessException;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
@@ -9,13 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
+@RequiredArgsConstructor
 public class UserProfileRequirementService {
 
     private final UserMapper userMapper;
-
-    public UserProfileRequirementService(UserMapper userMapper) {
-        this.userMapper = userMapper;
-    }
 
     /**
      * 业务作用：在执行需要实名认证或手机绑定的操作前进行前置条件检查

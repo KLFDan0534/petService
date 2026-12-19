@@ -1,5 +1,6 @@
 package com.pet.operation.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.pet.common.PageRequestDTO;
@@ -19,21 +20,20 @@ import org.springframework.web.bind.annotation.*;
 import java.util.stream.Collectors;
 
 @RestController
+@ApiResponses({
+        @ApiResponse(responseCode = "200", description = "操作成功"),
+        @ApiResponse(responseCode = "400", description = "请求参数错误"),
+        @ApiResponse(responseCode = "403", description = "无权限访问"),
+        @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/operation-logs")
 @Tag(name = "【后台管理】操作日志", description = "操作审计日志管理")
 @PreAuthorize("hasRole('ADMIN')")
 @Slf4j
+@RequiredArgsConstructor
 public class OperationLogController {
 
     private final OperationLogService operationLogService;
-
-    /**
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：类上有 @PreAuthorize("hasRole('ADMIN')")，所有接口仅管理员可访问。
-     */
-    public OperationLogController(OperationLogService operationLogService) {
-        this.operationLogService = operationLogService;
-    }
 
     /**
      * 分页查询操作日志
@@ -60,12 +60,6 @@ public class OperationLogController {
      */
     @GetMapping
     @Operation(summary = "分页查询操作日志")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<IPage<OperationLogDTO>> page(@Parameter(description = "分页参数") PageRequestDTO param,
                                                 @Parameter(description = "模块名称（可选）") @RequestParam(required = false) String module,
                                                 @Parameter(description = "操作类型（可选）") @RequestParam(required = false) String operation,
@@ -92,12 +86,6 @@ public class OperationLogController {
      */
     @GetMapping("/{id}")
     @Operation(summary = "获取操作日志详情")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<OperationLogDTO> getById(@Parameter(description = "日志ID") @PathVariable Long id) {
         log.info("getById() 被调用");
         return Result.success(toDTO(operationLogService.getById(id)));

@@ -1,5 +1,6 @@
 package com.pet.ai.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.ai.dto.AiReportCreateRequestDTO;
@@ -25,17 +26,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping("/api/ai")
 @Tag(name = "【AI】AI报告", description = "AI报告生成和管理（用户/看护者/管理员使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class AiReportController {
 
     private final AiReportService aiReportService;
-
-    /**
-     * 业务作用：注入 AI 报告服务，供报告查询与生成接口使用。
-     * 注意事项：报告访问鉴权在 Service 层完成，控制器不重复校验。
-     */
-    public AiReportController(AiReportService aiReportService) {
-        this.aiReportService = aiReportService;
-    }
 
     /**
      * 按订单查询AI报告（接口）

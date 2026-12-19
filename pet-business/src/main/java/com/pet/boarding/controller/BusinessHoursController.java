@@ -1,5 +1,6 @@
 package com.pet.boarding.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.boarding.dto.BusinessHoursUpsertRequestDTO;
@@ -37,22 +38,20 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * 在 MODE_AUTO 模式下自动判断店铺是否应开门。
  */
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "403", description = "权限不足"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/merchants/{merchantId}/hours")
 @Tag(name = "【用户端】营业时间管理", description = "商家营业时间查询和设置管理")
 @Slf4j
+@RequiredArgsConstructor
 public class BusinessHoursController {
 
     private final BusinessHoursService businessHoursService;
     private final MerchantService merchantService;
-
-    /**
-     * 业务作用：注入 BusinessHoursService（配置读写）与 MerchantService（归属校验）。
-     * 注意事项：写操作在控制器层先做归属校验，服务层还会再做一次归属校验。
-     */
-    public BusinessHoursController(BusinessHoursService businessHoursService, MerchantService merchantService) {
-        this.businessHoursService = businessHoursService;
-        this.merchantService = merchantService;
-    }
 
     /**
      * 【获取商家营业时间列表】
@@ -68,12 +67,6 @@ public class BusinessHoursController {
      */
     @GetMapping
     @Operation(summary = "获取营业时间", description = "获取商家的营业时间列表")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<BusinessHoursDTO>> list(@Parameter(description = "商家ID") @PathVariable Long merchantId) {
         log.info("list() 被调用");
         return Result.success(businessHoursService.getByMerchantId(merchantId).stream().map(businessHoursService::toDTO).collect(Collectors.toList()));
@@ -97,12 +90,6 @@ public class BusinessHoursController {
     @PostMapping
     @PreAuthorize("hasAnyRole('MERCHANT','ADMIN')")
     @Operation(summary = "设置营业时间", description = "设置或更新某天的营业时间")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<BusinessHoursDTO> upsert(@AuthenticationPrincipal JwtAuthenticationToken token,
                                            @Parameter(description = "商家ID") @PathVariable Long merchantId,
                                            @RequestBody BusinessHoursUpsertRequestDTO dto) {
@@ -130,12 +117,6 @@ public class BusinessHoursController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('MERCHANT','ADMIN')")
     @Operation(summary = "删除营业时间", description = "删除某一天的营业时间记录")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> delete(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Parameter(description = "商家ID") @PathVariable Long merchantId,
                                @Parameter(description = "营业时间记录ID") @PathVariable Long id) {

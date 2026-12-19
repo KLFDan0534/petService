@@ -1,5 +1,6 @@
 package com.pet.pet.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -21,19 +22,11 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class PetServiceImpl implements PetService {
 
     private final PetMapper petMapper;
     private final UserMapper userMapper;
-
-    /**
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：userMapper 仅用于 toDTO 时回填主人昵称。
-     */
-    public PetServiceImpl(PetMapper petMapper, UserMapper userMapper) {
-        this.petMapper = petMapper;
-        this.userMapper = userMapper;
-    }
 
     /**
      * 宠物全量列表查询（实现）

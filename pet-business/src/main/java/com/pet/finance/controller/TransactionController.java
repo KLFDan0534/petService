@@ -1,5 +1,6 @@
 package com.pet.finance.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
@@ -22,17 +23,10 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/transactions")
 @Tag(name = "【用户端】交易流水", description = "交易流水查询（用户查看/管理员查询）")
 @Slf4j
+@RequiredArgsConstructor
 public class TransactionController {
 
     private final TransactionService transactionService;
-
-    /**
-     * 业务作用：注入 TransactionService 供用户侧与管理员侧流水查询使用。
-     * 注意事项：本控制器只提供只读查询，不涉及资金变更。
-     */
-    public TransactionController(TransactionService transactionService) {
-        this.transactionService = transactionService;
-    }
 
     /**
      * 获取我的交易流水

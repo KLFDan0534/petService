@@ -1,5 +1,6 @@
 package com.pet.ai.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.ai.dto.AiChatRequestDTO;
 import com.pet.ai.dto.AiChatResponseDTO;
 import com.pet.ai.service.AiChatService;
@@ -18,17 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/ai")
 @Tag(name = "【智能客服】AI 对话", description = "AI 智能客服对话，由模型选择并执行客服 Skill，支持转人工")
+@RequiredArgsConstructor
 public class AiChatController {
 
     private final AiChatService aiChatService;
-
-    /**
-     * 业务作用：注入 AiChatService 供对话接口调用。
-     * 注意事项：本控制器只有一个对话接口。
-     */
-    public AiChatController(AiChatService aiChatService) {
-        this.aiChatService = aiChatService;
-    }
 
     /**
      * 业务作用：接收用户问题与历史对话，调用 AI 服务生成回复，必要时提示转人工。

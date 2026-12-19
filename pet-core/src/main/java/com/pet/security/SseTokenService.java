@@ -1,5 +1,6 @@
 package com.pet.security;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.BusinessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -14,19 +15,11 @@ import org.springframework.util.StringUtils;
  * 注意事项：SSE长连接的令牌校验与普通API请求的过滤器校验是两套独立机制，两者均需维护
  */
 @Component
+@RequiredArgsConstructor
 public class SseTokenService {
 
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
-
-    /**
-     * 业务作用：注入 JWT 工具与 Redis 模板，供 SSE 连接鉴权使用。
-     * 注意事项：redisTemplate 允许为 null，isBlacklisted 中已做空判断。
-     */
-    public SseTokenService(JwtUtil jwtUtil, StringRedisTemplate redisTemplate) {
-        this.jwtUtil = jwtUtil;
-        this.redisTemplate = redisTemplate;
-    }
 
     /**
      * 校验SSE令牌并获取用户ID

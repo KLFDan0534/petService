@@ -1,5 +1,6 @@
 package com.pet.qualification.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
 import com.pet.qualification.dto.QualificationDTO;
@@ -12,19 +13,9 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class QualificationServiceImpl implements QualificationService {
     private final QualificationMapper qualificationMapper;
-
-    /**
-     * 【构造方法】注入资质 Mapper
-     *
-     * 业务作用：由 Spring 注入 QualificationMapper，供资质读写使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public QualificationServiceImpl(QualificationMapper qualificationMapper) {
-        this.qualificationMapper = qualificationMapper;
-    }
 
     /**
      * 创建一条待审核的资质记录。若未提供文件地址则返回 null。

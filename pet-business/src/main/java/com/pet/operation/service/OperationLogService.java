@@ -1,5 +1,6 @@
 package com.pet.operation.service;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -12,17 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 @Service
+@RequiredArgsConstructor
 public class OperationLogService {
 
     private final OperationLogMapper operationLogMapper;
-
-    /**
-     * 业务作用：注入 OperationLogMapper 供分页查询、详情查询与保存使用。
-     * 注意事项：本类只做日志表的读写，不参与业务逻辑判定。
-     */
-    public OperationLogService(OperationLogMapper operationLogMapper) {
-        this.operationLogMapper = operationLogMapper;
-    }
 
     /**
      * 分页查询操作日志，支持按模块、操作类型和状态筛选

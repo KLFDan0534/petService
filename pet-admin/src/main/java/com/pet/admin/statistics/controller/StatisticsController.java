@@ -1,5 +1,6 @@
 package com.pet.admin.statistics.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.admin.statistics.service.StatisticsService;
@@ -19,16 +20,19 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "403", description = "权限不足"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/statistics")
 @Tag(name = "【后台管理】数据统计", description = "平台数据统计和看板展示（管理员/商家查看）")
 @Slf4j
+@RequiredArgsConstructor
 public class StatisticsController {
 
     private final StatisticsService statisticsService;
-
-    public StatisticsController(StatisticsService statisticsService) {
-        this.statisticsService = statisticsService;
-    }
 
     /**
      * 管理员数据看板（接口）
@@ -40,12 +44,6 @@ public class StatisticsController {
     @GetMapping("/admin")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "管理员数据看板", description = "获取管理员平台数据统计看板")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<AdminDashboardVO> getAdminDashboard() {
         log.info("调用 getAdminDashboard()");
         return Result.success(statisticsService.getAdminDashboard());
@@ -61,12 +59,6 @@ public class StatisticsController {
     @GetMapping("/user")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "用户数据看板", description = "获取用户个人数据统计看板")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<UserDashboardVO> getUserDashboard(
             @AuthenticationPrincipal Object principal) {
         log.info("调用 getUserDashboard()");
@@ -83,12 +75,6 @@ public class StatisticsController {
     @GetMapping("/merchant")
     @PreAuthorize("hasAnyRole('MERCHANT', 'ADMIN')")
     @Operation(summary = "商家数据看板", description = "获取商家的数据统计看板")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<MerchantDashboardVO> getMerchantDashboard(
             @AuthenticationPrincipal Object principal) {
         log.info("调用 getMerchantDashboard()");

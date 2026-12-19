@@ -1,5 +1,6 @@
 package com.pet.boarding.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.boarding.dto.BusinessHoursDTO;
@@ -22,19 +23,11 @@ import java.util.List;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class BusinessHoursServiceImpl implements BusinessHoursService {
 
     private final BusinessHoursMapper businessHoursMapper;
     private final MerchantService merchantService;
-
-    /**
-     * 业务作用：注入 BusinessHoursMapper 做配置读写，注入 MerchantService 用于写后刷新店铺状态。
-     * 注意事项：MerchantService 与本类之间存在相互依赖（MerchantService 也需要营业时间数据），注入时需注意循环依赖配置。
-     */
-    public BusinessHoursServiceImpl(BusinessHoursMapper businessHoursMapper, MerchantService merchantService) {
-        this.businessHoursMapper = businessHoursMapper;
-        this.merchantService = merchantService;
-    }
 
     /**
      * 业务作用：获取指定商家一周七天的营业时间配置。

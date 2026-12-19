@@ -1,5 +1,6 @@
 package com.pet.operation.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceCategory;
 import com.pet.boarding.entity.ServiceItem;
@@ -24,23 +25,12 @@ import java.util.stream.Collectors;
  * 组装信息包括：服务名称、描述、首张图片、所属商家、服务分类、单价及单位。
  */
 @Component
+@RequiredArgsConstructor
 public class ServiceFavoriteTargetResolver implements FavoriteTargetResolver {
 
     private final ServiceItemService serviceItemService;
     private final MerchantService merchantService;
     private final ServiceCategoryService serviceCategoryService;
-
-    /**
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：本解析器由收藏列表按目标类型路由调用。
-     */
-    public ServiceFavoriteTargetResolver(ServiceItemService serviceItemService,
-                                         MerchantService merchantService,
-                                         ServiceCategoryService serviceCategoryService) {
-        this.serviceItemService = serviceItemService;
-        this.merchantService = merchantService;
-        this.serviceCategoryService = serviceCategoryService;
-    }
 
     /**
      * 返回目标类型编码 {@link FavoriteTargetType#SERVICE}

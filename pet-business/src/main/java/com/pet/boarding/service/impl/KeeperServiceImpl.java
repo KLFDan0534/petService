@@ -23,6 +23,7 @@ import com.pet.system.entity.UserRole;
 import com.pet.system.mapper.RoleMapper;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.mapper.UserRoleMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class KeeperServiceImpl implements KeeperService {
 
     /**
@@ -65,28 +67,6 @@ public class KeeperServiceImpl implements KeeperService {
     private final OrderMapper orderMapper;
     private final UserMapper userMapper;
     private final com.pet.boarding.mapper.ServiceItemMapper serviceItemMapper;
-
-    /**
-     * 【构造方法】注入看护者管理所需依赖
-     *
-     * 业务作用：由 Spring 注入看护者、商家、角色、用户角色、资质与订单六类依赖，支撑看护者全生命周期管理。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段；类中还定义了 BLOCKING_ORDER_STATUSES 静态集合（待付款/已付款/已确认/已接单/进行中/退款中），离职与解雇前会用它判断是否存在进行中订单。
-     */
-    public KeeperServiceImpl(KeeperMapper keeperMapper, MerchantMapper merchantMapper,
-                             RoleMapper roleMapper, UserRoleMapper userRoleMapper,
-                             QualificationService qualificationService,
-                             OrderMapper orderMapper, UserMapper userMapper,
-                             com.pet.boarding.mapper.ServiceItemMapper serviceItemMapper) {
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-        this.roleMapper = roleMapper;
-        this.userRoleMapper = userRoleMapper;
-        this.qualificationService = qualificationService;
-        this.orderMapper = orderMapper;
-        this.userMapper = userMapper;
-        this.serviceItemMapper = serviceItemMapper;
-    }
 
     /**
      * 业务作用：获取系统中所有看护者的全量列表。

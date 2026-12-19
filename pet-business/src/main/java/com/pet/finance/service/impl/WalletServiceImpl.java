@@ -3,6 +3,7 @@ package com.pet.finance.service.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pet.finance.dto.WalletDTO;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
@@ -17,17 +18,10 @@ import java.util.List;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class WalletServiceImpl implements WalletService {
 
     private final WalletMapper walletMapper;
-
-    /**
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：本类中加余额、扣余额、冻结等方法均已标记 @Deprecated，新代码应改用 AccountingService。
-     */
-    public WalletServiceImpl(WalletMapper walletMapper) {
-        this.walletMapper = walletMapper;
-    }
 
     /**
      * 获取用户钱包（实现-自动创建）

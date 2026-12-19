@@ -27,6 +27,7 @@ import com.pet.common.ServiceVersions;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
 import com.pet.customer.mapper.RatingMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -54,6 +55,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ServiceItemServiceImpl implements ServiceItemService {
 
     private static final Set<String> SUPPORTED_SORTS = Set.of("default", "price_asc", "rating_desc", "distance_asc");
@@ -72,23 +74,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
     private final MerchantMapper merchantMapper;
     private final RatingMapper ratingMapper;
     private final ServiceMediaService serviceMediaService;
-
-    /**
-     * 业务作用：注入服务项、服务分类、商家、评价四个 Mapper 与服务媒体服务。
-     * 业务规则：依赖均为 final 字段。
-     * 注意事项：本类含 @Cacheable / @CacheEvict 注解，构造器注入的依赖必须保持单例语义。
-     */
-    public ServiceItemServiceImpl(ServiceItemMapper serviceItemMapper,
-                                  ServiceCategoryMapper categoryMapper,
-                                  MerchantMapper merchantMapper,
-                                  RatingMapper ratingMapper,
-                                  ServiceMediaService serviceMediaService) {
-        this.serviceItemMapper = serviceItemMapper;
-        this.categoryMapper = categoryMapper;
-        this.merchantMapper = merchantMapper;
-        this.ratingMapper = ratingMapper;
-        this.serviceMediaService = serviceMediaService;
-    }
 
     /**
      * 业务作用：查询某个商家下所有服务项目（商家后台管理用）。

@@ -1,5 +1,6 @@
 package com.pet.membership.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
 import com.pet.membership.dto.MemberPlanCreateRequestDTO;
 import com.pet.membership.dto.MemberPlanDTO;
@@ -28,19 +29,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/membership")
 @Tag(name = "【后台管理】会员套餐管理", description = "会员套餐配置管理（用户查看/管理员维护）")
+@RequiredArgsConstructor
 public class MemberPlanController {
     private final MemberPlanService memberPlanService;
-
-    /**
-     * 【构造方法】注入会员套餐服务
-     *
-     * 业务作用：由 Spring 注入 MemberPlanService，供套餐查询、新增、更新、状态切换与删除接口使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段；本控制器与 MembershipController 共用 /api/membership 前缀，子路径分别以 /plans 与 /admin/plans 区分。
-     */
-    public MemberPlanController(MemberPlanService memberPlanService) {
-        this.memberPlanService = memberPlanService;
-    }
 
     /**
      * 获取启用会员套餐

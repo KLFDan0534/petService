@@ -1,5 +1,6 @@
 package com.pet.boarding.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.boarding.dto.AddressCreateRequestDTO;
@@ -34,21 +35,19 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * API 路由前缀：/api/addresses
  */
 @RestController
+@ApiResponses({
+    @ApiResponse(responseCode = "200", description = "操作成功"),
+    @ApiResponse(responseCode = "400", description = "请求参数错误"),
+    @ApiResponse(responseCode = "403", description = "权限不足"),
+    @ApiResponse(responseCode = "500", description = "服务器内部错误")
+})
 @RequestMapping("/api/addresses")
 @Tag(name = "【用户端】地址管理", description = "用户地址增删改查及默认地址设置")
 @Slf4j
+@RequiredArgsConstructor
 public class AddressController {
 
     private final AddressService addressService;
-
-    /**
-     * 业务作用：注入地址业务服务，供各 REST 接口调用。
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：所有接口都从 token 取用户 ID，只允许操作本人地址。
-     */
-    public AddressController(AddressService addressService) {
-        this.addressService = addressService;
-    }
 
     /**
      * 【获取当前用户的地址列表】
@@ -66,12 +65,6 @@ public class AddressController {
     @GetMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取地址列表", description = "获取当前用户的地址列表")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<List<AddressDTO>> list(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("list() 被调用");
         return Result.success(addressService.listByUser(token.getUserId()).stream().map(addressService::toDTO).collect(Collectors.toList()));
@@ -90,12 +83,6 @@ public class AddressController {
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取地址详情", description = "根据ID获取地址详情")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<AddressDTO> get(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Parameter(description = "地址ID") @PathVariable Long id) {
         log.info("get() 被调用");
@@ -118,12 +105,6 @@ public class AddressController {
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "新增地址", description = "新增用户地址")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<AddressDTO> create(@AuthenticationPrincipal JwtAuthenticationToken token,
                                   @Valid @RequestBody AddressCreateRequestDTO dto) {
         log.info("create() 被调用");
@@ -146,12 +127,6 @@ public class AddressController {
     @PutMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "更新地址", description = "更新指定地址信息")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<AddressDTO> update(@AuthenticationPrincipal JwtAuthenticationToken token,
                                   @Parameter(description = "地址ID") @PathVariable Long id,
                                   @Valid @RequestBody AddressUpdateRequestDTO dto) {
@@ -174,12 +149,6 @@ public class AddressController {
     @DeleteMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "删除地址", description = "删除指定地址")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> delete(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Parameter(description = "地址ID") @PathVariable Long id) {
         log.info("delete()被调用");
@@ -202,12 +171,6 @@ public class AddressController {
     @PostMapping("/{id}/default")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "设置默认地址", description = "将指定地址设为默认地址")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
     public Result<Void> setDefault(@AuthenticationPrincipal JwtAuthenticationToken token,
                                    @Parameter(description = "地址ID") @PathVariable Long id) {
         log.info("setDefault()被调用");

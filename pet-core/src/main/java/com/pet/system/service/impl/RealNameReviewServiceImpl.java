@@ -10,6 +10,7 @@ import com.pet.system.mapper.UserMapper;
 import com.pet.system.profile.UserProfileConstants;
 import com.pet.system.service.RealNameReviewService;
 import com.pet.system.vo.RealNameReviewVO;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,13 +20,10 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class RealNameReviewServiceImpl implements RealNameReviewService {
 
     private final UserMapper userMapper;
-
-    public RealNameReviewServiceImpl(UserMapper userMapper) {
-        this.userMapper = userMapper;
-    }
 
     /**
      * 业务作用：根据状态和关键词分页查询用户的实名认证申请记录

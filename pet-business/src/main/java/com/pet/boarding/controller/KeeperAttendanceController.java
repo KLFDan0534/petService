@@ -8,6 +8,7 @@ import com.pet.common.PageResult;
 import com.pet.common.Result;
 import com.pet.security.JwtAuthenticationToken;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,20 +31,10 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/keeper-attendance")
 @Tag(name = "【用户端】考勤管理", description = "看护者打卡考勤管理（看护者签到/商家查看）")
 @Slf4j
+@RequiredArgsConstructor
 public class KeeperAttendanceController {
 
     private final KeeperAttendanceService attendanceService;
-
-    /**
-     * 【构造方法】注入考勤服务
-     *
-     * 业务作用：由 Spring 注入 KeeperAttendanceService，供签到、签退与考勤查询接口使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public KeeperAttendanceController(KeeperAttendanceService attendanceService) {
-        this.attendanceService = attendanceService;
-    }
 
     /**
      * 看护者签到

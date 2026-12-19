@@ -11,6 +11,7 @@ import com.pet.operation.mapper.NoticeMapper;
 import com.pet.operation.mapper.NotificationMapper;
 import com.pet.operation.service.NotificationBroadcaster;
 import com.pet.operation.service.NotificationService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class NotificationServiceImpl implements NotificationService {
 
     /** 用户通知列表缓存名 */
@@ -39,20 +41,6 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationMapper notificationMapper;
     private final NoticeMapper noticeMapper;
     private final NotificationBroadcaster notificationBroadcaster;
-
-    /**
-     * 【构造方法】注入通知 Mapper、公告 Mapper 与推送器
-     *
-     * 业务作用：由 Spring 注入 NotificationMapper、NoticeMapper 与 NotificationBroadcaster，供通知读写与 SSE 推送使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段；本类中 createBatch 方法体已被整块注释掉（保留 NOTIFICATION_BATCH_SIZE 常量），批量插入能力实际不可用。
-     */
-    public NotificationServiceImpl(NotificationMapper notificationMapper, NoticeMapper noticeMapper,
-                                   NotificationBroadcaster notificationBroadcaster) {
-        this.notificationMapper = notificationMapper;
-        this.noticeMapper = noticeMapper;
-        this.notificationBroadcaster = notificationBroadcaster;
-    }
 
     /**
      * 查询用户的所有通知，创建时间倒序。自动过滤已失效的公告类通知

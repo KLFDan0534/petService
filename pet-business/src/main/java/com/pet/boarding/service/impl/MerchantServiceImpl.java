@@ -19,6 +19,7 @@ import com.pet.common.geo.GeoDistanceUtils;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,6 +39,7 @@ import java.util.List;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class MerchantServiceImpl implements MerchantService {
 
     private final MerchantMapper merchantMapper;
@@ -45,22 +47,6 @@ public class MerchantServiceImpl implements MerchantService {
     private final BusinessHoursMapper businessHoursMapper;
     private final KeeperService keeperService;
     private final UserMapper userMapper;
-
-    /**
-     * 业务作用：注入商家 Mapper、资质服务、营业时间 Mapper、看护者服务与用户 Mapper。
-     * 注意事项：营业状态由审核状态、营业模式与营业时间三者共同决定，构造阶段不加载任何配置。
-     */
-    public MerchantServiceImpl(MerchantMapper merchantMapper,
-                               QualificationService qualificationService,
-                               BusinessHoursMapper businessHoursMapper,
-                               KeeperService keeperService,
-                               UserMapper userMapper) {
-        this.merchantMapper = merchantMapper;
-        this.qualificationService = qualificationService;
-        this.businessHoursMapper = businessHoursMapper;
-        this.keeperService = keeperService;
-        this.userMapper = userMapper;
-    }
 
     /**
      * 【未来预约资格判定（唯一业务实现）】

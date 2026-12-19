@@ -1,5 +1,6 @@
 package com.pet.mq;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.config.RabbitMQConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,18 +37,11 @@ import org.springframework.stereotype.Component;
  *   ai.report 队列仅做日志记录
  */
 @Component
+@RequiredArgsConstructor
 public class MessageSender {
 
     private static final Logger log = LoggerFactory.getLogger(MessageSender.class);
     private final RabbitTemplate rabbitTemplate;
-
-    /**
-     * 业务作用：注入 RabbitTemplate，供各业务发送异步消息使用。
-     * 注意事项：RabbitMQ 未配置时该 Bean 可能无法创建，需确认 RabbitMQConfig 已生效。
-     */
-    public MessageSender(RabbitTemplate rabbitTemplate) {
-        this.rabbitTemplate = rabbitTemplate;
-    }
 
     /**
      * 【订单创建事件】

@@ -1,5 +1,6 @@
 package com.pet.boarding.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
 import com.pet.boarding.dto.ServiceCategoryCreateRequestDTO;
@@ -22,18 +23,11 @@ import java.util.List;
  * 负责服务分类的树形结构维护，包括分类的 CRUD、树构建、删除前引用校验。
  */
 @Service
+@RequiredArgsConstructor
 public class ServiceCategoryServiceImpl implements ServiceCategoryService {
 
     private final ServiceCategoryMapper categoryMapper;
     private final ServiceItemMapper serviceItemMapper;
-
-    /**
-     * 注意事项：serviceItemMapper 仅用于删除前的引用校验。
-     */
-    public ServiceCategoryServiceImpl(ServiceCategoryMapper categoryMapper, ServiceItemMapper serviceItemMapper) {
-        this.categoryMapper = categoryMapper;
-        this.serviceItemMapper = serviceItemMapper;
-    }
 
     /**
      * 业务作用：根据父分类ID查询直接子分类列表。

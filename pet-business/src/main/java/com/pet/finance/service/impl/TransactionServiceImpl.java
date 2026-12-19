@@ -1,5 +1,6 @@
 package com.pet.finance.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -15,17 +16,10 @@ import java.util.List;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class TransactionServiceImpl implements TransactionService {
 
     private final TransactionMapper transactionMapper;
-
-    /**
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：本类只提供查询能力，交易流水写入由记账链路负责。
-     */
-    public TransactionServiceImpl(TransactionMapper transactionMapper) {
-        this.transactionMapper = transactionMapper;
-    }
 
     /**
      * 按用户查询交易记录（实现）

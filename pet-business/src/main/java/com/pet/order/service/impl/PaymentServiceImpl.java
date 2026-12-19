@@ -20,6 +20,7 @@ import com.pet.order.mapper.PaymentMapper;
 import com.pet.order.service.OrderService;
 import com.pet.order.service.OrderStatusBroadcaster;
 import com.pet.order.service.PaymentService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
     private static final String METHOD_BALANCE = "balance";
     private static final String METHOD_WECHAT = "wechat";
@@ -60,28 +62,6 @@ public class PaymentServiceImpl implements PaymentService {
     private final MessageSender messageSender;
     private final OrderService orderService;
     private static final Duration PAYMENT_TIMEOUT = Duration.ofMillis(RabbitMQConfig.ORDER_PAYMENT_TIMEOUT_TTL_MS);
-
-    /**
-     * 业务作用：注入支付单、订单 Mapper，以及状态广播、账务、优惠券、MQ 发送与订单服务。
-     * 注意事项：支付超时窗口 PAYMENT_TIMEOUT 取自 RabbitMQConfig 的 TTL 常量，与 MQ 延迟队列保持一致。
-     */
-    public PaymentServiceImpl(PaymentMapper paymentMapper,
-                              OrderMapper orderMapper,
-                              OrderStatusBroadcaster orderStatusBroadcaster,
-                              AccountingService accountingService,
-                              CouponService couponService,
-                              UserService userService,
-                              MessageSender messageSender,
-                              OrderService orderService) {
-        this.paymentMapper = paymentMapper;
-        this.orderMapper = orderMapper;
-        this.orderStatusBroadcaster = orderStatusBroadcaster;
-        this.accountingService = accountingService;
-        this.couponService = couponService;
-        this.userService = userService;
-        this.messageSender = messageSender;
-        this.orderService = orderService;
-    }
 
     /**
      * 【查询支付记录（实现）】

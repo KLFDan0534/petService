@@ -28,6 +28,7 @@ import com.pet.order.mapper.OrderMapper;
 import com.pet.pet.dto.CareRecordDTO;
 import com.pet.pet.entity.CareRecord;
 import com.pet.pet.mapper.CareRecordMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +51,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
 
     private static final DateTimeFormatter DATETIME_WITH_SPACE =
@@ -65,35 +67,6 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     private final FileRecordService fileRecordService;
     private final NotificationService notificationService;
     private final KeeperAttendanceService keeperAttendanceService;
-
-    /**
-     * 【构造方法】注入订单履行所需依赖
-     *
-     * 业务作用：由 Spring 注入订单、照看者、商家、护理记录、聊天、MinIO、文件记录、通知、考勤等 Mapper/Service，供后续履行流程使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常，本方法内部不抛异常。
-     * 注意事项：依赖为 final 字段，构造后不可替换；本类未使用 @RequiredArgsConstructor，新增依赖需同步改构造参数。
-     */
-    public OrderFulfillmentServiceImpl(OrderMapper orderMapper,
-                                       KeeperMapper keeperMapper,
-                                       MerchantMapper merchantMapper,
-                                       CareRecordMapper careRecordMapper,
-                                       ChatService chatService,
-                                       ChatEventBroadcaster chatEventBroadcaster,
-                                       MinIoService minIoService,
-                                       FileRecordService fileRecordService,
-                                       NotificationService notificationService,
-                                       KeeperAttendanceService keeperAttendanceService) {
-        this.orderMapper = orderMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-        this.careRecordMapper = careRecordMapper;
-        this.chatService = chatService;
-        this.chatEventBroadcaster = chatEventBroadcaster;
-        this.minIoService = minIoService;
-        this.fileRecordService = fileRecordService;
-        this.notificationService = notificationService;
-        this.keeperAttendanceService = keeperAttendanceService;
-    }
 
     /**
      * 获取订单履行概览，聚合订单信息、用户角色、护理时间线和每日上传状态。

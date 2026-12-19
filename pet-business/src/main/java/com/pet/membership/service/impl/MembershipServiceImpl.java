@@ -1,5 +1,6 @@
 package com.pet.membership.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pet.common.BusinessException;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 @Service
+@RequiredArgsConstructor
 public class MembershipServiceImpl implements MembershipService {
     private static final String STATUS_ACTIVE = "active";
     private static final String STATUS_INACTIVE = "inactive";
@@ -26,12 +28,6 @@ public class MembershipServiceImpl implements MembershipService {
 
     private final UserMembershipMapper userMembershipMapper;
     private final MemberPlanMapper memberPlanMapper;
-
-    public MembershipServiceImpl(UserMembershipMapper userMembershipMapper,
-                                 MemberPlanMapper memberPlanMapper) {
-        this.userMembershipMapper = userMembershipMapper;
-        this.memberPlanMapper = memberPlanMapper;
-    }
 
     @Override
     @Transactional

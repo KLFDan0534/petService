@@ -55,6 +55,7 @@ import com.pet.pet.entity.Pet;
 import com.pet.pet.mapper.PetMapper;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +95,7 @@ import java.util.stream.Collectors;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
     // 订单状态
@@ -176,7 +178,6 @@ public class OrderServiceImpl implements OrderService {
     private final MerchantMapper merchantMapper;
     private final MerchantService merchantService;
     private final ServiceItemMapper serviceItemMapper;
-    private final ServiceCategoryMapper serviceCategoryMapper;
     private final UserMapper userMapper;
     private final OrderSnapshotService orderSnapshotService;
     private final ApplicationEventPublisher eventPublisher;
@@ -189,6 +190,7 @@ public class OrderServiceImpl implements OrderService {
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver businessHoursTargetResolver;
     private final RatingMapper ratingMapper;
+    private final ServiceCategoryMapper serviceCategoryMapper;
 
     /**
      * 自身代理引用。
@@ -199,46 +201,6 @@ public class OrderServiceImpl implements OrderService {
     @Lazy
     @Autowired
     private OrderService self;
-
-    public OrderServiceImpl(OrderMapper orderMapper,
-                            PetMapper petMapper,
-                            KeeperMapper keeperMapper,
-                            MerchantMapper merchantMapper,
-                            MerchantService merchantService,
-                            ServiceItemMapper serviceItemMapper,
-                            UserMapper userMapper,
-                            OrderSnapshotService orderSnapshotService,
-                            ApplicationEventPublisher eventPublisher,
-                            QualificationService qualificationService,
-                            OrderStatusBroadcaster orderStatusBroadcaster,
-                            MessageSender messageSender,
-                            AccountingService accountingService,
-                            KeeperAttendanceService keeperAttendanceService,
-                            CouponService couponService,
-                            BusinessHoursService businessHoursService,
-                            BusinessHoursTargetResolver businessHoursTargetResolver,
-                            RatingMapper ratingMapper,
-                            ServiceCategoryMapper serviceCategoryMapper) {
-        this.ratingMapper = ratingMapper;
-        this.orderMapper = orderMapper;
-        this.petMapper = petMapper;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-        this.merchantService = merchantService;
-        this.serviceItemMapper = serviceItemMapper;
-        this.serviceCategoryMapper = serviceCategoryMapper;
-        this.userMapper = userMapper;
-        this.orderSnapshotService = orderSnapshotService;
-        this.eventPublisher = eventPublisher;
-        this.qualificationService = qualificationService;
-        this.orderStatusBroadcaster = orderStatusBroadcaster;
-        this.messageSender = messageSender;
-        this.accountingService = accountingService;
-        this.keeperAttendanceService = keeperAttendanceService;
-        this.couponService = couponService;
-        this.businessHoursService = businessHoursService;
-        this.businessHoursTargetResolver = businessHoursTargetResolver;
-    }
 
     /**
      * 业务作用：查询所有订单记录，批量加载关联实体并组装为增强DTO，避免N+1查询问题。

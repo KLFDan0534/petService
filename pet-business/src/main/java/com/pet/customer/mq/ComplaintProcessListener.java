@@ -7,6 +7,7 @@ import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import com.rabbitmq.client.Channel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ComplaintProcessListener {
 
     /** 消费台账里的消费者标识，与队列语义对齐 */
@@ -29,21 +31,6 @@ public class ComplaintProcessListener {
     private final ComplaintMapper complaintMapper;
     private final NotificationService notificationService;
     private final MqConsumeLogMapper consumeLogMapper;
-
-    /**
-     * 【构造方法】注入投诉 Mapper 与通知服务
-     *
-     * 业务作用：由 Spring 注入 ComplaintMapper 与 NotificationService，供消费投诉处理消息时查询投诉并发送通知。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public ComplaintProcessListener(ComplaintMapper complaintMapper,
-                                    NotificationService notificationService,
-                                    MqConsumeLogMapper consumeLogMapper) {
-        this.complaintMapper = complaintMapper;
-        this.notificationService = notificationService;
-        this.consumeLogMapper = consumeLogMapper;
-    }
 
     /**
      * 消费投诉处理事件（MQ 入口）。

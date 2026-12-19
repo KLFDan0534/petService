@@ -34,6 +34,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -63,6 +64,7 @@ import java.util.Map;
 @RequestMapping("/api/orders")
 @Tag(name = "【用户端】订单管理", description = "宠物服务订单管理（用户/商家/看护者/管理员使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class OrderController {
 
     private final OrderService orderService;
@@ -70,23 +72,6 @@ public class OrderController {
     private final MerchantService merchantService;
     private final MinIoService minIoService;
     private final FileRecordService fileRecordService;
-
-    /**
-     * 业务作用：注入订单服务、看护者 Mapper、商家服务、对象存储与文件记录服务。
-     * 异常情况：无；依赖缺失时由 Spring 启动期报错。
-     * 注意事项：直接注入 KeeperMapper 用于按用户反查看护者，未走 KeeperService。
-     */
-    public OrderController(OrderService orderService,
-                           KeeperMapper keeperMapper,
-                           MerchantService merchantService,
-                           MinIoService minIoService,
-                           FileRecordService fileRecordService) {
-        this.orderService = orderService;
-        this.keeperMapper = keeperMapper;
-        this.merchantService = merchantService;
-        this.minIoService = minIoService;
-        this.fileRecordService = fileRecordService;
-    }
 
     /**
      * 获取当前用户的订单列表

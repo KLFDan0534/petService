@@ -1,5 +1,6 @@
 package com.pet.order.service;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -27,6 +28,7 @@ import java.util.Set;
  * 心跳全部委托给 {@link SseHub}。</p>
  */
 @Service
+@RequiredArgsConstructor
 public class OrderStatusBroadcaster {
 
     /** 订单状态事件名固定，前端按此订阅；不得改写。 */
@@ -35,12 +37,6 @@ public class OrderStatusBroadcaster {
     private final SseHub sseHub;
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
-
-    public OrderStatusBroadcaster(SseHub sseHub, KeeperMapper keeperMapper, MerchantMapper merchantMapper) {
-        this.sseHub = sseHub;
-        this.keeperMapper = keeperMapper;
-        this.merchantMapper = merchantMapper;
-    }
 
     /** 为用户建立 SSE 连接（委托 SseHub，握手行为不变）。 */
     public SseEmitter connect(Long userId) {

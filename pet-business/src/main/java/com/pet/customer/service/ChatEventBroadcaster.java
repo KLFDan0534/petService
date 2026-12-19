@@ -1,5 +1,6 @@
 package com.pet.customer.service;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.customer.dto.ChatMessageDTO;
 import com.pet.customer.dto.ChatMessageEventDTO;
 import com.pet.sse.SseHub;
@@ -23,6 +24,7 @@ import java.util.Map;
  * （to + from 各一次）。该行为由批次 04 第一阶段的测试固定，本次迁移保持不变，前端按 message_id 去重。</p>
  */
 @Service
+@RequiredArgsConstructor
 public class ChatEventBroadcaster {
 
     /** 聊天消息事件名固定，前端按此订阅；不得改写。 */
@@ -32,11 +34,6 @@ public class ChatEventBroadcaster {
 
     private final SseHub sseHub;
     private final UserMapper userMapper;
-
-    public ChatEventBroadcaster(SseHub sseHub, UserMapper userMapper) {
-        this.sseHub = sseHub;
-        this.userMapper = userMapper;
-    }
 
     /** 为用户建立 SSE 连接（委托 SseHub，握手行为不变）。 */
     public SseEmitter connect(Long userId) {

@@ -1,5 +1,6 @@
 package com.pet.qualification.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
 import com.pet.qualification.dto.QualificationDTO;
 import com.pet.qualification.service.QualificationService;
@@ -24,19 +25,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/qualifications")
 @Tag(name = "【用户端】资质管理", description = "商家和看护者资质审核管理")
+@RequiredArgsConstructor
 public class QualificationController {
     private final QualificationService qualificationService;
-
-    /**
-     * 【构造方法】注入资质服务
-     *
-     * 业务作用：由 Spring 注入 QualificationService，供资质查询与审核接口使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public QualificationController(QualificationService qualificationService) {
-        this.qualificationService = qualificationService;
-    }
 
     /**
      * 【获取公开资质列表】按拥有者类型与ID返回已审核资质

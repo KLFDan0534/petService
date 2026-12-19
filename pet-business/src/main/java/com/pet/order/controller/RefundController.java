@@ -1,5 +1,6 @@
 package com.pet.order.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
@@ -28,18 +29,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 @RequestMapping("/api/refunds")
 @Tag(name = "【用户端】退款管理", description = "订单退款管理（用户申请/管理员审核）")
 @Slf4j
+@RequiredArgsConstructor
 public class RefundController {
 
     private final RefundService refundService;
-
-    /**
-     * 业务作用：注入退款业务服务，供各 REST 接口调用。
-     * 业务规则：依赖为 final 字段。
-     * 注意事项：审核类接口（approve / complete / reject）仅 ADMIN 可调用，创建与查询按登录用户维度隔离。
-     */
-    public RefundController(RefundService refundService) {
-        this.refundService = refundService;
-    }
 
     /**
      * 获取当前用户的退款列表

@@ -20,6 +20,7 @@ import com.pet.system.service.UserService;
 import com.pet.system.vo.LoginResponseVO;
 import com.pet.system.vo.RegisterCaptchaVO;
 import com.pet.system.vo.UserVO;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -38,6 +39,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
     private static final int MAX_LOGIN_ATTEMPTS = 20;
@@ -54,21 +56,6 @@ public class UserServiceImpl implements UserService {
     private final JwtUtil jwtUtil;
     private final StringRedisTemplate redisTemplate;
     private final Map<String, LoginAttempt> localLoginAttempts = new ConcurrentHashMap<>();
-
-    /**
-     * 业务作用：注入用户、角色、用户角色 Mapper，以及密码编码器、JWT 工具与 Redis 模板。
-     * 注意事项：localLoginAttempts 为进程内登录失败计数，多实例部署时各节点独立计数。
-     */
-    public UserServiceImpl(UserMapper userMapper, RoleMapper roleMapper,
-                           UserRoleMapper userRoleMapper, PasswordEncoder passwordEncoder,
-                           JwtUtil jwtUtil, StringRedisTemplate redisTemplate) {
-        this.userMapper = userMapper;
-        this.roleMapper = roleMapper;
-        this.userRoleMapper = userRoleMapper;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtUtil = jwtUtil;
-        this.redisTemplate = redisTemplate;
-    }
 
     private static class LoginAttempt {
         int count;

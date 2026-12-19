@@ -1,5 +1,6 @@
 package com.pet.membership.service.impl;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.marketing.service.CouponService;
 import com.pet.marketing.entity.CouponTemplate;
@@ -26,6 +27,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
+@RequiredArgsConstructor
 public class MemberPlanServiceImpl implements MemberPlanService {
     private static final int STATUS_DISABLED = 0;
     private static final int STATUS_ENABLED = 1;
@@ -35,16 +37,6 @@ public class MemberPlanServiceImpl implements MemberPlanService {
     private final UserMembershipMapper userMembershipMapper;
     private final MembershipOrderMapper membershipOrderMapper;
     private final CouponService couponService;
-
-    public MemberPlanServiceImpl(MemberPlanMapper memberPlanMapper,
-                                 UserMembershipMapper userMembershipMapper,
-                                 MembershipOrderMapper membershipOrderMapper,
-                                 CouponService couponService) {
-        this.memberPlanMapper = memberPlanMapper;
-        this.userMembershipMapper = userMembershipMapper;
-        this.membershipOrderMapper = membershipOrderMapper;
-        this.couponService = couponService;
-    }
 
     @Override
     public List<MemberPlanDTO> listPlans(Integer status, boolean activeOnly) {

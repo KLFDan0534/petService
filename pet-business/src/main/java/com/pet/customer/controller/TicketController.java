@@ -1,5 +1,6 @@
 package com.pet.customer.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
 import com.pet.customer.dto.TicketAddMessageRequestDTO;
@@ -31,17 +32,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/tickets")
 @Tag(name = "【用户端】工单管理", description = "客服工单管理（用户/管理员/商户/客服使用）")
+@RequiredArgsConstructor
 public class TicketController {
 
     private final TicketService ticketService;
-
-    /**
-     * 业务作用：由 Spring 注入 TicketService，供各接口调用。
-     * 注意事项：本控制器不直接访问 Mapper，全部业务逻辑在 TicketService 中。
-     */
-    public TicketController(TicketService ticketService) {
-        this.ticketService = ticketService;
-    }
 
     /**
      * 业务作用：返回当前登录用户自己提交的工单列表。

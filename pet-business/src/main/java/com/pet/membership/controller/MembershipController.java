@@ -1,5 +1,6 @@
 package com.pet.membership.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
 import com.pet.membership.dto.UserMembershipDTO;
 import com.pet.membership.service.MembershipService;
@@ -22,12 +23,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/membership")
 @Tag(name = "【用户端】会员管理", description = "会员状态和有效期")
+@RequiredArgsConstructor
 public class MembershipController {
     private final MembershipService membershipService;
-
-    public MembershipController(MembershipService membershipService) {
-        this.membershipService = membershipService;
-    }
 
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")

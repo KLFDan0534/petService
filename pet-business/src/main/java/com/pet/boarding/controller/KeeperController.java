@@ -1,5 +1,6 @@
 package com.pet.boarding.controller;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.Result;
 import com.pet.boarding.dto.KeeperCreateRequestDTO;
@@ -46,15 +47,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping("/api/keepers")
 @Tag(name = "【用户端】看护者管理", description = "看护者信息管理、注册、审核及在线状态管理（用户/商家/管理员使用）")
 @Slf4j
+@RequiredArgsConstructor
 public class KeeperController {
 
     private final KeeperService keeperService;
     private final MerchantService merchantService;
-
-    public KeeperController(KeeperService keeperService, MerchantService merchantService) {
-        this.keeperService = keeperService;
-        this.merchantService = merchantService;
-    }
 
     /**
      * 【获取所有已审核看护者列表】

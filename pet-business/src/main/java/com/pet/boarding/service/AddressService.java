@@ -1,5 +1,6 @@
 package com.pet.boarding.service;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pet.common.BusinessException;
@@ -20,20 +21,10 @@ import java.util.List;
  * 确保用户只能操作自己的地址。默认地址规则：每个用户最多只有一个默认地址。
  */
 @Service
+@RequiredArgsConstructor
 public class AddressService {
 
     private final AddressMapper addressMapper;
-
-    /**
-     * 【构造方法】注入地址 Mapper
-     *
-     * 业务作用：由 Spring 注入 AddressMapper，供用户地址的增删改查与默认地址切换使用。
-     * 异常情况：依赖缺失时由 Spring 抛出 Bean 创建异常。
-     * 注意事项：依赖为 final 字段。
-     */
-    public AddressService(AddressMapper addressMapper) {
-        this.addressMapper = addressMapper;
-    }
 
     /**
      * 业务作用：获取指定用户的所有地址，默认地址排在首位。

@@ -1,5 +1,6 @@
 package com.pet.ai.controller;
 
+import lombok.RequiredArgsConstructor;
 import com.pet.ai.entity.AiChatHistory;
 import com.pet.ai.service.AiChatHistoryService;
 import com.pet.common.Result;
@@ -21,17 +22,10 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/ai/history")
 @Tag(name = "【智能客服】聊天记录", description = "AI 聊天记录持久化，支持会话列表、历史消息、清空")
 @PreAuthorize("isAuthenticated()")
+@RequiredArgsConstructor
 public class AiChatHistoryController {
 
     private final AiChatHistoryService historyService;
-
-    /**
-     * 业务作用：注入 AiChatHistoryService，供会话列表与消息查询使用。
-     * 注意事项：本控制器类级标注 isAuthenticated，所有接口都要求登录。
-     */
-    public AiChatHistoryController(AiChatHistoryService historyService) {
-        this.historyService = historyService;
-    }
 
     /**
      * 业务作用：把用户的历史消息按 session_id 聚合为会话摘要，按最新消息时间倒序返回。

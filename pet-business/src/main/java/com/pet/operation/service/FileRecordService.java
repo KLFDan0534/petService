@@ -1,5 +1,6 @@
 package com.pet.operation.service;
 
+import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -10,13 +11,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
+@RequiredArgsConstructor
 public class FileRecordService {
 
     private final FileRecordMapper fileRecordMapper;
-
-    public FileRecordService(FileRecordMapper fileRecordMapper) {
-        this.fileRecordMapper = fileRecordMapper;
-    }
 
     /**
      * 根据主键ID获取单条文件上传记录
