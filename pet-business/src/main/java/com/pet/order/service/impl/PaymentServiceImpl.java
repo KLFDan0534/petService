@@ -231,7 +231,6 @@ public class PaymentServiceImpl implements PaymentService {
         // 归属校验必须排在「已支付幂等返回」之前：其他主人或本单 keeper 一律 403
         if (!userId.equals(order.getOwner_id_wsh())) throw new BusinessException(403, "无权支付此订单");
 
-
         // 已支付直接返回，保证重复调用幂等
         if ("success".equals(payment.getStatus_wsh())) {
             return;
@@ -268,8 +267,6 @@ public class PaymentServiceImpl implements PaymentService {
         String requestId = "payment:" + payment.getId_wsh();
         BigDecimal paymentAmount = defaultMoney(payment.getAmount_wsh());
 
-
-
         if (paymentAmount.compareTo(BigDecimal.ZERO) > 0) {
             // 余额支付才从主人账户扣款
             if ("balance".equals(payment.getMethod_wsh())) {
@@ -298,7 +295,6 @@ public class PaymentServiceImpl implements PaymentService {
         }
         scheduleAcceptTimeoutCheck(order);
     }
-
 
     /**
      * 业务作用：分页查询支付记录，keyword 非空时按订单号/支付编号模糊搜索，按创建时间倒序排列。

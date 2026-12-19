@@ -277,7 +277,6 @@ public class RefundServiceImpl implements RefundService {
             throw new BusinessException(400, "订单已经处于退款状态中");
         }
 
-
         // 退款单已按实付生成，不能再次扣除优惠。
         BigDecimal refundAmount = defaultMoney(refund.getAmount_wsh());
 
@@ -289,7 +288,6 @@ public class RefundServiceImpl implements RefundService {
                     "refund:complete:" + refund.getId_wsh(),
                     "订单退款 - " + order.getOrder_no_wsh());
         }
-
 
         // 更新入库，标记退款为COMPLETED
         Refund refundUpdate = new Refund();

@@ -8,8 +8,6 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -26,14 +24,11 @@ import java.util.Map;
 @Configuration
 public class AiModelConfig {
 
-    private static final Logger log = LoggerFactory.getLogger(AiModelConfig.class);
-
-    private static final String NO_KEY_MESSAGE = "AI 模型未配置，请在 application.yml 的 ai.agent 下配置 api-key";
+    private static final String NO_KEY_MESSAGE = "AI 模型未配置，请设置环境变量 ZHIPU_API_KEY";
 
     /** Agent 用的流式模型 Bean。 */
     @Bean
     public StreamingChatModel agentStreamingChatModel(AiProperties aiProperties) {
-        logLoadedConfig(aiProperties);
         if (isBlankKey(aiProperties)) {
             return new StreamingChatModel() {
                 @Override
@@ -84,13 +79,5 @@ public class AiModelConfig {
 
     private String endpoint(AiProperties aiProperties) {
         return aiProperties.getEndpoint().replaceAll("/+$", "");
-    }
-
-    /** 诊断日志：打印后端实际加载到的 AI 配置（key 脱敏），用于排查端点是否生效。 */
-    private void logLoadedConfig(AiProperties aiProperties) {
-        String apiKey = aiProperties.getApiKey();
-        log.info("[AI诊断] 实际加载 endpoint={}, model={}, apiKey尾4位={}",
-                aiProperties.getEndpoint(), aiProperties.getModel(),
-                apiKey == null || apiKey.length() < 4 ? "(空)" : apiKey.substring(apiKey.length() - 4));
     }
 }

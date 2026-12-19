@@ -35,8 +35,6 @@
 </template>
 
 <script setup>
-import { defineProps, defineEmits } from 'vue'
-
 // 分数只往外抛，组件自己不留副本，星星亮几颗全看父组件传进来的 modelValue
 const props = defineProps({
   label: { type: String, required: true },

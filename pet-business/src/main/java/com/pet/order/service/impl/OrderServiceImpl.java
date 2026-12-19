@@ -774,7 +774,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 分配 / 改派共用的准入校验：考勤 → 资质 → 占用区间 → 容量（含 FOR UPDATE）→ 休假。
+     * 分配 / 改派共用的准入校验：考勤 → 资质 → 占用区间 → 容量（含 FOR UPDATE）。
      * 只抽取校验流程；CAS 条件、状态写入与后续副作用仍由 assignTo / reassignTo 各自保留。
      *
      * 考勤放最前面：未打卡的看护者接了单也交接不了宠物（markReceived 会 403），
@@ -1443,7 +1443,6 @@ public class OrderServiceImpl implements OrderService {
         broadcastOrderChange(order);
     }
 
-
     /**
      * 【手动更新订单状态（实现）】
      *
@@ -1742,7 +1741,6 @@ public class OrderServiceImpl implements OrderService {
         return price.multiply(BigDecimal.valueOf(quantity));
     }
 
-
     /**
      * 加载可下单服务（产品预订必填）。
      * <p>
@@ -1802,7 +1800,6 @@ public class OrderServiceImpl implements OrderService {
                     "提交的商家与服务归属不一致，商家由服务端根据服务派生");
         }
     }
-
 
     /**
      * session/hour 模式必须提交开始槽位（来自可用性接口）。
@@ -2013,7 +2010,6 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-
     /**
      * 按订单自身的占用区间做容量校验。
      */
@@ -2129,7 +2125,6 @@ public class OrderServiceImpl implements OrderService {
         return amount == null ? BigDecimal.ZERO : amount;
     }
 
-
     /**
      * Batch-enriches a list of PetOrder entities into enriched OrderDTOs.
      * Loads all associated entities (service, user, pet, keeper, merchant) and
@@ -2161,7 +2156,6 @@ public class OrderServiceImpl implements OrderService {
                 })
                 .collect(Collectors.toList());
     }
-
 
     // 批量获取id
     /**
