@@ -1,5 +1,7 @@
 # petService 全局数据模型状态字典
 
+> 本文记录 2026 年 11 月的历史版本。精简后的表结构以 [schema.sql](pet-admin/src/main/resources/db/schema.sql) 为准，当前功能和升级步骤见 [README](README.md)。
+
 > 依据：`.workbuddy-ai/audit/reports/04-status.md`（24 节权威素材）+ `05-cross-evidence.md` 交叉复核。
 > 每条状态均附 `文件:行号` 证据。全项目数据库**无任何 CHECK 约束**——所有状态字段（varchar/tinyint/int）均可在直连改库时写入任意值，业务正确性完全依赖应用层的常量定义、白名单与前置态 CAS 判断。
 
