@@ -75,7 +75,7 @@ public class TransactionServiceImpl implements TransactionService {
      * 注意事项：与 listAllByType 共用同一套过滤口径，避免两个入口数据不一致。
      */
     @Override
-    public PageResult<Transaction> pageAllByType(String type, Integer page, Integer size) {
+    public PageResult<TransactionDTO> pageAllByType(String type, Integer page, Integer size) {
         int current = (page == null || page < 1) ? 1 : page;
         int pageSize = (size == null || size < 1 || size > 100) ? 20 : size;
 
@@ -85,13 +85,7 @@ public class TransactionServiceImpl implements TransactionService {
                 .orderByDesc(Transaction::getCreated_at_wsh);
 
         Page<Transaction> result = transactionMapper.selectPage(new Page<>(current, pageSize), wrapper);
-        PageResult<Transaction> pageResult = new PageResult<>();
-        pageResult.setList(result.getRecords());
-        pageResult.setTotal(result.getTotal());
-        pageResult.setPage(current);
-        pageResult.setSize(pageSize);
-        pageResult.setPages(result.getPages());
-        return pageResult;
+        return new PageResult<>(result.convert(this::toDTO));
     }
 
     /**

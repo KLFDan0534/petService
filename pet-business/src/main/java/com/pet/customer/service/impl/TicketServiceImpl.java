@@ -99,10 +99,7 @@ public class TicketServiceImpl implements TicketService {
             applyTicketFilters(wrapper, ticketParam);
         }
         Page<Ticket> page = new Page<>(pageParam.getPage(), pageParam.getSize());
-        IPage<Ticket> result = ticketMapper.selectPage(page, wrapper);
-        Page<TicketDTO> dtoPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
-        dtoPage.setRecords(toDTOList(result.getRecords()));
-        return dtoPage;
+        return ticketMapper.selectPage(page, wrapper).convert(this::toDTO);
     }
 
     /**
@@ -125,10 +122,7 @@ public class TicketServiceImpl implements TicketService {
             return emptyPage;
         }
         Page<Ticket> page = new Page<>(pageParam.getPage(), pageParam.getSize());
-        IPage<Ticket> result = ticketMapper.selectPage(page, buildFilterWrapper(pageParam, merchantIds));
-        Page<TicketDTO> dtoPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
-        dtoPage.setRecords(toDTOList(result.getRecords()));
-        return dtoPage;
+        return ticketMapper.selectPage(page, buildFilterWrapper(pageParam, merchantIds)).convert(this::toDTO);
     }
 
     /**

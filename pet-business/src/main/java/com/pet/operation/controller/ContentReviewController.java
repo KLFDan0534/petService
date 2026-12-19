@@ -19,7 +19,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.stream.Collectors;
 
 import com.pet.operation.dto.ContentReviewReportRequestDTO;
 import com.pet.operation.dto.ContentReviewReviewRequestDTO;
@@ -52,7 +51,7 @@ public class ContentReviewController {
     })
     public Result<PageResult<ContentReviewDTO>> listPending(PageRequestDTO pageParam) {
         log.info("listPending() 被调用");
-        return Result.success(new PageResult<>(toDTOPage(contentReviewService.listPendingPage(pageParam))));
+        return Result.success(new PageResult<>(contentReviewService.listPendingPage(pageParam).convert(this::toDTO)));
     }
 
     /**
@@ -74,7 +73,7 @@ public class ContentReviewController {
     })
     public Result<PageResult<ContentReviewDTO>> listAll(PageRequestDTO pageParam) {
         log.info("listAll() 被调用");
-        return Result.success(new PageResult<>(toDTOPage(contentReviewService.listPage(pageParam))));
+        return Result.success(new PageResult<>(contentReviewService.listPage(pageParam).convert(this::toDTO)));
     }
 
     /**
@@ -175,20 +174,5 @@ public class ContentReviewController {
         dto.setReview_remark_wsh(entity.getReview_remark_wsh());
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
-    }
-
-    /**
-     * 【分页结果转DTO】把审核记录分页对象转换为 DTO 分页对象
-     *
-     * 业务作用：listPending 与 listAll 返回分页数据时统一转换。
-     * 异常情况：page 为 null 时抛 NullPointerException，未判空。
-     * 注意事项：方法签名使用全限定类名而非 import，可读性较差；泛型返回 IPage 但实际构造的是 Page。
-     */
-    private com.baomidou.mybatisplus.core.metadata.IPage<ContentReviewDTO> toDTOPage(com.baomidou.mybatisplus.core.metadata.IPage<ContentReview> page) {
-        com.baomidou.mybatisplus.extension.plugins.pagination.Page<ContentReviewDTO> dtoPage =
-                // 沿用原分页信息，仅把记录换成 DTO
-                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        dtoPage.setRecords(page.getRecords().stream().map(this::toDTO).collect(Collectors.toList()));
-        return dtoPage;
     }
 }

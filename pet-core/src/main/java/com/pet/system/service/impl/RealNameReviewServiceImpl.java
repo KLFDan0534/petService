@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -44,12 +43,7 @@ public class RealNameReviewServiceImpl implements RealNameReviewService {
                     .or().like(User::getNickname_wsh, keyword)
                     .or().like(User::getReal_name_wsh, keyword));
         }
-        Page<User> userPage = userMapper.selectPage(page, qw);
-        Page<RealNameReviewVO> voPage = new Page<>(userPage.getCurrent(), userPage.getSize(), userPage.getTotal());
-        voPage.setRecords(userPage.getRecords().stream()
-                .map(this::toReviewVO)
-                .collect(Collectors.toList()));
-        return voPage;
+        return userMapper.selectPage(page, qw).convert(this::toReviewVO);
     }
 
     /**

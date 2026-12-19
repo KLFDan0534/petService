@@ -25,28 +25,15 @@ public class PageResult<T> {
     private int size;
     private long pages;
 
-    /**
-     * 业务作用：创建空的分页结果，供手工组装分页数据时使用。
-     * 业务规则：使用前必须显式设置各字段。
-     * 注意事项：list 默认为 null 而非空集合，前端需容错。
-     */
     public PageResult() {}
 
-    /**
-     * 从 MyBatis-Plus IPage 构造分页结果
-     */
     public PageResult(IPage<T> page) {
-        this.list = page.getRecords();
-        this.total = page.getTotal();
-        this.page = (int) page.getCurrent();
-        this.size = (int) page.getSize();
-        this.pages = page.getPages();
+        this(page, page.getRecords());
     }
 
-    /**
-     * 拷贝分页信息（用于 VO 类型转换后复用分页参数）
-     */
-    public void copyPageInfo(IPage<?> page) {
+    /** 批量补充关联数据后，保留原查询的总数和页码。 */
+    public PageResult(IPage<?> page, List<T> list) {
+        this.list = list;
         this.total = page.getTotal();
         this.page = (int) page.getCurrent();
         this.size = (int) page.getSize();

@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
 import com.pet.finance.dto.TransactionDTO;
-import com.pet.finance.entity.Transaction;
 import com.pet.security.JwtAuthenticationToken;
 import com.pet.finance.service.TransactionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -108,13 +107,6 @@ public class TransactionController {
     public Result<PageResult<TransactionDTO>> pageAll(@RequestParam(required = false) String type,
                                                       @RequestParam(defaultValue = "1") Integer page,
                                                       @RequestParam(defaultValue = "20") Integer size) {
-        PageResult<Transaction> source = transactionService.pageAllByType(type, page, size);
-        PageResult<TransactionDTO> result = new PageResult<>();
-        result.setList(source.getList().stream().map(transactionService::toDTO).toList());
-        result.setTotal(source.getTotal());
-        result.setPage(source.getPage());
-        result.setSize(source.getSize());
-        result.setPages(source.getPages());
-        return Result.success(result);
+        return Result.success(transactionService.pageAllByType(type, page, size));
     }
 }

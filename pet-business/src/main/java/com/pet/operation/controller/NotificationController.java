@@ -128,10 +128,7 @@ public class NotificationController {
         var page = notificationService.pageAll(pageParam, type_wsh, is_read_wsh);
         List<NotificationDTO> dtoList = page.getRecords().stream().map(this::toDTO).collect(Collectors.toList());
         fillUserName(dtoList);
-        PageResult<NotificationDTO> result = new PageResult<>();
-        result.setList(dtoList);
-        result.copyPageInfo(page);
-        return Result.success(result);
+        return Result.success(new PageResult<>(page, dtoList));
     }
 
     /**

@@ -25,7 +25,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/keeper-attendance")
@@ -197,13 +196,6 @@ public class KeeperAttendanceController {
                                                              @RequestParam(required = false) Long merchant_id_wsh) {
         log.info("调用 adminList(merchant_id_wsh={})", merchant_id_wsh);
         var page = attendanceService.pageAll(pageParam, merchant_id_wsh);
-        var dtoList = page.getRecords()
-                .stream()
-                .map(attendanceService::toDTO)
-                .collect(Collectors.toList());
-        PageResult<KeeperAttendanceDTO> result = new PageResult<>();
-        result.setList(dtoList);
-        result.copyPageInfo(page);
-        return Result.success(result);
+        return Result.success(new PageResult<>(page.convert(attendanceService::toDTO)));
     }
 }

@@ -116,15 +116,7 @@ public class PaymentController {
                                                     @RequestParam(required = false) String keyword) {
         log.info("调用 adminList(), page: {}, size: {}, keyword: {}", pageParam.getPage(), pageParam.getSize(), keyword);
         var page = paymentService.pageAll(pageParam, keyword);
-        // 分页记录统一转 DTO 后再包装
-        var dtoList = page.getRecords()
-                .stream()
-                .map(paymentService::toDTO)
-                .collect(Collectors.toList());
-        PageResult<PaymentDTO> result = new PageResult<>();
-        result.setList(dtoList);
-        result.copyPageInfo(page);
-        return Result.success(result);
+        return Result.success(new PageResult<>(page.convert(paymentService::toDTO)));
     }
 
     /**

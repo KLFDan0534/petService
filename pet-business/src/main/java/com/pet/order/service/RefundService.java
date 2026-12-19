@@ -30,7 +30,7 @@ public interface RefundService {
      * @param size 每页条数
      * @return 分页结果
      */
-    PageResult<Refund> pageAll(Integer page, Integer size);
+    PageResult<RefundDTO> pageAll(Integer page, Integer size);
 
     /**
      * 业务作用：根据主人ID查询其名下所有订单的退款记录，用于主人端退款进度查看。

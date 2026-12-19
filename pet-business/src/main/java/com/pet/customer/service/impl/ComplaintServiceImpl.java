@@ -3,6 +3,7 @@ package com.pet.customer.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -41,8 +42,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -651,7 +650,7 @@ public class ComplaintServiceImpl implements ComplaintService {
      * 业务作用：写入处理结果与状态，通知投诉人，并在事务提交后发送 MQ 消息。
      * 业务规则：状态与结果直接采用调用方入参，不校验状态机流转；MQ 消息仅在事务提交后发送。
      * 异常情况：MQ 发送失败仅记录 warn 日志，不影响主流程。
-     * 注意事项：通过 TransactionSynchronizationManager 判断是否存在事务，无事务时立即同步执行消息发送。
+     * 注意事项：无事务时立即发送。
      */
     private ComplaintDTO processLoaded(Complaint complaint, String result, String status) {
         String current = complaint.getStatus_wsh();
@@ -689,23 +688,13 @@ public class ComplaintServiceImpl implements ComplaintService {
         // 5) 用户通知的唯一投递路径是 MQ（ComplaintProcessListener），此处不再同步发通知，
         //    否则一次处理会产生两条内容重复、语言不一致的站内通知。
         Long complaintId = complaint.getId_wsh();
-        Runnable task = () -> {
+        AfterCommit.run(() -> {
             try {
                 messageSender.sendComplaintProcess(complaintId);
             } catch (Exception e) {
                 log.warn("发送投诉处理消息失败: complaintId={}", complaintId, e);
             }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-        } else {
-            task.run();
-        }
+        });
         return toDTO(complaint);
     }
 

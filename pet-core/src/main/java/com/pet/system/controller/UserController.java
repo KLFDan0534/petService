@@ -370,10 +370,6 @@ public class UserController {
                                                @Parameter(description = "搜索关键词（用户名/昵称/手机号）") @RequestParam(required = false) String q) {
         log.info("调用 listAll(), q={}", q);
         IPage<UserVO> up = userService.listPage(pageParam, q);
-        // 把分页结果包装成统一返回结构
-        PageResult<UserVO> pr = new PageResult<>();
-        pr.copyPageInfo(up);
-        pr.setList(up.getRecords());
-        return Result.success(pr);
+        return Result.success(new PageResult<>(up));
     }
 }

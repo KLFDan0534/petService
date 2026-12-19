@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.OrderStatus;
@@ -24,8 +25,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -396,7 +395,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     /**
      * 支付成功后发送延迟消息，用于检查接单超时。
-     * 通过 {@link TransactionSynchronization#afterCommit()} 仅在当前事务提交后安排检查。
+     * 通过 {@link AfterCommit} 仅在当前事务提交后安排检查。
      * 若无活跃事务，则立即发送。
      *
      * @param order 刚完成支付、需要监控接单超时的订单
@@ -406,23 +405,12 @@ public class PaymentServiceImpl implements PaymentService {
         if (orderNo == null || orderNo.isBlank()) {
             return;
         }
-        Runnable task = () -> {
+        AfterCommit.run(() -> {
             try {
                 messageSender.sendOrderAcceptTimeout(orderNo);
             } catch (Exception e) {
                 log.warn("发送订单接单超时消息失败, 订单编号: {}", orderNo, e);
             }
-        };
-        // 有事务时延后到提交后再发消息
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-        } else {
-            task.run();
-        }
+        });
     }
 }

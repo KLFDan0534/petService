@@ -28,7 +28,7 @@ public interface ServiceItemService {
      * @param merchantId 商家ID
      * @return 所有服务项目列表（按创建时间倒序）
      */
-    List<ServiceItem> listByMerchantForManage(Long merchantId);
+    List<ServiceItemDTO> listByMerchantForManage(Long merchantId);
 
     /**
      * 业务作用：分页查询某商家的服务列表（商家后台管理页用）。
@@ -40,7 +40,7 @@ public interface ServiceItemService {
      * @param size       每页条数
      * @return 分页结果
      */
-    PageResult<ServiceItem> pageByMerchantForManage(Long merchantId, Integer page, Integer size);
+    PageResult<ServiceItemDTO> pageByMerchantForManage(Long merchantId, Integer page, Integer size);
 
     /**
      * 业务作用：根据主键ID查询服务项目信息。

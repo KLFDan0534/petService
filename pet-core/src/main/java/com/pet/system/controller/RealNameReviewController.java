@@ -65,10 +65,7 @@ public class RealNameReviewController {
                                                         @RequestParam(required = false) String q) {
         log.info("调用 listAll(), status={}, q={}", status, q);
         IPage<RealNameReviewVO> page = realNameReviewService.listPage(pageParam, status, q);
-        PageResult<RealNameReviewVO> result = new PageResult<>();
-        result.copyPageInfo(page);
-        result.setList(page.getRecords());
-        return Result.success(result);
+        return Result.success(new PageResult<>(page));
     }
 
     /**

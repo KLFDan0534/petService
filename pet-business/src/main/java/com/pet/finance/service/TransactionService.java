@@ -49,7 +49,7 @@ public interface TransactionService {
      * @param size 每页条数
      * @return 分页结果
      */
-    PageResult<Transaction> pageAllByType(String type, Integer page, Integer size);
+    PageResult<TransactionDTO> pageAllByType(String type, Integer page, Integer size);
     /**
      * 新增交易记录
      *

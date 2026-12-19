@@ -3,7 +3,10 @@ package com.pet.order.service.impl;
 import cn.hutool.core.lang.Assert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.BusinessHours;
 import com.pet.boarding.entity.Merchant;
@@ -65,8 +68,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -276,29 +277,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     @Override
     public List<OrderDTO> listAssignableForKeeper(Long userId) {
-        // 只有「当前可接单」的看护者才应该看到池子：离职/待审/被拒的人不应看到客户信息
-        List<Keeper> keepers = keeperMapper.selectList(
-                new LambdaQueryWrapper<Keeper>()
-                        .eq(Keeper::getUser_id_wsh, userId)
-                        .in(Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES));
-        List<Long> merchantIds = keepers.stream()
-                .map(Keeper::getMerchant_id_wsh)
-                .filter(id -> id != null)
-                .distinct()
-                .toList();
-        if (merchantIds.isEmpty()) {
-            return List.of();
-        }
-        List<PetOrder> orders = orderMapper.selectList(
-                listColumns(new LambdaQueryWrapper<PetOrder>())
-                        .in(PetOrder::getMerchant_id_wsh, merchantIds)
-                        .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
-                        .isNull(PetOrder::getKeeper_id_wsh)
-                        // 服务已经开始的不该再出现在可抢池里（自动分配失败的历史残留）
-                        .ge(PetOrder::getEnd_date_wsh, LocalDate.now())
-                        .orderByAsc(PetOrder::getCreated_at_wsh)
-                        .last("LIMIT " + ASSIGNABLE_POOL_LIMIT));
-        return toDTOEnrichedList(orders);
+        var pool = assignablePool(userId);
+        if (pool == null) return List.of();
+        return toDTOEnrichedList(orderMapper.selectList(listColumns(pool)
+                .orderByAsc(PetOrder::getCreated_at_wsh)
+                .last("LIMIT " + ASSIGNABLE_POOL_LIMIT)));
     }
 
     /**
@@ -448,8 +431,8 @@ public class OrderServiceImpl implements OrderService {
         order.setPickup_code_wsh(generatePickupCode(order.getHandover_code_wsh()));
 
         order.setDelivery_time_wsh(q.deliveryTime());
-        order.setReceiver_available_start_wsh(q.receiverStart());
-        order.setReceiver_available_end_wsh(q.receiverEnd());
+        order.setReceiver_available_start_wsh(q.deliveryTime());
+        order.setReceiver_available_end_wsh(q.deliveryTime().plusMinutes(RECEIVER_WINDOW_MINUTES));
         order.setPickup_time_wsh(q.pickupTime());
         order.setFinal_report_generated_wsh(0);
 
@@ -585,8 +568,6 @@ public class OrderServiceImpl implements OrderService {
             service.getId_wsh());
         return new Quote(pet, service, merchant, unit, quantity, durationMinutes,            // 组装权威报价
             startDate, endDate, deliveryTime,
-            deliveryTime,                                                                // receiverStart == deliveryTime（两分支均成立）
-            deliveryTime.plusMinutes(RECEIVER_WINDOW_MINUTES),                           // receiverEnd == deliveryTime + 接收窗口（两分支均成立）
             pickupTime, unitPrice, totalAmount,
             couponDiscount);
     }
@@ -915,51 +896,28 @@ public class OrderServiceImpl implements OrderService {
         return (double) current / max;
     }
 
-    /** 无人可分配：取消订单并全额退款，释放券。 */
+    // 只有订单状态和原负责人都没变，才能退款。避免误退刚被抢走或改派的订单。
     private void cancelUnassignableOrder(PetOrder order) {
+        Long keeperId = order.getKeeper_id_wsh();
         PetOrder update = new PetOrder();
         update.setStatus_wsh(OrderStatus.CANCELLED);
         int updated = orderMapper.update(update, new LambdaUpdateWrapper<PetOrder>()
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
-                .isNull(PetOrder::getKeeper_id_wsh));
-        if (updated == 0) {
-            return;
-        }
-        order.setStatus_wsh(OrderStatus.CANCELLED);
-        refundPaidOrder(order, "unassigned", "订单无人可分配退款");
-        couponService.releaseForOrder(order.getId_wsh());
-        broadcastOrderChange(order);
-        orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
-        log.warn("订单超时无人可分配，已取消并退款: {}", order.getOrder_no_wsh());
-    }
+                .isNull(keeperId == null, PetOrder::getKeeper_id_wsh)
+                .eq(keeperId != null, PetOrder::getKeeper_id_wsh, keeperId));
+        if (updated == 0) return;
 
-    /**
-     * 历史订单负责人不可用时的终态：取消并全额退款。
-     * <p>
-     * 与 {@link #cancelUnassignableOrder} 的区别是 CAS 条件带上了「负责人仍是原来那位」，
-     * 因为这些订单不是「无人可分配」，而是「原负责人已不能履约」。
-     *
-     * @param order 已支付且带负责人的订单
-     */
-    private void cancelPaidOrderForInvalidKeeper(PetOrder order) {
-        if (order.getKeeper_id_wsh() == null) {
-            return;
-        }
-        PetOrder update = new PetOrder();
-        update.setStatus_wsh(OrderStatus.CANCELLED);
-        int updated = orderMapper.update(update, new LambdaUpdateWrapper<PetOrder>()
-                .eq(PetOrder::getId_wsh, order.getId_wsh())
-                .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
-                .eq(PetOrder::getKeeper_id_wsh, order.getKeeper_id_wsh()));
-        if (updated == 0) {
-            return;
-        }
         order.setStatus_wsh(OrderStatus.CANCELLED);
-        refundPaidOrder(order, "keeper_invalid", "负责人不可用，订单取消退款");
+        if (keeperId == null) {
+            refundPaidOrder(order, "unassigned", "订单无人可分配退款");
+        } else {
+            refundPaidOrder(order, "keeper_invalid", "负责人不可用，订单取消退款");
+        }
         couponService.releaseForOrder(order.getId_wsh());
         broadcastOrderChange(order);
-        log.warn("订单负责人不可用，已取消并全额退款: {}", order.getOrder_no_wsh());
+        if (keeperId == null) orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
+        log.warn("无法分配订单，已取消并退款: {}, keeper={}", order.getOrder_no_wsh(), keeperId);
     }
 
     /** 已支付订单的全额退款（拒单与无人可分配共用）。 */
@@ -1037,7 +995,7 @@ public class OrderServiceImpl implements OrderService {
                 // 负责人已不可用（离职/排满/资质撤销）：必须给出终态，
                 // 否则订单永远停在 paid，用户的钱一直挂在系统账户
                 log.warn("历史订单负责人不可用，取消并退款, 订单={}", order.getOrder_no_wsh(), e);
-                cancelPaidOrderForInvalidKeeper(order);
+                cancelUnassignableOrder(order);
                 accepted = false;
             }
         }
@@ -2100,14 +2058,18 @@ public class OrderServiceImpl implements OrderService {
         if (orders == null || orders.isEmpty()) {
             return List.of();
         }
-        Map<Long, ServiceItem> serviceMap = loadServiceMap(collectIds(orders, PetOrder::getService_id_wsh));
-        Map<Long, User> userMap = loadUserMap(collectIds(orders, PetOrder::getOwner_id_wsh));
-        Map<Long, Pet> petMap = loadPetMap(collectIds(orders, PetOrder::getPet_id_wsh));
-        Map<Long, Keeper> keeperMap = loadKeeperMap(collectIds(orders, PetOrder::getKeeper_id_wsh));
-        Map<Long, Merchant> merchantMap = loadMerchantMap(collectIds(orders, PetOrder::getMerchant_id_wsh));
-        Map<Long, com.pet.order.dto.OrderSnapshotDTO> snapshotMap =
-                orderSnapshotService.findDTOMapByOrderIds(collectIds(orders, PetOrder::getId_wsh));
-        Set<Long> ratedOrderIds = new HashSet<>(ratingMapper.selectOrderIdsWithRatings(collectIds(orders, PetOrder::getId_wsh)));
+        var serviceMap = loadById(serviceItemMapper, collectIds(orders, PetOrder::getService_id_wsh),
+                ServiceItem::getId_wsh, ServiceItem::getName_wsh, ServiceItem::getDescription_wsh, ServiceItem::getImages_wsh);
+        var userMap = loadById(userMapper, collectIds(orders, PetOrder::getOwner_id_wsh),
+                User::getId_wsh, User::getNickname_wsh, User::getUsername_wsh);
+        var petMap = loadById(petMapper, collectIds(orders, PetOrder::getPet_id_wsh), Pet::getId_wsh, Pet::getName_wsh);
+        var keeperMap = loadById(keeperMapper, collectIds(orders, PetOrder::getKeeper_id_wsh),
+                Keeper::getId_wsh, Keeper::getName_wsh, Keeper::getPhone_wsh, Keeper::getAvatar_wsh);
+        var merchantMap = loadById(merchantMapper, collectIds(orders, PetOrder::getMerchant_id_wsh),
+                Merchant::getId_wsh, Merchant::getName_wsh, Merchant::getPhone_wsh, Merchant::getAddress_wsh);
+        Set<Long> orderIds = collectIds(orders, PetOrder::getId_wsh);
+        var snapshotMap = orderSnapshotService.findDTOMapByOrderIds(orderIds);
+        Set<Long> ratedOrderIds = new HashSet<>(ratingMapper.selectOrderIdsWithRatings(orderIds));
         return orders.stream()
                 .map(order -> {
                     OrderDTO dto = toDTO(order);
@@ -2131,84 +2093,16 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toSet());
     }
 
-    /**
-     * 业务作用：按 ID 集合批量查询服务项，组装 id → ServiceItem 的映射。
-     * 业务规则：ID 集合为空时直接返回空 Map，不发起 SQL。
-     * 注意事项：只查展示所需字段，避免 N+1 与多余字段传输。
-     */
-    private Map<Long, ServiceItem> loadServiceMap(Set<Long> serviceIds) {
-        if (serviceIds.isEmpty()) {
-            return Map.of();
-        }
-        return serviceItemMapper.selectList(new LambdaQueryWrapper<ServiceItem>()
-                        .select(ServiceItem::getId_wsh, ServiceItem::getName_wsh, ServiceItem::getDescription_wsh, ServiceItem::getImages_wsh)
-                        .in(ServiceItem::getId_wsh, serviceIds))
-                .stream()
-                .collect(Collectors.toMap(ServiceItem::getId_wsh, Function.identity()));
-    }
-
-    /**
-     * 业务作用：按 ID 集合批量查询用户，组装 id → User 的映射。
-     * 业务规则：ID 集合为空时直接返回空 Map，不发起 SQL。
-     * 注意事项：昵称与用户名的取舍由 fillDTO 中的 defaultText 决定。
-     */
-    private Map<Long, User> loadUserMap(Set<Long> userIds) {
-        if (userIds.isEmpty()) {
-            return Map.of();
-        }
-        return userMapper.selectList(new LambdaQueryWrapper<User>()
-                        .select(User::getId_wsh, User::getNickname_wsh, User::getUsername_wsh)
-                        .in(User::getId_wsh, userIds))
-                .stream()
-                .collect(Collectors.toMap(User::getId_wsh, Function.identity()));
-    }
-
-    /**
-     * 业务作用：按 ID 集合批量查询宠物，组装 id → Pet 的映射。
-     * 业务规则：ID 集合为空时直接返回空 Map，不发起 SQL。
-     * 注意事项：宠物已删除时 Map 中查不到，DTO 对应字段保持为空。
-     */
-    private Map<Long, Pet> loadPetMap(Set<Long> petIds) {
-        if (petIds.isEmpty()) {
-            return Map.of();
-        }
-        return petMapper.selectList(new LambdaQueryWrapper<Pet>()
-                        .select(Pet::getId_wsh, Pet::getName_wsh)
-                        .in(Pet::getId_wsh, petIds))
-                .stream()
-                .collect(Collectors.toMap(Pet::getId_wsh, Function.identity()));
-    }
-
-    /**
-     * 业务作用：按 ID 集合批量查询看护者，组装 id → Keeper 的映射。
-     * 业务规则：ID 集合为空时直接返回空 Map，不发起 SQL。
-     */
-    private Map<Long, Keeper> loadKeeperMap(Set<Long> keeperIds) {
-        if (keeperIds.isEmpty()) {
-            return Map.of();
-        }
-        return keeperMapper.selectList(new LambdaQueryWrapper<Keeper>()
-                        .select(Keeper::getId_wsh, Keeper::getName_wsh,
-                                Keeper::getPhone_wsh, Keeper::getAvatar_wsh)
-                        .in(Keeper::getId_wsh, keeperIds))
-                .stream()
-                .collect(Collectors.toMap(Keeper::getId_wsh, Function.identity()));
-    }
-
-    /**
-     * 业务作用：按 ID 集合批量查询商家，组装 id → Merchant 的映射。
-     * 业务规则：ID 集合为空时直接返回空 Map，不发起 SQL。
-     */
-    private Map<Long, Merchant> loadMerchantMap(Set<Long> merchantIds) {
-        if (merchantIds.isEmpty()) {
-            return Map.of();
-        }
-        return merchantMapper.selectList(new LambdaQueryWrapper<Merchant>()
-                        .select(Merchant::getId_wsh, Merchant::getName_wsh,
-                                Merchant::getPhone_wsh, Merchant::getAddress_wsh)
-                        .in(Merchant::getId_wsh, merchantIds))
-                .stream()
-                .collect(Collectors.toMap(Merchant::getId_wsh, Function.identity()));
+    // 只查询列表需要的字段，避免把用户密码等无关字段加载到内存。
+    @SafeVarargs
+    private final <T> Map<Long, T> loadById(BaseMapper<T> mapper, Set<Long> ids,
+            SFunction<T, Long> id, SFunction<T, ?>... fields) {
+        if (ids.isEmpty()) return Map.of();
+        List<SFunction<T, ?>> columns = new ArrayList<>();
+        columns.add(id);
+        columns.addAll(List.of(fields));
+        return mapper.selectList(new LambdaQueryWrapper<T>().select(columns).in(id, ids)).stream()
+                .collect(Collectors.toMap(id, Function.identity()));
     }
 
     /**
@@ -2286,7 +2180,7 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 在当前事务提交后发送一条延迟消息，用于检查支付是否超时。
-     * 通过 {@link TransactionSynchronization#afterCommit()} 确保只会在当前事务成功后
+     * 通过 {@link AfterCommit} 确保只会在当前事务成功后
      * 才安排这次检查。如果没有活跃事务，则立即发送。
      *
      * @param order 新建的订单，需要监控其支付超时
@@ -2296,23 +2190,13 @@ public class OrderServiceImpl implements OrderService {
         if (isBlank(orderNo)) {
             return;
         }
-        Runnable task = () -> {
+        AfterCommit.run(() -> {
             try {
                 messageSender.sendOrderPaymentTimeout(orderNo);
             } catch (Exception e) {
                 log.warn("发送订单支付超时检查消息失败，订单编号: {}", orderNo, e);
             }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-        } else {
-            task.run();
-        }
+        });
     }
 
     /**
@@ -2435,7 +2319,9 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     @Override
     public OrderQuoteDTO previewOrder(Long ownerId, OrderPreviewRequestDTO request) {
-        Quote q = quoteOrder(ownerId, toCreateRequest(request));
+        var draft = new OrderCreateRequestDTO();
+        BeanUtils.copyProperties(request, draft);
+        Quote q = quoteOrder(ownerId, draft);
         OrderQuoteDTO dto = new OrderQuoteDTO();
         dto.setBilling_unit_wsh(q.unit());
         dto.setQuantity_wsh(q.quantity());
@@ -2602,6 +2488,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public OrderScrollResult scrollAssignableForKeeper(Long userId, String cursor, Integer size) {
+        var pool = assignablePool(userId);
+        return pool == null ? OrderScrollResult.empty() : scroll(pool, cursor, size, true);
+    }
+
+    // 两个入口都只展示在职看护者所属门店的待抢订单，未绑定门店时不查订单。
+    private LambdaQueryWrapper<PetOrder> assignablePool(Long userId) {
         List<Long> merchantIds = keeperMapper.selectList(
                         new LambdaQueryWrapper<Keeper>()
                                 .eq(Keeper::getUser_id_wsh, userId)
@@ -2612,16 +2504,13 @@ public class OrderServiceImpl implements OrderService {
                 .distinct()
                 .toList();
         if (merchantIds.isEmpty()) {
-            return OrderScrollResult.empty();
+            return null;
         }
-        LambdaQueryWrapper<PetOrder> wrapper = new LambdaQueryWrapper<PetOrder>()
+        return new LambdaQueryWrapper<PetOrder>()
                 .in(PetOrder::getMerchant_id_wsh, merchantIds)
                 .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
                 .isNull(PetOrder::getKeeper_id_wsh)
-                // 服务已经开始的不该再出现在可抢池里（自动分配失败的历史残留）
                 .ge(PetOrder::getEnd_date_wsh, LocalDate.now());
-        // 抢单池先到先得：按创建时间升序，游标方向也相应取 >
-        return scroll(wrapper, cursor, size, true);
     }
 
     @Override
@@ -2658,13 +2547,7 @@ public class OrderServiceImpl implements OrderService {
         listColumns(wrapper);
 
         Page<PetOrder> pageData = orderMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
-        PageResult<OrderDTO> result = new PageResult<>();
-        result.setList(toDTOEnrichedList(pageData.getRecords()));
-        result.setTotal(pageData.getTotal());
-        result.setPage(pageNo);
-        result.setSize(pageSize);
-        result.setPages(pageData.getPages());
-        return result;
+        return new PageResult<>(pageData, toDTOEnrichedList(pageData.getRecords()));
     }
 
     /**
@@ -2759,19 +2642,6 @@ public class OrderServiceImpl implements OrderService {
     private record Cursor(LocalDateTime createdAt, Long id) {
     }
 
-    /** 预览请求 → 下单请求：字段同名直接拷贝，仅补下单必需但预览不需要的紧急联系人占位。 */
-    private OrderCreateRequestDTO toCreateRequest(OrderPreviewRequestDTO preview) {
-        OrderCreateRequestDTO request = new OrderCreateRequestDTO();
-        BeanUtils.copyProperties(preview, request);
-        if (isBlank(request.getEmergency_contact_name_wsh())) {
-            request.setEmergency_contact_name_wsh("preview");
-        }
-        if (isBlank(request.getEmergency_contact_phone_wsh())) {
-            request.setEmergency_contact_phone_wsh("preview");
-        }
-        return request;
-    }
-
     /**
      * 报价结果：quoteOrder 的唯一输出。
      * <p>
@@ -2788,8 +2658,6 @@ public class OrderServiceImpl implements OrderService {
             LocalDate startDate,    // 开始日期
             LocalDate endDate,    // 结束日期
             LocalDateTime deliveryTime,    // 照护开始时间
-            LocalDateTime receiverStart,    // 接收开始时间
-            LocalDateTime receiverEnd,    // 接收结束时间
             LocalDateTime pickupTime,    // 照护结束时间
             BigDecimal unitPrice,    // 单价
             BigDecimal totalAmount,    // 总金额

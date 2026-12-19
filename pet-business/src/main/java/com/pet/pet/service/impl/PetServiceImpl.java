@@ -60,13 +60,7 @@ public class PetServiceImpl implements PetService {
                 .orderByDesc(Pet::getCreated_at_wsh);
 
         Page<Pet> result = petMapper.selectPage(new Page<>(current, pageSize), wrapper);
-        PageResult<PetDTO> pageResult = new PageResult<>();
-        pageResult.setList(toDTOList(result.getRecords()));
-        pageResult.setTotal(result.getTotal());
-        pageResult.setPage(current);
-        pageResult.setSize(pageSize);
-        pageResult.setPages(result.getPages());
-        return pageResult;
+        return new PageResult<>(result, toDTOList(result.getRecords()));
     }
 
     /**

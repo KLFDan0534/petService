@@ -125,10 +125,7 @@ public class FavoriteService {
 
         Page<Favorite> favoritePage = favoriteMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
         List<FavoriteCardDTO> cards = buildCards(favoritePage.getRecords());
-        PageResult<FavoriteCardDTO> result = new PageResult<>();
-        result.setList(cards);
-        result.copyPageInfo(favoritePage);
-        return result;
+        return new PageResult<>(favoritePage, cards);
     }
 
     /**

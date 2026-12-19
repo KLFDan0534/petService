@@ -8,7 +8,6 @@ import com.pet.common.Result;
 import com.pet.operation.dto.OperationLogDTO;
 import com.pet.operation.entity.OperationLog;
 import com.pet.operation.service.OperationLogService;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,7 +16,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.stream.Collectors;
 
 @RestController
 @ApiResponses({
@@ -65,7 +63,7 @@ public class OperationLogController {
                                                 @Parameter(description = "操作类型（可选）") @RequestParam(required = false) String operation,
                                                 @Parameter(description = "状态（可选）") @RequestParam(required = false) Integer status) {
         log.info("page() 被调用");
-        return Result.success(toDTOPage(operationLogService.page(param, module, operation, status)));
+        return Result.success(operationLogService.page(param, module, operation, status).convert(this::toDTO));
     }
 
     /**
@@ -111,17 +109,5 @@ public class OperationLogController {
         dto.setStatus_wsh(entity.getStatus_wsh());
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
-    }
-
-    /**
-     * 业务作用：把实体的分页对象转换为 DTO 的分页对象。
-     * 业务规则：分页元信息必须完整复制，否则前端分页器会失效。
-     * 注意事项：转换后的 Page 只承载数据，不再具备继续查询的能力。
-     */
-    private IPage<OperationLogDTO> toDTOPage(IPage<OperationLog> page) {
-        // 分页元信息需完整复制，否则前端分页失效
-        Page<OperationLogDTO> dtoPage = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        dtoPage.setRecords(page.getRecords().stream().map(this::toDTO).collect(Collectors.toList()));
-        return dtoPage;
     }
 }

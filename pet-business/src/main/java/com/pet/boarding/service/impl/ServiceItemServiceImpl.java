@@ -79,37 +79,27 @@ public class ServiceItemServiceImpl implements ServiceItemService {
      * 业务作用：查询某个商家下所有服务项目（商家后台管理用）。
      */
     @Override
-    public List<ServiceItem> listByMerchantForManage(Long merchantId) {
-        log.info("listByMerchantForManage() 被调用");
-        return serviceItemMapper.selectList(
-                new LambdaQueryWrapper<ServiceItem>()
-                        .eq(ServiceItem::getMerchant_id_wsh, merchantId)
-                        .orderByDesc(ServiceItem::getCreated_at_wsh));
+    public List<ServiceItemDTO> listByMerchantForManage(Long merchantId) {
+        return managementItems(serviceItemMapper.selectList(managementQuery(merchantId)));
     }
 
-    /**
-     * 业务作用：分页查询某商家的服务列表（实现）。
-     * 业务规则：与 listByMerchantForManage 同一套条件与排序，只加 LIMIT。
-     * 注意事项：size 越界（<1 或 >100）回落到 20。
-     */
     @Override
-    public PageResult<ServiceItem> pageByMerchantForManage(Long merchantId, Integer page, Integer size) {
+    public PageResult<ServiceItemDTO> pageByMerchantForManage(Long merchantId, Integer page, Integer size) {
         int current = (page == null || page < 1) ? 1 : page;
         int pageSize = (size == null || size < 1 || size > 100) ? 20 : size;
+        Page<ServiceItem> result = serviceItemMapper.selectPage(new Page<>(current, pageSize), managementQuery(merchantId));
+        return new PageResult<>(result, managementItems(result.getRecords()));
+    }
 
-        Page<ServiceItem> result = serviceItemMapper.selectPage(
-                new Page<>(current, pageSize),
-                new LambdaQueryWrapper<ServiceItem>()
-                        .eq(ServiceItem::getMerchant_id_wsh, merchantId)
-                        .orderByDesc(ServiceItem::getCreated_at_wsh));
+    private LambdaQueryWrapper<ServiceItem> managementQuery(Long merchantId) {
+        return new LambdaQueryWrapper<ServiceItem>()
+                .eq(ServiceItem::getMerchant_id_wsh, merchantId)
+                .orderByDesc(ServiceItem::getCreated_at_wsh);
+    }
 
-        PageResult<ServiceItem> pageResult = new PageResult<>();
-        pageResult.setList(result.getRecords());
-        pageResult.setTotal(result.getTotal());
-        pageResult.setPage(current);
-        pageResult.setSize(pageSize);
-        pageResult.setPages(result.getPages());
-        return pageResult;
+    private List<ServiceItemDTO> managementItems(List<ServiceItem> items) {
+        var categories = batchCategories(items);
+        return items.stream().map(item -> toDTO(item, categories)).toList();
     }
 
     /**
@@ -289,6 +279,13 @@ public class ServiceItemServiceImpl implements ServiceItemService {
             ServiceCategory cat = categoryMapper.selectById(entity.getCategory_id_wsh());
             dto.setCategory_name_wsh(cat != null ? cat.getName_wsh() : null);
         }
+        return dto;
+    }
+
+    private ServiceItemDTO toDTO(ServiceItem item, Map<Long, ServiceCategory> categories) {
+        ServiceItemDTO dto = copyFields(item);
+        Long id = item.getCategory_id_wsh();
+        if (id != null && categories.containsKey(id)) dto.setCategory_name_wsh(categories.get(id).getName_wsh());
         return dto;
     }
 
@@ -545,7 +542,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
                                        Map<Long, RatingStats> merchantStats,
                                        Double lat, Double lng,
                                        List<ServiceMediaDTO> media) {
-        ServiceItemDTO dto = copyFields(entity);
+        ServiceItemDTO dto = toDTO(entity, categories);
         // 公共输出只允许可信图册 URL（外部/data/协议相对地址一律不下发）
         dto.setImages_wsh(media == null || media.isEmpty() ? null
                 : media.stream().map(ServiceMediaDTO::getUrl_wsh)
@@ -553,9 +550,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         Merchant merchant = merchants.get(entity.getMerchant_id_wsh());
         if (merchant != null) {
             dto.setMerchant_name_wsh(merchant.getName_wsh());
-        }
-        if (entity.getCategory_id_wsh() != null && categories.containsKey(entity.getCategory_id_wsh())) {
-            dto.setCategory_name_wsh(categories.get(entity.getCategory_id_wsh()).getName_wsh());
         }
         RatingStats serviceStat = serviceStats.get(entity.getId_wsh());
         if (serviceStat != null) {

@@ -39,7 +39,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 【服务项目管理控制器】
@@ -355,7 +354,7 @@ public class ServiceItemController {
     public Result<List<ServiceItemDTO>> listByMerchantForManage(@Parameter(description = "商家ID") @PathVariable Long merchantId) {
         log.info("listByMerchantForManage() 被调用");
         assertMerchantOwnerOrAdmin(merchantId);
-        return Result.success(serviceItemService.listByMerchantForManage(merchantId).stream().map(serviceItemService::toDTO).collect(Collectors.toList()));
+        return Result.success(serviceItemService.listByMerchantForManage(merchantId));
     }
 
     /**
@@ -380,14 +379,7 @@ public class ServiceItemController {
         log.info("pageByMerchantForManage() 被调用, merchantId={}, page={}, size={}", merchantId, page, size);
         assertMerchantOwnerOrAdmin(merchantId);
 
-        PageResult<ServiceItem> source = serviceItemService.pageByMerchantForManage(merchantId, page, size);
-        PageResult<ServiceItemDTO> result = new PageResult<>();
-        result.setList(source.getList().stream().map(serviceItemService::toDTO).collect(Collectors.toList()));
-        result.setTotal(source.getTotal());
-        result.setPage(source.getPage());
-        result.setSize(source.getSize());
-        result.setPages(source.getPages());
-        return Result.success(result);
+        return Result.success(serviceItemService.pageByMerchantForManage(merchantId, page, size));
     }
 
     /**

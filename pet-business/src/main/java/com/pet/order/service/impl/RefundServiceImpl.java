@@ -3,6 +3,7 @@ package com.pet.order.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.PageResult;
@@ -22,8 +23,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -87,7 +86,7 @@ public class RefundServiceImpl implements RefundService {
      * 注意事项：与 listAll 共用同一套排序口径。
      */
     @Override
-    public PageResult<Refund> pageAll(Integer page, Integer size) {
+    public PageResult<RefundDTO> pageAll(Integer page, Integer size) {
         int current = (page == null || page < 1) ? 1 : page;
         int pageSize = (size == null || size < 1 || size > 100) ? 20 : size;
 
@@ -95,13 +94,7 @@ public class RefundServiceImpl implements RefundService {
                 new Page<>(current, pageSize),
                 new LambdaQueryWrapper<Refund>().orderByDesc(Refund::getCreated_at_wsh));
 
-        PageResult<Refund> pageResult = new PageResult<>();
-        pageResult.setList(result.getRecords());
-        pageResult.setTotal(result.getTotal());
-        pageResult.setPage(current);
-        pageResult.setSize(pageSize);
-        pageResult.setPages(result.getPages());
-        return pageResult;
+        return new PageResult<>(result.convert(this::toDTO));
     }
 
     /**
@@ -312,23 +305,13 @@ public class RefundServiceImpl implements RefundService {
 
         log.info("退款完成: {},开始发送mq消息", refund.getId_wsh());
 
-        Runnable task = () -> {
+        AfterCommit.run(() -> {
             try {
                 messageSender.sendOrderRefund(String.valueOf(refund.getId_wsh()));
             } catch (Exception e) {
                 log.warn("发送订单退款消息失败: refundId={}", refundId, e);
             }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-        } else {
-            task.run();
-        }
+        });
     }
 
     /**
@@ -400,7 +383,7 @@ public class RefundServiceImpl implements RefundService {
             log.warn("退款 {} 驳回通知跳过：订单或主人不存在", refund.getId_wsh());
             return;
         }
-        Runnable task = () -> {
+        AfterCommit.run(() -> {
             try {
                 Notification notification = new Notification();
                 notification.setUser_id_wsh(userId);
@@ -414,18 +397,7 @@ public class RefundServiceImpl implements RefundService {
             } catch (Exception e) {
                 log.warn("发送退款驳回通知失败: refundId={}, userId={}", refund.getId_wsh(), userId, e);
             }
-        };
-        // 事务提交后再发，避免驳回回滚却已推送通知
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-        } else {
-            task.run();
-        }
+        });
     }
 
     /**

@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
 import com.pet.order.dto.RefundDTO;
-import com.pet.order.entity.Refund;
 import com.pet.security.JwtAuthenticationToken;
 import com.pet.order.service.RefundService;
 import jakarta.validation.Valid;
@@ -117,14 +116,7 @@ public class RefundController {
     })
     public Result<PageResult<RefundDTO>> pageAll(@RequestParam(defaultValue = "1") Integer page,
                                                  @RequestParam(defaultValue = "20") Integer size) {
-        PageResult<Refund> source = refundService.pageAll(page, size);
-        PageResult<RefundDTO> result = new PageResult<>();
-        result.setList(source.getList().stream().map(refundService::toDTO).collect(Collectors.toList()));
-        result.setTotal(source.getTotal());
-        result.setPage(source.getPage());
-        result.setSize(source.getSize());
-        result.setPages(source.getPages());
-        return Result.success(result);
+        return Result.success(refundService.pageAll(page, size));
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.pet.operation.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
 import com.pet.operation.dto.NoticeCreateRequestDTO;
@@ -21,8 +22,6 @@ import org.springframework.cache.annotation.Caching;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -191,20 +190,9 @@ public class NoticeServiceImpl implements NoticeService {
         notice.setStatus_wsh(request.getStatus_wsh() != null ? request.getStatus_wsh() : StatusCode.NOTICE_ACTIVE.getValue());
         noticeMapper.insert(notice);
 
-        // 通知生成改为异步：只投递公告ID，由 MQ 消费者在后台批量生成,并且在事务提交后才发送
+        // 消费者按公告 ID 批量生成通知，必须等公告写入成功。
         if (shouldCreateNotifications(notice)) {
-
-            if(TransactionSynchronizationManager.isSynchronizationActive()){
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        messageSender.sendNoticeNotification(notice.getId_wsh());
-                    }
-                });
-            }else {
-                messageSender.sendNoticeNotification(notice.getId_wsh());
-            }
-
+            AfterCommit.run(() -> messageSender.sendNoticeNotification(notice.getId_wsh()));
         }
         return notice;
     }

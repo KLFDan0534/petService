@@ -187,13 +187,12 @@ class ServiceItemControllerTest {
     @Test
     void merchantManageListScopedToOwnMerchant() {
         when(merchantService.isOwner(99L, 7L)).thenReturn(true);
-        when(serviceItemService.listByMerchantForManage(99L)).thenReturn(List.of(item(301L, 99L)));
         ServiceItemDTO dto = new ServiceItemDTO();
         dto.setId_wsh(301L);
-        when(serviceItemService.toDTO(any(ServiceItem.class))).thenReturn(dto);
+        when(serviceItemService.listByMerchantForManage(99L)).thenReturn(List.of(dto));
 
         as(merchantToken(7L));
-        controller.listByMerchantForManage(99L);
+        assertEquals(List.of(dto), controller.listByMerchantForManage(99L).getData());
 
         verify(merchantService).isOwner(99L, 7L);
         verify(serviceItemService).listByMerchantForManage(99L);

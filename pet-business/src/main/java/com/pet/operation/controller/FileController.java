@@ -18,7 +18,6 @@ import com.pet.boarding.service.MerchantScopeResolver;
 import com.pet.boarding.service.ServiceMediaService;
 
 import java.io.IOException;
-import java.util.stream.Collectors;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -160,12 +159,7 @@ public class FileController {
             @Parameter(description = "按原始文件名模糊搜索") @RequestParam(required = false) String keyword) {
         log.info("调用 adminList()");
         var page = fileRecordService.pageAll(pageParam, keyword);
-        // 实体分页结果转 DTO 后再包一层分页
-        var dtoList = page.getRecords().stream().map(this::toDTO).collect(Collectors.toList());
-        PageResult<FileRecordDTO> result = new PageResult<>();
-        result.setList(dtoList);
-        result.copyPageInfo(page);
-        return Result.success(result);
+        return Result.success(new PageResult<>(page.convert(this::toDTO)));
     }
 
     /**

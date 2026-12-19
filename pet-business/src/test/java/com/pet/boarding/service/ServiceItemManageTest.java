@@ -1,5 +1,6 @@
 package com.pet.boarding.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pet.boarding.dto.ServiceItemCreateRequestDTO;
 import com.pet.boarding.dto.ServiceItemDTO;
 import com.pet.boarding.dto.ServiceItemUpdateRequestDTO;
@@ -61,6 +62,26 @@ class ServiceItemManageTest {
     void setUp() {
         service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper, ratingMapper,
                 serviceMediaService);
+    }
+
+    @Test
+    void managementPageLoadsCategoriesOnceAndKeepsPagination() {
+        ServiceItem uncategorized = existing();
+        uncategorized.setCategory_id_wsh(null);
+        Page<ServiceItem> page = new Page<>(2, 3, 8);
+        page.setRecords(List.of(existing(), existing(), uncategorized));
+        when(serviceItemMapper.selectPage(any(), any())).thenReturn(page);
+        when(categoryMapper.selectBatchIds(java.util.Set.of(1L))).thenReturn(List.of(enabledCat()));
+
+        var result = service.pageByMerchantForManage(101L, 2, 3);
+        assertEquals(2, result.getPage());
+        assertEquals(3, result.getSize());
+        assertEquals(8, result.getTotal());
+        assertEquals(3, result.getPages());
+        assertEquals("寄养", result.getList().get(1).getCategory_name_wsh());
+        assertNull(result.getList().get(2).getCategory_name_wsh());
+        verify(categoryMapper).selectBatchIds(java.util.Set.of(1L));
+        verify(categoryMapper, never()).selectById(any());
     }
 
     private ServiceCategory enabledCat() {

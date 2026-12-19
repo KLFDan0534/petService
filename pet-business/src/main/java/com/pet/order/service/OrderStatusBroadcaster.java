@@ -1,6 +1,7 @@
 package com.pet.order.service;
 
 import lombok.RequiredArgsConstructor;
+import com.pet.common.AfterCommit;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -9,8 +10,6 @@ import com.pet.order.dto.OrderStatusEventDTO;
 import com.pet.order.entity.PetOrder;
 import com.pet.sse.SseHub;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
@@ -68,16 +67,7 @@ public class OrderStatusBroadcaster {
         if (order == null || order.getMerchant_id_wsh() == null) {
             return;
         }
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    doBroadcastPoolChange(order, eventName);
-                }
-            });
-            return;
-        }
-        doBroadcastPoolChange(order, eventName);
+        AfterCommit.run(() -> doBroadcastPoolChange(order, eventName));
     }
 
     private void doBroadcastPoolChange(PetOrder order, String eventName) {

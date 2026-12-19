@@ -363,12 +363,7 @@ public class UserServiceImpl implements UserService {
                     .or().like(User::getPhone_wsh, keyword)
                     .or().like(User::getReal_name_wsh, keyword));
         }
-        Page<User> userPage = userMapper.selectPage(page, qw);
-        Page<UserVO> voPage = new Page<>(userPage.getCurrent(), userPage.getSize(), userPage.getTotal());
-        voPage.setRecords(userPage.getRecords().stream()
-                .map(u -> u.toVO(roleMapper.selectRoleCodesByUserId(u.getId_wsh())))
-                .collect(Collectors.toList()));
-        return voPage;
+        return userMapper.selectPage(page, qw).convert(u -> u.toVO(roleMapper.selectRoleCodesByUserId(u.getId_wsh())));
     }
 
     /**

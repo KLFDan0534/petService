@@ -112,10 +112,7 @@ public class WalletController {
     public Result<PageResult<WalletDTO>> listAll(PageRequestDTO pageParam) {
         log.info("调用 listAll()");
         var page = walletService.listPage(pageParam);
-        PageResult<WalletDTO> result = new PageResult<>();
-        result.setList(page.getRecords());
-        result.copyPageInfo(page);
-        return Result.success(result);
+        return Result.success(new PageResult<>(page));
     }
 
     /**
