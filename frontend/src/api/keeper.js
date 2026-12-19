@@ -1,74 +1,32 @@
 import request from '@/utils/request'
 
 // 宠托师列表，用户挑人时用，只出通过审核的
-export async function getKeepers() {
-  const res = await request.get('/api/keepers')
-  return res.data
-}
-
-export async function getKeeper(id) {
-  const res = await request.get(`/api/keepers/${id}`)
-  return res.data
-}
+export const getKeepers = () => request.get('/keepers')
+export const getKeeper = (id) => request.get(`/keepers/${id}`)
 
 // 我自己作为宠托师的那份资料，工作台首页读它
-export async function getMyKeeperInfo() {
-  const res = await request.get('/api/keepers/me')
-  return res.data
-}
+export const getMyKeeperInfo = () => request.get('/keepers/me')
 
 // 提交宠托师入驻申请，交完得等平台审
-export async function createKeeper(data) {
-  const res = await request.post('/api/keepers', data)
-  return res.data
-}
-
-export async function updateKeeper(id, data) {
-  const res = await request.put(`/api/keepers/${id}`, data)
-  return res.data
-}
-
-export async function getKeepersByMerchant(merchantId) {
-  const res = await request.get(`/api/keepers/merchant/${merchantId}`)
-  return res.data
-}
+export const createKeeper = (data) => request.post('/keepers', data)
+export const updateKeeper = (id, data) => request.put(`/keepers/${id}`, data)
+export const getKeepersByMerchant = (merchantId) => request.get(`/keepers/merchant/${merchantId}`)
 
 // 平台审核通过，通过后这人才能接单
-export async function approveKeeper(id) {
-  const res = await request.post(`/api/keepers/${id}/approve`, {})
-  return res.data
-}
+export const approveKeeper = (id) => request.post(`/keepers/${id}/approve`, {})
 
 // 平台驳回入驻申请，材料不合格时走这里
-export async function rejectKeeper(id) {
-  const res = await request.post(`/api/keepers/${id}/reject`, {})
-  return res.data
-}
+export const rejectKeeper = (id) => request.post(`/keepers/${id}/reject`, {})
 
 // 切换接单开关，下线后就不再派新单过来
-export async function updateKeeperOnlineStatus(id, status) {
-  const res = await request.patch(`/api/keepers/${id}/online-status`, { status_wsh: status })
-  return res.data
-}
+export const updateKeeperOnlineStatus = (id, status) =>
+  request.patch(`/keepers/${id}/online-status`, { status_wsh: status })
 
-export async function getMyKeeperApplication() {
-  const res = await request.get('/api/keepers/my-application')
-  return res.data
-}
+export const getMyKeeperApplication = () => request.get('/keepers/my-application')
 
 // 商家名下还没审的人，商家自己得先过一遍
-export async function getMerchantPendingKeepers() {
-  const res = await request.get('/api/keepers/merchant/pending')
-  return res.data
-}
+export const getMerchantPendingKeepers = () => request.get('/keepers/merchant/pending')
 
 // 商家同意收人，商家这边通过后平台那边才算数
-export async function merchantApproveKeeper(id) {
-  const res = await request.post(`/api/keepers/${id}/merchant-approve`, {})
-  return res.data
-}
-
-export async function merchantRejectKeeper(id) {
-  const res = await request.post(`/api/keepers/${id}/merchant-reject`, {})
-  return res.data
-}
+export const merchantApproveKeeper = (id) => request.post(`/keepers/${id}/merchant-approve`, {})
+export const merchantRejectKeeper = (id) => request.post(`/keepers/${id}/merchant-reject`, {})

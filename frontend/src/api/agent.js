@@ -75,13 +75,13 @@ export async function agentChatStream(data, { signal, onEvent } = {}) {
 }
 
 export async function changeBookingCoupon(token, couponId) {
-  const { data } = await request.post('/api/agent/booking/coupon', { token_wsh: token, coupon_id_wsh: couponId })
+  const data = await request.post('/agent/booking/coupon', { token_wsh: token, coupon_id_wsh: couponId })
   if (data.code !== 200) throw new Error(data.message || '无法更新报价')
   return data.data
 }
 
 export async function confirmBooking(token, contact, phone) {
-  const { data } = await request.post('/api/agent/booking/confirm', { token_wsh: token, contact_wsh: contact, phone_wsh: phone })
+  const data = await request.post('/agent/booking/confirm', { token_wsh: token, contact_wsh: contact, phone_wsh: phone })
   if (data.code !== 200 || !data.data) throw new Error(data.message || '预约失败')
   return data.data
 }

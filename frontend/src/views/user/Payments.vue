@@ -176,7 +176,7 @@
 <script setup>
 import { computed, nextTick, ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { getOrderDetail } from '@/api/orderDetail'
+import { getOrder } from '@/api/order'
 import { getPayments, createPayment as apiCreatePayment, executePayment, getPaymentByOrder } from '@/api/payment'
 import { useAppStore } from '@/stores/app'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -209,7 +209,7 @@ onMounted(async () => {
   const id = route.query.orderId
   if (!/^\d+$/.test(id)) return
   try {
-    const { data } = await getOrderDetail(id)
+    const { data } = await getOrder(id)
     if (data?.status_wsh !== 'pending') return appStore.addToast('订单当前不可支付', 'info')
     if (!checkout.value) selectPayment({ ...data, amount_wsh: data.final_amount_wsh })
   } catch (error) {

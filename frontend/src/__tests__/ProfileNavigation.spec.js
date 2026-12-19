@@ -93,16 +93,10 @@ describe('优惠券和会员入口', () => {
     mocks.getUserStatistics.mockResolvedValue({ code: 200, data: {} })
     mocks.getMyMerchant.mockResolvedValue({ code: 200, data: null })
     mocks.getMyKeeperApplication.mockResolvedValue({ code: 200, data: null })
-    mocks.requestGet.mockImplementation((url) => {
-      const responses = {
-        '/users/me': currentUser,
-        '/api/withdrawals/me': [{ id_wsh: 8, amount_wsh: 35, status_wsh: 'completed' }],
-        '/statistics/user': {},
-        '/merchants/my': null,
-        '/api/keepers/my-application': null,
-      }
-      return Promise.resolve({ data: { code: 200, data: responses[url] ?? null } })
-    })
+    mocks.requestGet.mockImplementation(async url => ({
+      code: 200,
+      data: url === '/withdrawals/me' ? [{ id_wsh: 8, amount_wsh: 35, status_wsh: 'completed' }] : null,
+    }))
     mocks.getCustomerServiceApplications.mockResolvedValue({ code: 200, data: [] })
   })
 
@@ -162,7 +156,7 @@ describe('优惠券和会员入口', () => {
     })
     await flushPromises()
     expect(wrapper.get('#wallet').text()).toContain('提现')
-    expect(mocks.requestGet).not.toHaveBeenCalledWith('/api/withdrawals/me')
+    expect(mocks.requestGet).not.toHaveBeenCalledWith('/withdrawals/me')
     const history = wrapper.get('details.withdraw-history')
     history.element.open = true
     await history.trigger('toggle')

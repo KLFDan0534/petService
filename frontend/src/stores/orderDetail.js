@@ -1,15 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
-  getOrderDetail,
-  getOrderTimeline,
-  getDailyStatus,
-  getOrderMessages,
-  markOrderConversationRead,
-  getOrderReport,
-  regenerateReport,
-  cancelOrder as cancelOrderApi
-} from '@/api/orderDetail'
+  getOrder, getTimeline, getDailyStatus, getConversation,
+  markConversationRead as markOrderConversationRead, cancelOrder as cancelOrderApi,
+} from '@/api/order'
+import { getOrderReport, getBoardingReport } from '@/api/ai'
 
 export const useOrderDetailStore = defineStore('orderDetail', () => {
   const order = ref(null)
@@ -29,7 +24,7 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     loading.value = true
     error.value = null
     try {
-      const response = await getOrderDetail(id)
+      const response = await getOrder(id)
       if (response.code === 200) {
         order.value = response.data
       } else {
@@ -50,7 +45,7 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     }
     try {
       const [timelineResponse, dailyResponse] = await Promise.all([
-        getOrderTimeline(orderId, timelinePage.value),
+        getTimeline(orderId, { page: timelinePage.value }),
         getDailyStatus(orderId)
       ])
       if (timelineResponse.data.code === 200) {
@@ -75,7 +70,7 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
   async function fetchMessages(orderId) {
     messageLoading.value = true
     try {
-      const response = await getOrderMessages(orderId)
+      const response = await getConversation(orderId)
       if (response.code === 200) {
         messages.value = response.data || []
         await markConversationRead(orderId)
@@ -116,7 +111,7 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
 
   async function regenerate(orderId) {
     if (!order.value) return null
-    const response = await regenerateReport({ order_id_wsh: order.value.id_wsh })
+    const response = await getBoardingReport({ order_id_wsh: order.value.id_wsh })
     if (response.code === 200) await fetchReports(orderId)
     return response
   }

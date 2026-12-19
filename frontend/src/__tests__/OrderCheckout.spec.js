@@ -5,12 +5,12 @@ import Agent from '@/views/user/Agent.vue'
 
 const api = vi.hoisted(() => ({
   push: vi.fn(), addToast: vi.fn(), getPayments: vi.fn(), getPaymentByOrder: vi.fn(),
-  createPayment: vi.fn(), executePayment: vi.fn(), getOrderDetail: vi.fn(),
+  createPayment: vi.fn(), executePayment: vi.fn(), getOrder: vi.fn(),
   agentChatStream: vi.fn(), confirmBooking: vi.fn(), changeBookingCoupon: vi.fn(),
 }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: { orderId: '5' } }), useRouter: () => api }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => api }))
-vi.mock('@/api/orderDetail', () => api)
+vi.mock('@/api/order', () => api)
 vi.mock('@/api/payment', () => api)
 vi.mock('@/api/agent', () => api)
 const options = { global: { stubs: { RouterLink: true, EmptyState: true } } }
@@ -20,7 +20,7 @@ describe('预约与本人付款', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.getPayments.mockResolvedValue({ code: 200, data: [] })
-    api.getOrderDetail.mockResolvedValue({ code: 200, data: {
+    api.getOrder.mockResolvedValue({ code: 200, data: {
       id_wsh: 5, order_no_wsh: 'A5', status_wsh: 'pending', final_amount_wsh: 30,
     } })
     api.createPayment.mockResolvedValue({ code: 200, data: payment })

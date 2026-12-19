@@ -1,40 +1,16 @@
 import request from '@/utils/request'
 
 // 后台用户列表，按手机号、状态这些条件筛着看
-export async function getUsers(params) {
-  const res = await request.get('/api/users', { params })
-  return res.data
-}
+export const getUsers = (params) => request.get('/users', { params })
 
 // 封号或解封，封了这人就登不上了
-export async function updateUserStatus(id, status) {
-  const res = await request.put(`/api/users/${id}/status`, { status_wsh: status })
-  return res.data
-}
+export const updateUserStatus = (id, status) => request.put(`/users/${id}/status`, { status_wsh: status })
 
 // 系统里所有角色，分配权限时选人用
-export async function getRoles() {
-  const res = await request.get('/api/roles')
-  return res.data
-}
-
-export async function createRole(data) {
-  const res = await request.post('/api/roles', data)
-  return res.data
-}
-
-export async function updateRole(id, data) {
-  const res = await request.put(`/api/roles/${id}`, data)
-  return res.data
-}
-
-export async function deleteRole(id) {
-  const res = await request.delete(`/api/roles/${id}`)
-  return res.data
-}
+export const getRoles = () => request.get('/roles')
+export const createRole = (data) => request.post('/roles', data)
+export const updateRole = (id, data) => request.put(`/roles/${id}`, data)
+export const deleteRole = (id) => request.delete(`/roles/${id}`)
 
 // 操作日志，谁在什么时候改了啥，出问题时靠它查
-export async function getOperationLogs(params) {
-  const res = await request.get('/api/operation-logs', { params })
-  return res.data
-}
+export const getOperationLogs = (params) => request.get('/operation-logs', { params })

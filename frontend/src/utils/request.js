@@ -19,10 +19,6 @@ function addPendingRequest(cb) {
 }
 
 request.interceptors.request.use(config => {
-  // 标准化 URL：去除重复的 /api/ 前缀（基础地址 baseURL 已自动追加 /api）
-  if (config.url && config.url.startsWith('/api/')) {
-    config.url = config.url.replace(/^\/api/, '')
-  }
   const token = localStorage.getItem('token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -43,7 +39,8 @@ request.interceptors.response.use(
       const appStore = useAppStore()
       appStore.addToast(res.message || '请求失败', 'error')
     }
-    return response
+    // API 统一返回后端的 { code, message, data }，业务错误仍交给调用方处理。
+    return res
   },
   async error => {
     if (!error.response) {

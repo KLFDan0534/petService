@@ -16,10 +16,9 @@ const state = vi.hoisted(() => ({
       size_wsh: 100,
     },
   },
-  banners: { data: { code: 200, data: [] } },
   merchants: { data: [] },
   keepers: { data: [] },
-  ratings: { data: { code: 200, data: [] } },
+  ratings: { code: 200, data: [] },
 }))
 
 vi.mock('vue-router', () => ({
@@ -48,16 +47,6 @@ vi.mock('@/api/rating', () => ({
 
 vi.mock('@/api/service', () => ({
   getPublicServices: vi.fn(() => Promise.resolve(state.services)),
-}))
-
-// 公告接口返回的包装跟别的不一样，这里按 URL 单独给它一份，其余一律回空列表
-vi.mock('@/utils/request', () => ({
-  default: {
-    get: vi.fn(url => {
-      if (url === '/api/notices/active') return Promise.resolve(state.banners)
-      return Promise.resolve({ data: { code: 200, data: [] } })
-    }),
-  },
 }))
 
 function mountDashboard() {
