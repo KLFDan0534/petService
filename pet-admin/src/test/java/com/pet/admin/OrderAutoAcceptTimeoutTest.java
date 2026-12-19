@@ -2,7 +2,6 @@ package com.pet.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -11,7 +10,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -19,7 +17,7 @@ import com.pet.common.StatusCode;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
+import com.pet.system.service.UserService;
 import com.pet.mq.MessageSender;
 import com.pet.order.entity.Payment;
 import com.pet.order.entity.PetOrder;
@@ -70,7 +68,7 @@ class OrderAutoAcceptTimeoutTest {
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private AccountingService accountingService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
+    @Mock private UserService userService;
     @Mock private MessageSender messageSender;
     @Mock private PetMapper petMapper;
     @Mock private KeeperMapper keeperMapper;
@@ -82,7 +80,6 @@ class OrderAutoAcceptTimeoutTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private QualificationService qualificationService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private OrderService orderService;
     @Mock private WalletService walletService;
     @Mock private BusinessHoursService businessHoursService;
@@ -95,6 +92,7 @@ class OrderAutoAcceptTimeoutTest {
         Payment payment = payment("PAY001", 10L, 100L, BigDecimal.ZERO);
         PetOrder order = order(100L, "ORD001", OrderStatus.PENDING);
         order.setOwner_id_wsh(7L);
+        order.setFinal_amount_wsh(payment.getAmount_wsh());
         order.setCreated_at_wsh(LocalDateTime.now());
 
         when(paymentMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payment);
@@ -104,9 +102,9 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                membershipBenefitService, messageSender, orderService, walletService);
+                userService, messageSender, orderService);
 
-        paymentService.pay(7L, "PAY001");
+        paymentService.pay(7L, "PAY001", "123456");
 
         verify(couponService).markUsedForOrder(100L, "ORD001");
         verify(orderStatusBroadcaster).broadcast(order);
@@ -122,7 +120,7 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                membershipBenefitService, messageSender, orderService, walletService);
+                userService, messageSender, orderService);
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> paymentService.createPayment(7L, "ORD_EXPIRED_CREATE", "balance"));
@@ -144,10 +142,10 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                membershipBenefitService, messageSender, orderService, walletService);
+                userService, messageSender, orderService);
 
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> paymentService.pay(7L, "PAY_EXPIRED"));
+                () -> paymentService.pay(7L, "PAY_EXPIRED", "123456"));
 
         assertEquals(400, exception.getCode());
         verify(orderService).cancelPendingOrderIfPaymentTimeout("ORD_EXPIRED_PAY");
@@ -180,7 +178,6 @@ class OrderAutoAcceptTimeoutTest {
 
         assertTrue(orderServiceImpl.autoAcceptPaidOrderIfTimeout("ORD002"));
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
-        verify(keeperLeaveService).requireKeeperAvailable(20L, order.getStart_date_wsh(), order.getEnd_date_wsh().plusDays(1));
         verify(orderStatusBroadcaster).broadcast(order);
     }
 
@@ -225,7 +222,6 @@ class OrderAutoAcceptTimeoutTest {
 
         assertEquals(1, accepted);
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
-        verify(keeperLeaveService).requireKeeperAvailable(20L, order.getStart_date_wsh(), order.getEnd_date_wsh().plusDays(1));
         verify(orderStatusBroadcaster).broadcast(order);
     }
 
@@ -286,7 +282,6 @@ class OrderAutoAcceptTimeoutTest {
     private OrderServiceImpl orderService() {
         return new OrderServiceImpl(
                 orderMapper,
-                paymentMapper,
                 petMapper,
                 keeperMapper,
                 merchantMapper,
@@ -300,10 +295,7 @@ class OrderAutoAcceptTimeoutTest {
                 messageSender,
                 accountingService,
                 keeperAttendanceService,
-                keeperLeaveService,
                 couponService,
-                membershipBenefitService,
-                new ObjectMapper(),
                 businessHoursService,
                 businessHoursTargetResolver,
                 ratingMapper, serviceCategoryMapper);
@@ -315,6 +307,7 @@ class OrderAutoAcceptTimeoutTest {
         payment.setOrder_id_wsh(orderId);
         payment.setOrder_no_wsh("ORD001");
         payment.setPay_no_wsh(payNo);
+        payment.setPurpose_wsh("order");
         payment.setAmount_wsh(amount);
         payment.setMethod_wsh("balance");
         payment.setStatus_wsh("pending");

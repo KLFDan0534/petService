@@ -31,6 +31,7 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -54,6 +55,19 @@ class KeeperEmploymentServiceTest {
     @Mock private OrderMapper orderMapper;
     @Mock private UserMapper userMapper;
     @Mock private ServiceItemMapper serviceItemMapper;
+
+    @Test
+    void completedOrderStatsAreOnlyIncludedForCurrentKeeper() {
+        Keeper keeper = activeKeeper();
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
+        when(orderMapper.selectKeeperStats(KEEPER_ID)).thenReturn(
+                new OrderMapper.KeeperStats(3, new BigDecimal("108.50")));
+        var service = service();
+        var current = service.getCurrentKeeper(KEEPER_USER_ID);
+        assertEquals(3L, current.getCompleted_orders_wsh());
+        assertEquals(new BigDecimal("108.50"), current.getCompleted_amount_wsh());
+        assertNull(service.toDTO(keeper).getCompleted_amount_wsh());
+    }
 
     @Test
     void keeperCanResignWhenNoUnfinishedOrders() {

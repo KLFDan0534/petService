@@ -157,18 +157,6 @@ public interface MerchantCustomerServiceService {
      */
     Set<Long> getApprovedMerchantIds(Long userId);
 
-    /**
-     * 判断是否指定商家的客服
-     *
-     * 业务作用：判断用户是否为指定商家的已授权客服。
-     * 业务规则：只统计 approved 状态。
-     * 注意事项：用于权限判断。
-     *
-     * @param userId 用户ID
-     * @param merchantId 商家ID
-     * @return 如果是该商家的客服返回 true
-     */
-    boolean isMerchantCustomerService(Long userId, Long merchantId);
 
     /**
      * 查询指定商家的已授权客服用户ID集合

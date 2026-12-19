@@ -21,7 +21,7 @@ import java.util.Set;
  *
  * 约定：
  * - 只允许三种规范化单位；其余一律视为非法，不得静默放行。
- * - 过夜寄养只有 night 一种口径：按夜收费，提前送达只加收费用、不顺延离店。
+ * - 过夜寄养只有 night 一种口径：按夜收费，按预订夜数计费，不另收交接费用。
  */
 public final class BookingUnit {
 

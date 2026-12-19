@@ -1,47 +1,66 @@
 package com.pet.operation.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pet.common.PageRequestDTO;
 import com.pet.operation.entity.OperationLog;
+import com.pet.operation.mapper.OperationLogMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 操作日志服务接口，提供管理员操作日志的分页查询、保存和定期清理功能。
- * <p>
- * 操作日志记录管理员在后台进行的关键操作（如创建公告、审核内容等），
- * 用于安全审计和操作追溯。
- */
-public interface OperationLogService {
-    /**
-     * 分页查询操作日志，支持按模块、操作类型和状态过滤
-     *
-     * @param param     分页参数（页码、每页大小）
-     * @param module    模块名称（如 "notice"、"content_review"），传 null 不过滤
-     * @param operation 操作类型（如 "create"、"delete"），传 null 不过滤
-     * @param status    操作状态（如 0=失败, 1=成功），传 null 不过滤
-     * @return 分页操作日志数据，按 ID 倒序
-     */
-    IPage<OperationLog> page(PageRequestDTO param, String module, String operation, Integer status);
+import java.time.LocalDateTime;
+
+@Service
+public class OperationLogService {
+
+    private final OperationLogMapper operationLogMapper;
 
     /**
-     * 根据主键 ID 获取单条操作日志
-     *
-     * @param id 日志 ID
-     * @return 操作日志实体
+     * 业务作用：注入 OperationLogMapper 供分页查询、详情查询与保存使用。
+     * 注意事项：本类只做日志表的读写，不参与业务逻辑判定。
      */
-    OperationLog getById(Long id);
+    public OperationLogService(OperationLogMapper operationLogMapper) {
+        this.operationLogMapper = operationLogMapper;
+    }
 
     /**
-     * 保存一条操作日志
-     *
-     * @param log 待保存的操作日志实体
+     * 分页查询操作日志，支持按模块、操作类型和状态筛选
      */
-    void save(OperationLog log);
+    public IPage<OperationLog> page(PageRequestDTO param, String module, String operation, Integer status) {
+        Page<OperationLog> page = new Page<>(param.getPage(), param.getSize());
+        // 按传入条件动态拼接，未传的筛选项忽略
+        LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<OperationLog>()
+                .eq(module != null && !module.isEmpty(), OperationLog::getModule_wsh, module)
+                .eq(operation != null && !operation.isEmpty(), OperationLog::getOperation_wsh, operation)
+                .eq(status != null, OperationLog::getStatus_wsh, status)
+                .orderByDesc(OperationLog::getId_wsh);
+        return operationLogMapper.selectPage(page, wrapper);
+    }
 
     /**
-     * 清理创建时间早于指定天数的历史操作日志
-     *
-     * @param days 保留天数，例如传 30 表示删除 30 天前的日志
+     * 根据主键获取单条操作日志
      */
-    void cleanOlderThan(int days);
+    public OperationLog getById(Long id) {
+        return operationLogMapper.selectById(id);
+    }
+
+    /**
+     * 保存操作日志
+     */
+    @Transactional
+    public void save(OperationLog log) {
+        System.out.println("save() called");
+        operationLogMapper.insert(log);
+    }
+
+    /**
+     * 清理创建时间早于指定天数的历史日志
+     */
+    @Transactional
+    public void cleanOlderThan(int days) {
+        // 删除创建时间早于指定天数的历史日志
+        operationLogMapper.delete(new LambdaQueryWrapper<OperationLog>()
+                .lt(OperationLog::getCreated_at_wsh, LocalDateTime.now().minusDays(days)));
+    }
 }
-

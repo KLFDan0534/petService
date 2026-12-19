@@ -29,7 +29,7 @@ public class OrderTimeoutScheduler {
     }
 
     /**
-     * 支付超时：pending 超过 15 分钟仍未付款 → 取消订单并释放优惠券/会员权益。
+     * 支付超时：pending 超过 15 分钟仍未付款 → 取消订单并释放优惠券。
      */
     @Scheduled(fixedDelay = 60000)
     public void cancelTimeoutPendingOrders() {

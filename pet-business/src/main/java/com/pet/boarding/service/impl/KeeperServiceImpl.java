@@ -487,6 +487,17 @@ public class KeeperServiceImpl implements KeeperService {
     }
 
     @Override
+    public KeeperVO getCurrentKeeper(Long userId) {
+        KeeperVO keeper = toDTO(findByUserId(userId));
+        if (keeper == null) return null;
+        // 仅在本人工作台查询，公开列表与详情不展示订单金额。
+        OrderMapper.KeeperStats stats = orderMapper.selectKeeperStats(keeper.getId_wsh());
+        keeper.setCompleted_orders_wsh(stats.completed_orders_wsh());
+        keeper.setCompleted_amount_wsh(stats.completed_amount_wsh());
+        return keeper;
+    }
+
+    @Override
     public KeeperVO toDTO(Keeper entity) {
         if (entity == null) return null;
         return toKeeperVO(entity);

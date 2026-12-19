@@ -3,8 +3,6 @@ package com.pet.qualification.service;
 import com.pet.qualification.dto.QualificationDTO;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 public interface QualificationService {
     String OWNER_TYPE_MERCHANT = "merchant";
@@ -49,17 +47,6 @@ public interface QualificationService {
      * @return list of qualification DTOs
      */
     List<QualificationDTO> listByOwner(String ownerType, Long ownerId, boolean publicView);
-
-    /**
-     * Batch-queries qualifications for multiple owners, returned as a map
-     * keyed by owner ID. Useful for display on listing pages.
-     *
-     * @param ownerType the owner type
-     * @param ownerIds  set of owner IDs
-     * @param publicView whether to mask sensitive fields
-     * @return map of owner ID to their qualification DTO list
-     */
-    Map<Long, List<QualificationDTO>> listMapByOwnerIds(String ownerType, Set<Long> ownerIds, boolean publicView);
 
     /**
      * Lists all qualifications currently in "pending" review status.

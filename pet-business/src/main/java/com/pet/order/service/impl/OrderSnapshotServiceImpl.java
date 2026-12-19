@@ -12,18 +12,12 @@ import com.pet.order.entity.OrderSnapshot;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderSnapshotMapper;
 import com.pet.order.service.OrderSnapshotService;
-import com.pet.common.BusinessException;
-import com.pet.common.BookingUnit;
 import com.pet.common.ServiceVersions;
-import com.pet.order.pricing.NightPricingRule;
-import com.pet.order.pricing.OrderPricing;
 import com.pet.pet.entity.Pet;
 import com.pet.system.entity.User;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -284,7 +278,6 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
 
     /**
      * 业务作用：留存下单时的计费口径、优惠明细与结算金额，作为后续对账依据。
-     * 业务规则：优惠券、会员、平台补贴、结算金额分别独立记录，互不覆盖。
      * 注意事项：final_amount_wsh 为实付金额，退款核算应以本快照为准。
      */
     private Map<String, Object> priceSnapshot(PetOrder order) {
@@ -298,93 +291,14 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
         data.put("coupon_id_wsh", order.getCoupon_id_wsh());
         data.put("coupon_template_id_wsh", order.getCoupon_template_id_wsh());
         data.put("coupon_discount_wsh", defaultMoney(order.getCoupon_discount_wsh()));
-        data.put("membership_id_wsh", order.getMembership_id_wsh());
-        data.put("membership_plan_id_wsh", order.getMembership_plan_id_wsh());
-        data.put("membership_discount_wsh", defaultMoney(order.getMembership_discount_wsh()));
-        data.put("membership_snapshot_wsh", order.getMembership_snapshot_wsh());
-        data.put("platform_subsidy_wsh", defaultMoney(order.getPlatform_subsidy_wsh()));
         data.put("settlement_amount_wsh", defaultMoney(order.getSettlement_amount_wsh()));
         data.put("promotion_snapshot_wsh", order.getPromotion_snapshot_wsh());
         data.put("final_amount_wsh", defaultMoney(order.getFinal_amount_wsh()));
         data.put("start_date_wsh", order.getStart_date_wsh());
         data.put("end_date_wsh", order.getEnd_date_wsh());
-        putNightPricingSnapshot(data, order);
         return data;
     }
 
-    /**
-     * 按夜订单的计价审计快照：冻结夜价、预订夜数、锚点与提前/晚接规则版本。
-     * <p>
-     * 这些键是实际补费的唯一真相源（AE17：商家改价不影响原单）。
-     * 初始金额以 initial_* 前缀单独保存，后续累计补费不回写这里。
-     */
-    private void putNightPricingSnapshot(Map<String, Object> data, PetOrder order) {
-        if (!BookingUnit.NIGHT.equals(BookingUnit.normalize(order.getBilling_unit_wsh()))
-                || order.getStart_date_wsh() == null) {
-            return;
-        }
-        int nights = order.getQuantity_wsh() == null ? 0 : order.getQuantity_wsh();
-        if (nights < 1) {
-            return;
-        }
-        BigDecimal nightPrice = defaultMoney(order.getUnit_price_wsh());
-        LocalDateTime anchor = OrderPricing.checkinAnchor(order.getStart_date_wsh());
-        Duration early = OrderPricing.earlyDuration(anchor, order.getDelivery_time_wsh());
-        data.put("pricing_rule_version", OrderPricing.PRICING_RULE_VERSION);
-        data.put("booked_nights", nights);
-        data.put("night_price", nightPrice);
-        data.put("checkin_anchor_time", OrderPricing.CHECKIN_ANCHOR_TIME.toString());
-        data.put("checkout_grace_minutes", OrderPricing.CHECKOUT_GRACE_MINUTES);
-        data.put("early_limit_minutes", OrderPricing.EARLY_LIMIT_MINUTES);
-        data.put("overtime_price_mode", OrderPricing.OVERTIME_PRICE_MODE);
-        data.put("early_extra_nights", OrderPricing.earlyExtraNights(early));
-        data.put("early_extra_hours", OrderPricing.earlyExtraHours(early));
-        data.put("early_amount", OrderPricing.earlyAmount(nightPrice, nights, early));
-        data.put("standard_checkout_at",
-                OrderPricing.standardCheckoutAt(order.getStart_date_wsh(), nights).toString());
-        data.put("free_checkout_until",
-                OrderPricing.freeCheckoutUntil(order.getStart_date_wsh(), nights).toString());
-        data.put("initial_total_amount", defaultMoney(order.getTotal_amount_wsh()));
-        data.put("initial_final_amount", defaultMoney(order.getFinal_amount_wsh()));
-        data.put("initial_settlement_amount", defaultMoney(order.getSettlement_amount_wsh()));
-    }
-
-    /**
-     * 【读取并校验按夜计价快照（实现）】
-     *
-     * 业务作用：
-     * 从 price_snapshot_wsh 读出冻结的夜价/夜数/锚点，供接走确认计算实际晚接费。
-     * 快照缺失、版本不是 night-v1、关键字段缺失或无法解析时明确失败，
-     * 不使用当前服务价格兜底（否则商家改价会改写历史订单）。
-     */
-    @Override
-    public NightPricingRule requireNightPricingRule(Long orderId) {
-        if (orderId == null) {
-            throw new BusinessException(500, "订单计价快照缺失，无法结算");
-        }
-        OrderSnapshot snapshot = orderSnapshotMapper.selectOne(
-                new LambdaQueryWrapper<OrderSnapshot>().eq(OrderSnapshot::getOrder_id_wsh, orderId));
-        if (snapshot == null) {
-            throw new BusinessException(500, "订单计价快照缺失，无法结算");
-        }
-        Map<String, Object> price = fromJson(snapshot.getPrice_snapshot_wsh());
-        Object version = price.get("pricing_rule_version");
-        if (!OrderPricing.PRICING_RULE_VERSION.equals(version == null ? null : String.valueOf(version))) {
-            throw new BusinessException(500, "订单计价快照版本不支持，无法结算");
-        }
-        try {
-            BigDecimal nightPrice = new BigDecimal(String.valueOf(price.get("night_price")));
-            int nights = Integer.parseInt(String.valueOf(price.get("booked_nights")));
-            LocalDateTime standardCheckoutAt = LocalDateTime.parse(String.valueOf(price.get("standard_checkout_at")));
-            LocalDateTime freeCheckoutUntil = LocalDateTime.parse(String.valueOf(price.get("free_checkout_until")));
-            if (nights < 1) {
-                throw new NumberFormatException("booked_nights");
-            }
-            return new NightPricingRule(nightPrice, nights, standardCheckoutAt, freeCheckoutUntil);
-        } catch (RuntimeException e) {
-            throw new BusinessException(500, "订单计价快照格式错误，无法结算");
-        }
-    }
 
     /**
      * 业务作用：把可能为 null 的金额统一转换为 0，避免快照中出现 null。

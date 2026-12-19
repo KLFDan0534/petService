@@ -26,6 +26,11 @@ import java.util.List;
 @Getter
 @Setter
 public class KeeperVO {
+    @Schema(description = "本人累计已完成订单数，仅 /me 返回")
+    private Long completed_orders_wsh;
+    @Schema(description = "本人已完成订单实付总额，仅 /me 返回，不代表个人结算收入")
+    private BigDecimal completed_amount_wsh;
+
     /** 展示含义：看护者 ID。数据来源：{@code k.getId_wsh()}（:675）。计算/格式化：否。null：非 null（DB 主键）。 */
     @Schema(description = "看护者ID")
     private Long id_wsh;

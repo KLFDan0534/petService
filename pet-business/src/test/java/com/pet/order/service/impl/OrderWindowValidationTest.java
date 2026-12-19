@@ -3,7 +3,6 @@ package com.pet.order.service.impl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
@@ -13,7 +12,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
@@ -21,8 +19,6 @@ import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.dto.MembershipDiscountDTO;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderPreviewRequestDTO;
 import com.pet.order.dto.OrderQuoteDTO;
@@ -55,12 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 
-/**
- * 按夜下单的窗口校验与长住档位。
- * <p>
- * 覆盖：入住日必须与送达日一致、预约接走必须落在离店日、夜数上限、送达不能是过去、
- * 以及长住折扣档位（只看预订夜数 N）。
- */
+/** 验证按夜预约的入住日期、送达时刻、接走日期和夜数上限。 */
 @ExtendWith(MockitoExtension.class)
 class OrderWindowValidationTest {
 
@@ -85,9 +76,7 @@ class OrderWindowValidationTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private RatingMapper ratingMapper;
 
@@ -109,12 +98,11 @@ class OrderWindowValidationTest {
         // 无营业时间配置 → 只校验日期窗口与时刻先后，隔离出待测逻辑
         lenient().when(businessHoursService.getByMerchantId(MERCHANT_ID)).thenReturn(List.of());
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     private LocalDate tomorrow() {
@@ -141,30 +129,13 @@ class OrderWindowValidationTest {
         item.setStatus_wsh(StatusCode.SERVICE_ENABLED.getValue());
         lenient().when(serviceItemMapper.selectById(SERVICE_ID)).thenReturn(item);
 
-        CouponDiscountResult coupon = new CouponDiscountResult();
-        coupon.setCoupon_discount_wsh(BigDecimal.ZERO);
-        coupon.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-        coupon.setSettlement_amount_wsh(BigDecimal.ZERO);
-        coupon.setFinal_amount_wsh(BigDecimal.ZERO);
-        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), any(), anyLong(), any()))
+        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenAnswer(inv -> {
                     BigDecimal base = inv.getArgument(2);
-                    BigDecimal longStay = inv.getArgument(3);
-                    BigDecimal after = base == null || longStay == null ? BigDecimal.ZERO : base.subtract(longStay);
                     CouponDiscountResult r = new CouponDiscountResult();
                     r.setCoupon_discount_wsh(BigDecimal.ZERO);
-                    r.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-                    r.setSettlement_amount_wsh(after);
-                    r.setFinal_amount_wsh(after);
+                    r.setFinal_amount_wsh(base);
                     return r;
-                });
-        lenient().when(membershipBenefitService.previewOrderDiscount(anyLong(), any()))
-                .thenAnswer(inv -> {
-                    BigDecimal base = inv.getArgument(1);
-                    MembershipDiscountDTO m = new MembershipDiscountDTO();
-                    m.setMembership_discount_wsh(BigDecimal.ZERO);
-                    m.setFinal_amount_wsh(base == null ? BigDecimal.ZERO : base);
-                    return m;
                 });
         lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
     }
@@ -231,20 +202,12 @@ class OrderWindowValidationTest {
         assertEquals(new BigDecimal("300.00"), quote.getTotal_amount_wsh());
     }
 
-    // ============ 长住折扣档位（只看预订夜数） ============
-
-    private void assertDiscount(String expected, int nights) {
-        BigDecimal amount = service().calculateDiscount(new BigDecimal("1000.00"), nights);
-        assertEquals(0, new BigDecimal(expected).compareTo(amount),
-                "nights=" + nights + " 实际=" + amount);
-    }
-
     @Test
-    void longStayDiscountTiers() {
-        assertDiscount("0", 6);
-        assertDiscount("50", 7);
-        assertDiscount("50", 29);
-        assertDiscount("100", 30);
-        assertDiscount("100", 31);
+    void thirtyNightsUseFullUnitPriceBeforeCoupon() {
+        stubCommon();
+        LocalDate d = tomorrow();
+        OrderQuoteDTO quote = service().previewOrder(OWNER_ID,
+                nightRequest(d, 30, d.atTime(14, 0), d.plusDays(30).atTime(14, 30)));
+        assertEquals(new BigDecimal("4500.00"), quote.getFinal_amount_wsh());
     }
 }

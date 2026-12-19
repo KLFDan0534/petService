@@ -5,7 +5,6 @@ import com.pet.pet.dto.CareRecordRequestDTO;
 import com.pet.fulfillment.dto.DailyStatusDTO;
 import com.pet.fulfillment.vo.OrderFulfillmentOverviewVO;
 import com.pet.fulfillment.dto.SendOrderMessageRequestDTO;
-import com.pet.order.entity.PetOrder;
 import com.pet.pet.entity.CareRecord;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -145,15 +144,4 @@ public interface OrderFulfillmentService {
      */
     void markConversationAsRead(Long userId, boolean admin, Long orderId, Long otherUserId);
 
-    /**
-     * 校验并获取当前用户可读的订单。
-     * <p>检查当前用户是否订单的宠物主、照看者、商家或管理员，有权限则返回订单实体。</p>
-     *
-     * @param userId 当前用户ID
-     * @param admin 是否为管理员
-     * @param orderId 订单ID
-     * @return 订单实体
-     * @throws BusinessException 如果订单不存或用户无权限
-     */
-    PetOrder requireReadableOrder(Long userId, boolean admin, Long orderId);
 }

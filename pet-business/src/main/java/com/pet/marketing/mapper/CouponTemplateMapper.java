@@ -28,6 +28,8 @@ public interface CouponTemplateMapper extends BaseMapper<CouponTemplate> {
                 updated_at_wsh = NOW()
             WHERE id_wsh = #{templateId}
               AND deleted_wsh = 0
+              AND status_wsh = 1 AND type_wsh = 'amount'
+              AND NOW() BETWEEN valid_from_wsh AND valid_to_wsh
               AND (
                   total_quantity_wsh IS NULL
                   OR total_quantity_wsh = 0

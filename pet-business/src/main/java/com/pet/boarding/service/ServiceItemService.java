@@ -60,14 +60,6 @@ public interface ServiceItemService {
      */
     List<ServiceItem> listByIds(Collection<Long> ids);
 
-    /**
-     * 业务作用：按商家ID查询状态为「已上架」的服务项目，供需要从可售服务中挑选的场景使用。
-     * 业务规则：只返回已上架服务，已下架/未审核的不参与下单。
-     *
-     * @param merchantId 商家ID
-     * @return 已上架服务项目列表，无匹配时返回空列表
-     */
-    List<ServiceItem> listEnabledByMerchant(Long merchantId);
 
     /**
      * 业务作用：商家新增一个服务项目，自动关联分类编码。

@@ -49,7 +49,7 @@ public class MemberPlanController {
      * <p>请求来源：前端会员中心-购买会员页，用户查看当前可购买的会员套餐</p>
      * <p>权限要求：已登录用户（@PreAuthorize("isAuthenticated()")）</p>
      * <p>输入参数：无</p>
-     * <p>返回数据：List&lt;MemberPlanDTO&gt; - 所有启用状态的会员套餐列表（含价格、权益等）</p>
+     * <p>返回数据：List&lt;MemberPlanDTO&gt; - 所有启用状态的会员套餐列表（含价格、赠券等）</p>
      * <p>异常情况：
      * <ul>
      *   <li>401 - 未登录</li>
@@ -133,7 +133,7 @@ public class MemberPlanController {
      * <p>API: POST /api/membership/admin/plans</p>
      * <p>请求来源：后台管理会员套餐配置页，管理员新增会员套餐</p>
      * <p>权限要求：ADMIN角色（@PreAuthorize("hasRole('ADMIN')")）</p>
-     * <p>输入参数：@body MemberPlanCreateRequestDTO - 包含套餐名称、价格、时长、权益描述等</p>
+     * <p>输入参数：@body MemberPlanCreateRequestDTO - 包含套餐名称、价格、时长、赠券信息等</p>
      * <p>返回数据：MemberPlanDTO - 新创建的套餐信息</p>
      * <p>异常情况：
      * <ul>

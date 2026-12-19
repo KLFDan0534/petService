@@ -7,7 +7,6 @@ import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderSnapshotDTO;
 import com.pet.order.entity.OrderSnapshot;
 import com.pet.order.entity.PetOrder;
-import com.pet.order.pricing.NightPricingRule;
 import com.pet.pet.entity.Pet;
 import com.pet.system.entity.User;
 
@@ -32,7 +31,7 @@ public interface OrderSnapshotService {
      * - 看护者信息（名称、电话、经验、评分、价格、容量、简介）
      * - 服务信息（名称、描述、价格、单位）
      * - 地址信息（配送/接收地址、时间、紧急联系人）
-     * - 价格明细（天数、单价、总价、折扣、优惠券、会员、最终金额）
+     * - 价格明细（天数、单价、总价、折扣、优惠券、最终金额）
      *
      * 业务作用：在订单创建时生成所有相关实体的不可变快照（JSON格式），确保历史订单数据不受后续实体变更影响。
      *
@@ -70,17 +69,4 @@ public interface OrderSnapshotService {
      */
     void refreshKeeperSnapshot(Long orderId, Keeper keeper);
 
-    /**
-     * 【读取并校验按夜计价快照】
-     *
-     * 业务作用：
-     * 接走确认时按订单读取冻结的夜价、预订夜数与离店/免费锚点，用于计算实际晚接费。
-     * 快照缺失、版本不符或字段格式错误时明确失败——绝不回读当前服务价兜底，
-     * 否则商家改价会篡改历史订单（AE17）。
-     *
-     * @param orderId 订单ID
-     * @return 冻结的按夜计价规则
-     * @throws com.pet.common.BusinessException 快照缺失或格式错误
-     */
-    NightPricingRule requireNightPricingRule(Long orderId);
 }

@@ -15,39 +15,12 @@ import java.util.List;
 @Data
 public class ComplaintTargetsDTO {
 
-    /**
-     * 用途：可投诉的订单列表。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）。
-     */
     @Schema(description = "可投诉的订单列表")
     private List<OrderTarget> orders_wsh;
 
-    /**
-     * 用途：可投诉的商家列表（我消费过的商家）。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）。
-     */
     @Schema(description = "可投诉的商家列表（我消费过的商家）")
     private List<MerchantTarget> merchants_wsh;
 
-    /**
-     * 用途：可投诉的寄养师列表（服务过我的寄养师）。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/ComplaintServiceImpl.java:260-333（按当前用户可投诉对象生成）。
-     */
     @Schema(description = "可投诉的寄养师列表（服务过我的寄养师）")
     private List<KeeperTarget> keepers_wsh;
 

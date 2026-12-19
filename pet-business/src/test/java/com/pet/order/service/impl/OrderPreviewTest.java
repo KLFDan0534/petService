@@ -3,7 +3,6 @@ package com.pet.order.service.impl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
@@ -14,7 +13,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.BookingErrorCode;
@@ -23,8 +21,6 @@ import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.dto.MembershipDiscountDTO;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderDTO;
@@ -70,7 +66,7 @@ import static org.mockito.Mockito.verify;
  * 这是本次重构最核心的一条不变量——「预览金额 = 扣款金额」由两者调用同一个 quoteOrder 保证，
  * 本测试用真实调用链验证这一点，而不是断言两份实现各自的中间变量。
  * <p>
- * 计价口径已统一为按夜（night）：夜数 N、离店日 D+N、提前送达只加钱不顺延。
+ * 计价口径已统一为按夜（night）：夜数 N、离店日 D+N、提前送达不另计费。
  */
 @ExtendWith(MockitoExtension.class)
 class OrderPreviewTest {
@@ -96,9 +92,7 @@ class OrderPreviewTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private RatingMapper ratingMapper;
 
@@ -118,12 +112,11 @@ class OrderPreviewTest {
 
     private OrderServiceImpl service() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     private ServiceItem serviceItem(String unit, String price) {
@@ -156,33 +149,15 @@ class OrderPreviewTest {
         lenient().when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
         lenient().when(serviceItemMapper.selectById(SERVICE_ID)).thenReturn(serviceItem);
 
-        CouponDiscountResult coupon = new CouponDiscountResult();
-        coupon.setCoupon_discount_wsh(BigDecimal.ZERO);
-        coupon.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-        coupon.setSettlement_amount_wsh(BigDecimal.ZERO);
-        coupon.setFinal_amount_wsh(BigDecimal.ZERO);
-        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), any(), anyLong(), any()))
+        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenAnswer(inv -> {
                     BigDecimal base = inv.getArgument(2);
-                    BigDecimal longStay = inv.getArgument(3);
-                    BigDecimal after = base == null || longStay == null
-                            ? BigDecimal.ZERO : base.subtract(longStay);
                     CouponDiscountResult r = new CouponDiscountResult();
                     r.setCoupon_discount_wsh(BigDecimal.ZERO);
-                    r.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-                    r.setSettlement_amount_wsh(after);
-                    r.setFinal_amount_wsh(after);
+                    r.setFinal_amount_wsh(base);
                     return r;
                 });
 
-        lenient().when(membershipBenefitService.previewOrderDiscount(anyLong(), any()))
-                .thenAnswer(inv -> {
-                    BigDecimal base = inv.getArgument(1);
-                    MembershipDiscountDTO m = new MembershipDiscountDTO();
-                    m.setMembership_discount_wsh(BigDecimal.ZERO);
-                    m.setFinal_amount_wsh(base == null ? BigDecimal.ZERO : base);
-                    return m;
-                });
 
         // 冲突查询默认无冲突
         lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
@@ -270,7 +245,7 @@ class OrderPreviewTest {
     // ============ 按夜计价 ============
 
     @Test
-    void nightPreviewChargesNightsPlusEarlyHours() {
+    void nightPreviewChargesOnlyBookedNights() {
         stubCommon(serviceItem("night", "150.00"));
         LocalDate d = checkin();
         OrderQuoteDTO q = service().previewOrder(OWNER_ID,
@@ -279,31 +254,24 @@ class OrderPreviewTest {
         assertEquals("night", q.getBilling_unit_wsh());
         assertEquals(3, q.getBooked_nights_wsh());
         assertEquals(3, q.getQuantity_wsh());
-        assertEquals(3, q.getEarly_extra_hours_wsh());
-        assertEquals(0, q.getEarly_extra_nights_wsh());
-        // 450 + 3 小时 × (150/24) = 468.75
-        assertEquals(new BigDecimal("468.75"), q.getTotal_amount_wsh());
-        assertEquals(new BigDecimal("18.75"), q.getEarly_amount_wsh());
-        assertEquals(new BigDecimal("468.75"), q.getFinal_amount_wsh());
+        // 450 + 3 小时 × (150/24) = 450.00
+        assertEquals(new BigDecimal("450.00"), q.getTotal_amount_wsh());
+        assertEquals(new BigDecimal("450.00"), q.getFinal_amount_wsh());
         assertEquals(d.plusDays(3).atTime(14, 0), q.getStandard_checkout_at_wsh());
         assertEquals(d.plusDays(3).atTime(14, 30), q.getFree_checkout_until_wsh());
         // 预约在免费截止时刻，预估晚接为 0
-        assertEquals(0, q.getEstimated_overtime_hours_wsh());
-        assertEquals(new BigDecimal("0.00"), q.getEstimated_overtime_amount_wsh());
     }
 
     @Test
-    void nightEarlyBeyondThreeHoursChargesOneNightAndKeepsCheckoutDate() {
+    void nightEarlyArrivalKeepsPriceAndCheckoutDate() {
         stubCommon(serviceItem("night", "150.00"));
         LocalDate d = checkin();
         OrderQuoteDTO q = service().previewOrder(OWNER_ID,
                 nightPreview(d, 3, d.atTime(10, 59, 59), d.plusDays(3).atTime(14, 30)));
 
         assertEquals(3, q.getBooked_nights_wsh());
-        assertEquals(1, q.getEarly_extra_nights_wsh());
-        assertEquals(0, q.getEarly_extra_hours_wsh());
-        assertEquals(new BigDecimal("600.00"), q.getTotal_amount_wsh());
-        // 提前加收一夜不改离店日期
+        assertEquals(new BigDecimal("450.00"), q.getTotal_amount_wsh());
+        // 提前送达不改变离店日期
         assertEquals(d.plusDays(3), q.getEnd_date_wsh());
         assertEquals(d.plusDays(3).atTime(14, 0), q.getStandard_checkout_at_wsh());
     }
@@ -318,9 +286,6 @@ class OrderPreviewTest {
         OrderQuoteDTO normal = service().previewOrder(OWNER_ID,
                 nightPreview(d, 3, d.atTime(14, 0), d.plusDays(3).atTime(14, 30)));
 
-        assertEquals(2, late.getEstimated_overtime_hours_wsh());
-        assertEquals(new BigDecimal("12.50"), late.getEstimated_overtime_amount_wsh());
-        assertEquals(0, normal.getEstimated_overtime_hours_wsh());
         assertEquals(new BigDecimal("450.00"), late.getFinal_amount_wsh());
         assertEquals(normal.getFinal_amount_wsh(), late.getFinal_amount_wsh());
     }
@@ -385,8 +350,8 @@ class OrderPreviewTest {
         OrderQuoteDTO quote = service().previewOrder(OWNER_ID, nightPreview(d, 1, delivery, pickup));
         OrderDTO order = service().createOrder(OWNER_ID, nightCreate(d, 1, delivery, pickup));
 
-        // AE18：100/夜 + 提前 1 小时 = 104.17
-        assertEquals(new BigDecimal("104.17"), quote.getTotal_amount_wsh());
+        // AE18：提前送达仍按一晚计价 = 100.00
+        assertEquals(new BigDecimal("100.00"), quote.getTotal_amount_wsh());
         assertEquals(quote.getTotal_amount_wsh(), order.getTotal_amount_wsh());
         assertEquals(quote.getFinal_amount_wsh(), order.getFinal_amount_wsh());
         assertEquals(1, order.getQuantity_wsh());
@@ -395,8 +360,6 @@ class OrderPreviewTest {
         assertEquals(4, inserted[0].getPickup_code_wsh().length());
         assertEquals(4, inserted[0].getHandover_code_wsh().length());
         assertNotEquals(inserted[0].getHandover_code_wsh(), inserted[0].getPickup_code_wsh());
-        assertEquals(0, inserted[0].getOvertime_hours_wsh());
-        assertEquals(new BigDecimal("0.00"), inserted[0].getOvertime_amount_wsh());
     }
 
     @Test
@@ -408,7 +371,6 @@ class OrderPreviewTest {
         // 预览绝不能建单、锁券、锁会员权益、发广播、排超时
         verify(orderMapper, never()).insert(any(PetOrder.class));
         verify(couponService, never()).lockForOrder(anyLong(), any(), anyLong(), any(), any());
-        verify(membershipBenefitService, never()).lockForOrder(anyLong(), any(), anyLong(), any());
         verify(orderSnapshotService, never()).createForOrder(any(), any(), any(), any(), any(), any(), any());
         verify(orderStatusBroadcaster, never()).broadcast(any());
     }
@@ -440,29 +402,17 @@ class OrderPreviewTest {
         assertEquals(400, ex.getCode());
     }
 
-    /** 有券 + 有会员折扣时，预览与下单的每一个金额字段都必须一致（此时 final != total）。 */
+    /** 有券时，预览与下单的每一个金额字段都必须一致（此时 final != total）。 */
     @Test
-    void previewAndCreateAgreeWhenCouponAndMembershipApply() {
+    void previewAndCreateAgreeWhenCouponApplies() {
         stubCommon(serviceItem("night", "150.00"));
-        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), any(), anyLong(), any()))
+        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenAnswer(inv -> {
                     BigDecimal base = inv.getArgument(2);
-                    BigDecimal longStay = inv.getArgument(3);
-                    BigDecimal afterLongStay = base.subtract(longStay);
                     CouponDiscountResult r = new CouponDiscountResult();
                     r.setCoupon_discount_wsh(new BigDecimal("10.00"));
-                    r.setPlatform_subsidy_wsh(new BigDecimal("10.00"));
-                    r.setSettlement_amount_wsh(afterLongStay.subtract(new BigDecimal("10.00")));
-                    r.setFinal_amount_wsh(afterLongStay.subtract(new BigDecimal("10.00")));
+                    r.setFinal_amount_wsh(base.subtract(new BigDecimal("10.00")));
                     return r;
-                });
-        lenient().when(membershipBenefitService.previewOrderDiscount(anyLong(), any()))
-                .thenAnswer(inv -> {
-                    BigDecimal afterCoupon = inv.getArgument(1);
-                    MembershipDiscountDTO m = new MembershipDiscountDTO();
-                    m.setMembership_discount_wsh(new BigDecimal("5.00"));
-                    m.setFinal_amount_wsh(afterCoupon.subtract(new BigDecimal("5.00")));
-                    return m;
                 });
         lenient().when(orderMapper.insert(any(PetOrder.class))).thenAnswer(inv -> {
             PetOrder o = inv.getArgument(0);
@@ -480,21 +430,17 @@ class OrderPreviewTest {
         OrderQuoteDTO quote = service().previewOrder(OWNER_ID, nightPreview(d, 3, delivery, pickup));
         OrderDTO order = service().createOrder(OWNER_ID, nightCreate(d, 3, delivery, pickup));
 
-        // 450 - 10 - 5 = 435，确保 final 与 total 不同，能杀掉 setFinal→setTotal 的变异
         assertEquals(new BigDecimal("450.00"), quote.getTotal_amount_wsh());
-        assertEquals(new BigDecimal("435.00"), quote.getFinal_amount_wsh());
+        assertEquals(new BigDecimal("440.00"), quote.getFinal_amount_wsh());
         assertEquals(new BigDecimal("10.00"), quote.getCoupon_discount_wsh());
-        assertEquals(new BigDecimal("5.00"), quote.getMembership_discount_wsh());
-        assertEquals(new BigDecimal("15.00"), quote.getPlatform_subsidy_wsh());
 
         assertEquals(quote.getTotal_amount_wsh(), order.getTotal_amount_wsh());
         assertEquals(quote.getFinal_amount_wsh(), order.getFinal_amount_wsh());
         assertEquals(quote.getCoupon_discount_wsh(), order.getCoupon_discount_wsh());
-        assertEquals(quote.getMembership_discount_wsh(), order.getMembership_discount_wsh());
-        assertEquals(quote.getPlatform_subsidy_wsh(), order.getPlatform_subsidy_wsh());
         assertEquals(quote.getQuantity_wsh(), order.getQuantity_wsh());
-        assertEquals(new BigDecimal("15.00"), quote.getDiscount_wsh());
+        assertEquals(new BigDecimal("10.00"), quote.getDiscount_wsh());
         assertEquals(quote.getDiscount_wsh(), order.getDiscount_wsh());
+        assertEquals(quote.getFinal_amount_wsh(), order.getSettlement_amount_wsh());
         // 时间字段逐项比对：把 Quote 里相邻的 LocalDateTime 参数写错位就会红
         assertEquals(quote.getStart_date_wsh(), order.getStart_date_wsh());
         assertEquals(quote.getEnd_date_wsh(), order.getEnd_date_wsh());
@@ -524,5 +470,22 @@ class OrderPreviewTest {
         assertEquals(new BigDecimal("150.00"), order.getFinal_amount_wsh());
         assertEquals(1, order.getQuantity_wsh());
         assertEquals(d.plusDays(1), order.getEnd_date_wsh());
+    }
+
+    @Test
+    void overlappingPetBookingRejectsBothPreviewAndCreation() {
+        stubCommon(serviceItem("night", "100.00"));
+        LocalDate d = checkin();
+        PetOrder existing = new PetOrder();
+        existing.setStatus_wsh("paid");
+        existing.setBilling_unit_wsh("night");
+        existing.setQuantity_wsh(2);
+        existing.setStart_date_wsh(d);
+        org.mockito.Mockito.when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(existing));
+        var start = d.atTime(14, 0);
+        var end = d.plusDays(1).atTime(14, 30);
+        assertEquals(409, assertThrows(BusinessException.class, () -> service().previewOrder(OWNER_ID, nightPreview(d, 1, start, end))).getCode());
+        assertEquals(409, assertThrows(BusinessException.class, () -> service().createOrder(OWNER_ID, nightCreate(d, 1, start, end))).getCode());
+        verify(orderMapper, never()).insert(any(PetOrder.class));
     }
 }

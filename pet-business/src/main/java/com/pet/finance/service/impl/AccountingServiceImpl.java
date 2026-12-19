@@ -116,12 +116,7 @@ public class AccountingServiceImpl implements AccountingService {
         if (walletMapper.deductBalance(userId, money) == 0) {
             throw new BusinessException("钱包扣款失败");
         }
-//        扣款成功,但是在前面需要判断额度是否足够
- /*           Wallet current = walletService.getByUserId(userId);
-            if (current.getBalance_wsh().subtract(current.getFrozen_amount_wsh()).compareTo(money) < 0) {
-                throw new BusinessException("可用余额不足");
-            }
-            throw new BusinessException("钱包扣款失败");*/
+
         Wallet after = walletService.getByUserId(userId);
         saveTransaction(after, type, money.negate(), before, after, "out", orderId, businessType, businessId, requestId, description, operatorId);
         return after;
@@ -148,78 +143,6 @@ public class AccountingServiceImpl implements AccountingService {
         BigDecimal money = positive(amount);
         debit(fromUserId, money, type, orderId, businessType, businessId, baseRequestId + ":out", description + " - out", null);
         credit(toUserId, money, type, orderId, businessType, businessId, baseRequestId + ":in", description + " - in");
-    }
-
-    /**
-     * 冻结余额（实现）
-     *
-     * 业务作用：从可用余额转入冻结金额。
-     * 数据处理：校验幂等 → 冻结 SQL → 记录流水。
-     * 业务规则：可用余额必须充足。
-     * 异常情况：不足时抛 BusinessException("可用余额不足")。
-     * 注意事项：不改变 balance 总额。
-     */
-    @Transactional
-    @Override
-    public Wallet freeze(Long userId, BigDecimal amount, String type, Long orderId,
-                         String businessType, String businessId, String requestId, String description) {
-        BigDecimal money = positive(amount);
-        if (alreadyPosted(requestId)) return walletService.getByUserId(userId);
-        Wallet before = walletService.getByUserId(userId);
-        if (walletMapper.freeze(userId, money) == 0) {
-            throw new BusinessException("可用余额不足");
-        }
-        Wallet after = walletService.getByUserId(userId);
-        saveTransaction(after, type, money, before, after, "freeze", orderId, businessType, businessId, requestId, description, null);
-        return after;
-    }
-
-    /**
-     * 解冻余额（实现）
-     *
-     * 业务作用：将冻结金额释放回可用余额。
-     * 数据处理：校验幂等 → 解冻 SQL → 记录流水。
-     * 业务规则：冻结余额必须充足。
-     * 异常情况：不足时抛 BusinessException("冻结余额不足")。
-     * 注意事项：对应 freeze 的反向操作。
-     */
-    @Transactional
-    @Override
-    public Wallet unfreeze(Long userId, BigDecimal amount, String type, Long orderId,
-                           String businessType, String businessId, String requestId, String description) {
-        BigDecimal money = positive(amount);
-        if (alreadyPosted(requestId)) return walletService.getByUserId(userId);
-        Wallet before = walletService.getByUserId(userId);
-        if (walletMapper.unfreeze(userId, money) == 0) {
-            throw new BusinessException("冻结余额不足");
-        }
-        Wallet after = walletService.getByUserId(userId);
-        saveTransaction(after, type, money.negate(), before, after, "unfreeze", orderId, businessType, businessId, requestId, description, null);
-        return after;
-    }
-
-    /**
-     * 消耗冻结金额（实现）
-     *
-     * 业务作用：从冻结区扣除，同时减少 balance 和 frozen_amount。
-     * 数据处理：校验幂等 → 消耗冻结 SQL → 记录流水。
-     * 业务规则：冻结余额必须充足。
-     * 异常情况：不足时抛 BusinessException("冻结余额不足")。
-     * 注意事项：freeze → consumeFrozen 完整链路。
-     */
-    @Transactional
-    @Override
-    public Wallet consumeFrozen(Long userId, BigDecimal amount, String type, Long orderId,
-                                String businessType, String businessId, String requestId, String description) {
-        BigDecimal money = positive(amount);
-        if (alreadyPosted(requestId)) return walletService.getByUserId(userId);
-        Wallet before = walletService.getByUserId(userId);
-        if (walletMapper.transferFrozenToBalance(userId, money) == 0) {
-            throw new BusinessException("冻结余额不足");
-        }
-        Wallet after = walletService.getByUserId(userId);
-        saveTransaction(after, type, money.negate(), before, after, "out", orderId, businessType, businessId, requestId, description, null);
-        return after;
     }
 
     /**
@@ -256,7 +179,7 @@ public class AccountingServiceImpl implements AccountingService {
 
     /**
      * 业务作用：按 requestId 查询流水表，判断该笔请求是否已处理过。
-     * 调用场景：credit、debit、freeze、unfreeze、consumeFrozen、setBalanceByAdmin、transfer 的幂等前置判断。
+     * 调用场景：credit、debit、setBalanceByAdmin、transfer 的幂等前置判断。
      * 数据处理：requestId 为空或空白时直接返回 false（不做幂等）；否则统计 wallet_transaction_wsh 中该 request_id_wsh 的记录数。
      * 业务规则：计数大于 0 即视为已处理。
      * 注意事项：不传 requestId 的调用没有幂等保护，重复调用会重复记账。

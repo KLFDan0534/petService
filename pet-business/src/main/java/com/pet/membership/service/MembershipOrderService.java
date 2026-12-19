@@ -67,7 +67,7 @@ public interface MembershipOrderService {
      * 取消待支付订单
      *
      * 业务作用：取消待支付的会员订单。
-     * 调用链：cancelPendingOrder() → 校验归属和状态 → 乐观锁更新 → 记录事件。
+     * 调用链：cancelPendingOrder() → 校验归属和状态 → 乐观锁更新。
      * 数据处理：乐观锁更新 status=cancelled（仅 pending 状态可取消）。
      * 业务规则：仅订单主人可取消；仅 pending 状态可取消。
      * 异常情况：非本人抛 403；状态不可取消抛 400；并发冲突抛 400。

@@ -12,7 +12,6 @@ import com.pet.boarding.mapper.KeeperAttendanceMapper;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.StatusCode;
@@ -37,7 +36,7 @@ import java.util.stream.Collectors;
  * <p>
  * 基于地理围栏（Geo-fence）技术的考勤系统，看护者必须在商家附近指定半径内才能完成打卡。
  * 打卡半径通过配置 {@code gao.map.attendance-radius-meters} 控制，默认 300 米。
- * 签到前会校验看护者状态、商家状态、当日是否休假、是否存在未签退班次等业务规则。
+ * 签到前会校验看护者状态、商家状态、是否存在未签退班次等业务规则。
  */
 @Service
 public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
@@ -45,7 +44,6 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
     private final KeeperAttendanceMapper attendanceMapper;
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
-    private final KeeperLeaveService keeperLeaveService;
 
     @Value("${gao.map.attendance-radius-meters:${GAO_MAP_ATTENDANCE_RADIUS_METERS:300}}")
     private int attendanceRadiusMeters;
@@ -55,12 +53,10 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
      */
     public KeeperAttendanceServiceImpl(KeeperAttendanceMapper attendanceMapper,
                                        KeeperMapper keeperMapper,
-                                       MerchantMapper merchantMapper,
-                                       KeeperLeaveService keeperLeaveService) {
+                                       MerchantMapper merchantMapper) {
         this.attendanceMapper = attendanceMapper;
         this.keeperMapper = keeperMapper;
         this.merchantMapper = merchantMapper;
-        this.keeperLeaveService = keeperLeaveService;
     }
 
     /**
@@ -68,17 +64,13 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
      * <p>
      * <b>事务边界：</b>签到记录插入在事务中。
      * <p>
-     * <b>校验顺序：</b>看护者状态 → 商家状态 → 休假校验 → 重复签到校验 → 位置校验
+     * <b>校验顺序：</b>看护者状态 → 商家状态 → 重复签到校验 → 位置校验
      */
     @Transactional
     @Override
     public KeeperAttendanceDTO checkIn(Long userId, AttendanceCheckRequestDTO request) {
         Keeper keeper = requireKeeperByUser(userId);
         Merchant merchant = requireMerchantForKeeper(keeper);
-        // 当日休假不允许打卡
-        if (keeperLeaveService.isKeeperOnLeave(keeper.getId_wsh(), LocalDate.now())) {
-            throw new BusinessException(400, "今天已被商家设置为休假，不能上班打卡");
-        }
         if (findActiveShift(keeper.getId_wsh()) != null) {
             throw new BusinessException(400, "当前已有上班打卡记录，请先下班打卡");
         }
@@ -237,15 +229,11 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
     /**
      * {@inheritDoc}
      * <p>
-     * <b>校验顺序：</b>先查活跃班次（在岗），再查休假状态。
      */
     @Override
     public void requireKeeperOnDuty(Long keeperId, Long merchantId) {
         if (!hasActiveShift(keeperId, merchantId)) {
             throw new BusinessException(403, "看护者未上班打卡，不能进行当前操作");
-        }
-        if (keeperLeaveService.isKeeperOnLeave(keeperId, LocalDate.now())) {
-            throw new BusinessException(403, "看护者今天处于休假，不能进行当前操作");
         }
     }
 

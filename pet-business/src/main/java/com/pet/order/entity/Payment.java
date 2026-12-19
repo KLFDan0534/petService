@@ -10,9 +10,7 @@ import java.time.LocalDateTime;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 支付记录实体，映射 payment_wsh 表，记录订单预付及晚接补费等支付流水。
  * <p>
- * 一次订单可对应多条支付记录：purpose 为 order 的原预付，以及 purpose 为 night_overtime 的晚接补费；
  * 支付状态流转由支付服务内部固定值写入，客户端不能直接改状态。
  * <p>
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
@@ -62,7 +60,7 @@ public class Payment {
 
     /**
      * 支付金额：本笔支付实际金额。
-     * 约束：HARD（DB decimal(10,2) NOT NULL，无默认值）；由服务端按订单/补费金额计算写入，
+     * 约束：HARD（DB decimal(10,2) NOT NULL，无默认值）；由服务端按订单实付金额计算写入，
      * 客户端不可指定；NULL 触发 1048/1364。
      */
     @TableField(value = "amount_wsh")
@@ -81,13 +79,10 @@ public class Payment {
     private String method_wsh;
 
     /**
-     * 支付用途：区分原预付与晚接补费，决定支付成功后如何推进订单。
      * 约束：LOGICAL（DB varchar(32) NOT NULL DEFAULT 'order'、无 CHECK）。
-     * 合法值：order（原预付）/ night_overtime（晚接补费）（来源：PaymentPurpose）；
      * 非法值处理：数据库可存任意字符串，业务判断依赖 Service 白名单，未知用途不触发订单流转。
      */
     @TableField(value = "purpose_wsh")
-    @Schema(description = "支付用途：order=原预付；night_overtime=晚接补费")
     private String purpose_wsh;
 
     /**

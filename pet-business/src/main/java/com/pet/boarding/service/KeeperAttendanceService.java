@@ -32,7 +32,6 @@ public interface KeeperAttendanceService {
      * <ul>
      *   <li>看护者须已通过审核（ACTIVE / OFFLINE / BUSY）</li>
      *   <li>看护者所属商家须已通过审核</li>
-     *   <li>看护者当天未被商家设置休假</li>
      *   <li>看护者当前没有未签退的班次</li>
      *   <li>签到位置须在商家设定的打卡半径范围内</li>
      * </ul>
@@ -41,7 +40,7 @@ public interface KeeperAttendanceService {
      * <ol>
      *   <li>校验用户身份 → 查找看护者</li>
      *   <li>校验商家状态和打卡范围</li>
-     *   <li>校验休假和已有班次</li>
+     *   <li>校验已有班次</li>
      *   <li>生成签到记录（含定位坐标、地址、精度、距离）</li>
      * </ol>
      *
@@ -139,13 +138,13 @@ public interface KeeperAttendanceService {
     boolean hasActiveShift(Long keeperId, Long merchantId);
 
     /**
-     * 校验看护者是否在岗且未休假，否则抛出异常。
+     * 校验看护者是否在岗，否则抛出异常。
      * <p>
      * <b>业务说明：</b>用于订单接单等操作前的权限校验。
      *
      * @param keeperId   看护者ID
      * @param merchantId 商家ID
-     * @throws BusinessException 如果看护者未打卡上班或处于休假状态
+     * @throws BusinessException 如果看护者未打卡上班
      */
     void requireKeeperOnDuty(Long keeperId, Long merchantId);
 }

@@ -208,6 +208,9 @@ public interface KeeperService {
      */
     Keeper findByUserId(Long userId);
 
+    /** 登录看护者本人的档案及已完成订单统计。 */
+    KeeperVO getCurrentKeeper(Long userId);
+
     /**
      * 业务作用：商家 owner 查询归属本商家的所有待审核看护者申请。
      * 业务规则：必须先校验商家身份；仅返回待审核状态的看护者。

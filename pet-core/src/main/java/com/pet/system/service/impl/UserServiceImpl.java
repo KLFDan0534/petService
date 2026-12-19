@@ -322,26 +322,12 @@ public class UserServiceImpl implements UserService {
         userMapper.updateById(user);
     }
 
-    /**
-     * 业务作用：判断用户的支付密码字段是否已设置
-     * 业务规则：userId为null返回false；用户不存在返回false（不抛异常）；仅判断密文字段是否存在
-     * 异常情况：无（所有边界情况返回false）
-     * 注意事项：不验证密码正确性，仅检查是否设置过；验证密码请用verifyPaymentPassword
-     */
-    @Override
-    public boolean hasPaymentPassword(Long userId) {
-        if (userId == null) {
-            return false;
-        }
-        User user = userMapper.selectById(userId);
-        return user != null && StringUtils.hasText(user.getPayment_password_wsh());
-    }
 
     /**
      * 业务作用：验证用户输入的支付密码与数据库中的BCrypt密文是否匹配
      * 业务规则：密码不能为空；必须先设置支付密码才能校验；trim后匹配
      * 异常情况：
-     * 密码为空 → 400 BusinessException；用户不存在 → 404 BusinessException；未设置支付密码 → 400 BusinessException；密码错误 → 403 BusinessException
+     * 密码为空 → 400 BusinessException；用户不存在 → 404 BusinessException；未设置支付密码 → 400 BusinessException；密码错误 → 400 BusinessException
      * 注意事项：当前不记录校验失败次数，无锁定机制；与登录密码校验独立
      */
     @Override
@@ -357,7 +343,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(400, "请先设置支付密码");
         }
         if (!passwordEncoder.matches(paymentPassword.trim(), user.getPayment_password_wsh())) {
-            throw new BusinessException(403, "支付密码错误");
+            throw new BusinessException(400, "支付密码错误");
         }
     }
 

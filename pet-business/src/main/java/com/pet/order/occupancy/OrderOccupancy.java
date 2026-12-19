@@ -112,7 +112,7 @@ public final class OrderOccupancy {
     /**
      * 按夜占用：[A, max(B, G))。
      * <p>
-     * G 只依赖预订夜数 N（标准离店锚点 + 30 分钟），提前加收的一夜不顺延离店，
+     * G 只依赖预订夜数 N（标准离店锚点 + 30 分钟），提前送达不顺延离店，
      * 因此也不会延长占用终点。
      */
     private static Interval nightInterval(PetOrder order) {

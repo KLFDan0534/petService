@@ -10,9 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 public class QualificationServiceImpl implements QualificationService {
@@ -89,29 +86,6 @@ public class QualificationServiceImpl implements QualificationService {
             .stream()
             .map(q -> toDTO(q, publicView))
             .toList();
-    }
-
-    /**
-     * 批量查询多个归属方的资质，结果按归属方 ID 分组返回。
-     * 若入参无效则返回空 Map。
-     *
-     * @param ownerType  归属方类型
-     * @param ownerIds   待查询的归属方 ID 集合
-     * @param publicView 为 true 时对文件地址做脱敏
-     * @return 归属方 ID 到其资质 DTO 列表的映射
-     */
-    @Override
-    public Map<Long, List<QualificationDTO>> listMapByOwnerIds(String ownerType, Set<Long> ownerIds, boolean publicView) {
-        if (!StringUtils.hasText(ownerType) || ownerIds == null || ownerIds.isEmpty()) {
-            return Map.of();
-        }
-        return qualificationMapper.selectList(new LambdaQueryWrapper<Qualification>()
-                .eq(Qualification::getOwner_type_wsh, ownerType)
-                .in(Qualification::getOwner_id_wsh, ownerIds)
-                .orderByDesc(Qualification::getCreated_at_wsh))
-            .stream()
-            .map(q -> toDTO(q, publicView))
-            .collect(Collectors.groupingBy(QualificationDTO::getOwner_id_wsh));
     }
 
     /**

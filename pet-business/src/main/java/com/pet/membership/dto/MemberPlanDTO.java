@@ -28,12 +28,14 @@ public class MemberPlanDTO {
     private BigDecimal price_wsh;
     /** 用途：会员有效期天数。来源：内部组装（实体）。必填：不适用。合法值：>0。约束：客户端赋值不生效。非法处理：不适用。 */
     private Integer duration_days_wsh;
-    /** 用途：订单折扣率，1.00 为不打折。来源：内部组装（实体，空值建套餐时置 1.00）。必填：不适用。合法值：0<rate≤1。约束：客户端赋值不生效。非法处理：不适用。 */
-    private BigDecimal discount_rate_wsh;
-    /** 用途：每月优惠券配置 JSON 原文。来源：内部组装（实体）。必填：不适用。合法值：合法 JSON 或 null。约束：客户端赋值不生效。非法处理：不适用。 */
-    private String monthly_coupon_config_wsh;
-    /** 用途：权益配置 JSON 原文。来源：内部组装（实体）。必填：不适用。合法值：合法 JSON 或 null。约束：客户端赋值不生效。非法处理：不适用。 */
-    private String benefit_config_wsh;
+    @Schema(description = "开通或续费赠送的会员满减券模板")
+    private Long coupon_template_id_wsh;
+    @Schema(description = "每次成功支付赠送张数，1 或 2")
+    private Integer coupon_count_wsh;
+
+    private BigDecimal coupon_threshold_wsh;
+    private BigDecimal coupon_amount_wsh;
+
     /** 用途：套餐启用状态。来源：内部组装（实体）。必填：不适用。合法值：0 禁用 / 1 启用（来源：MemberPlanServiceImpl STATUS_DISABLED/STATUS_ENABLED）。约束：客户端赋值不生效。非法处理：不适用。 */
     private Integer status_wsh;
     /** 用途：列表排序值。来源：内部组装（实体）。必填：不适用。合法值：无约束。约束：客户端赋值不生效。非法处理：不适用。 */

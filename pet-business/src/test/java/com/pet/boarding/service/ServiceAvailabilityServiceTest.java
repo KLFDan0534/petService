@@ -48,7 +48,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * U2 RED: 动态可预约性契约 —— 营业窗口 → 槽位生成、休息日/跨午夜/全天营业、
- * 31 天上限、legacy_unrestricted 兜底、商家/看护员校验、请假/容量按日标记。
+ * 31 天上限、legacy_unrestricted 兜底、商家/看护员校验、容量按日标记。
  */
 @ExtendWith(MockitoExtension.class)
 class ServiceAvailabilityServiceTest {
@@ -59,7 +59,6 @@ class ServiceAvailabilityServiceTest {
     @Mock private KeeperMapper keeperMapper;
     @Mock private OrderMapper orderMapper;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private QualificationService qualificationService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
@@ -69,7 +68,7 @@ class ServiceAvailabilityServiceTest {
     @BeforeEach
     void setUp() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
-                keeperMapper, orderMapper, businessHoursService, resolver, keeperLeaveService,
+                keeperMapper, orderMapper, businessHoursService, resolver,
                 qualificationService, 30, 91);
     }
 
@@ -243,7 +242,7 @@ class ServiceAvailabilityServiceTest {
     void slotGranularityIsConfigurable() {
         defaultStubs();
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
-                keeperMapper, orderMapper, businessHoursService, resolver, keeperLeaveService,
+                keeperMapper, orderMapper, businessHoursService, resolver,
                 qualificationService, 15, 91);
         when(businessHoursService.getByMerchantId(7L)).thenReturn(
                 List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(10, 0), 0)));
@@ -374,7 +373,7 @@ class ServiceAvailabilityServiceTest {
     @Test
     void bookingWindowDaysIsConfigurable() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
-                keeperMapper, orderMapper, businessHoursService, resolver, keeperLeaveService,
+                keeperMapper, orderMapper, businessHoursService, resolver,
                 qualificationService, 30, 31);
         defaultStubs();
         when(businessHoursService.getByMerchantId(7L)).thenReturn(
@@ -528,30 +527,6 @@ class ServiceAvailabilityServiceTest {
                 () -> service.getAvailability(11L, nextOrSame(DayOfWeek.MONDAY), nextOrSame(DayOfWeek.MONDAY), 5L));
         assertEquals(400, ex.getCode());
         assertEquals(BookingErrorCode.KEEPER_NOT_QUALIFIED, ex.getErrorCode());
-    }
-
-    @Test
-    void keeperOnLeaveMarksDayNotBookable() {
-        defaultStubs();
-        when(keeperMapper.selectById(5L)).thenReturn(keeper(5L, 7L));
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(5L), eq(false)))
-                .thenReturn(List.of(approvedQual()));
-        when(businessHoursService.getByMerchantId(7L)).thenReturn(
-                List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(18, 0), 0),
-                        hours(2, LocalTime.of(9, 0), LocalTime.of(18, 0), 0)));
-        LocalDate mon = nextOrSame(DayOfWeek.MONDAY);
-        LocalDate tue = mon.plusDays(1);
-        when(keeperLeaveService.isKeeperOnLeave(5L, mon)).thenReturn(false);
-        when(keeperLeaveService.isKeeperOnLeave(5L, tue)).thenReturn(true);
-
-        ServiceAvailabilityVO vo = service.getAvailability(11L, mon, tue, 5L);
-
-        assertTrue(day(vo, 0).getBookable_wsh());
-        assertNull(day(vo, 0).getReason_code_wsh());
-        DayAvailabilityVO dTue = day(vo, 1);
-        assertFalse(dTue.getBookable_wsh());
-        assertEquals(BookingErrorCode.KEEPER_ON_LEAVE, dTue.getReason_code_wsh());
-        assertTrue(dTue.getWindows_wsh().isEmpty());
     }
 
     @Test

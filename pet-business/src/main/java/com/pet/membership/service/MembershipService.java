@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 【业务模块】会员管理
  * 业务作用：提供用户会员状态查询、管理端列表查询和会员到期自动过期处理。
- * 会员与套餐（MemberPlan）关联，包含有效期、折扣率等权益。
+ * 会员与套餐（MemberPlan）关联，包含有效期与状态。
  */
 public interface MembershipService {
     /**
@@ -50,8 +50,8 @@ public interface MembershipService {
     /**
      * 会员实体转 DTO
      *
-     * 业务作用：将会员实体转换为 DTO，关联套餐名称、折扣率、快照信息。
-     * 业务规则：入参为 null 时返回 null；折扣率为空时默认为 1。
+     * 业务作用：将会员实体转换为 DTO，关联套餐名称和有效期。
+     * 业务规则：入参为 null 时返回 null。
      * 注意事项：包含剩余天数和有效状态计算。
      *
      * @param membership 会员实体

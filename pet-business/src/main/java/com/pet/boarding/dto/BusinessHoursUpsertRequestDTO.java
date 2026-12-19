@@ -15,51 +15,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Getter
 @Setter
 public class BusinessHoursUpsertRequestDTO {
-    /**
-     * 用途：星期几（唯一键之一）。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：无校验（无注解且 Service 未见校验）。
-     * 合法值：无注解；作为 upsert 唯一键。
-     * 约束：无额外白名单/范围约束。校验来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）
-     * 非法处理：任意 Integer 参与查询/落库（STORED）。
-     * 来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）。
-     */
+    /** 合法值：无注解；作为 upsert 唯一键。；非法处理：任意 Integer 参与查询/落库（STORED）。 */
     @Schema(description = "星期几")
     private Integer day_of_week_wsh;
 
-    /**
-     * 用途：营业开始。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：无校验（无注解且 Service 未见校验）。
-     * 合法值：无限制。
-     * 约束：无额外白名单/范围约束。校验来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）
-     * 非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。
-     * 来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）。
-     */
+    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
     @Schema(description = "营业开始时间")
     private LocalTime open_time_wsh;
 
-    /**
-     * 用途：营业结束。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：无校验（无注解且 Service 未见校验）。
-     * 合法值：无限制。
-     * 约束：无额外白名单/范围约束。校验来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）
-     * 非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。
-     * 来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）。
-     */
+    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
     @Schema(description = "营业结束时间")
     private LocalTime close_time_wsh;
 
-    /**
-     * 用途：是否休息。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：无校验（无注解且 Service 未见校验）。
-     * 合法值：无限制。
-     * 约束：无额外白名单/范围约束。校验来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）
-     * 非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。
-     * 来源：pb:boarding/service/impl/BusinessHoursServiceImpl.java:62-66（逐字段 set，无校验）。
-     */
+    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
     @Schema(description = "是否休息")
     private Integer is_closed_wsh;
 }

@@ -14,31 +14,22 @@ import java.time.LocalDateTime;
  */
 @Data
 public class CareRecordDTO {
-    /** 用途：护理记录主键。来源：内部组装（实体，from() 映射）。必填：不适用（响应字段）。合法值：服务端生成。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "护理记录ID")
     private Long id_wsh;
-    /** 用途：关联订单ID。来源：内部组装（实体）。必填：不适用。合法值：订单主键。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "订单ID")
     private Long order_id_wsh;
-    /** 用途：关联宠物ID。来源：内部组装（实体）。必填：不适用。合法值：宠物主键。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "宠物ID")
     private Long pet_id_wsh;
-    /** 用途：关联看护者ID。来源：内部组装（实体）。必填：不适用。合法值：看护者主键。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "养护人ID")
     private Long keeper_id_wsh;
-    /** 用途：护理类型。来源：内部组装（实体）。必填：不适用。合法值：无白名单。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "护理类型")
     private String type_wsh;
-    /** 用途：护理内容。来源：内部组装（实体）。必填：不适用。合法值：无约束。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "护理内容")
     private String content_wsh;
-    /** 用途：护理图片列表（JSON 数组字符串）。来源：内部组装（实体）。必填：不适用。合法值：JSON 数组字符串或 null。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "图片列表（JSON数组）")
     private String images_wsh;
-    /** 用途：护理发生时间。来源：内部组装（实体）。必填：不适用。合法值：服务端/客户端提交的发生时间。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "护理时间")
     private LocalDateTime record_time_wsh;
-    /** 用途：记录创建时间。来源：内部组装（实体）。必填：不适用。合法值：服务端时间。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "创建时间")
     private LocalDateTime created_at_wsh;
 

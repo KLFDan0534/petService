@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 宠物寄养订单实体，映射 pet_order_wsh 表，是下单、履约、计价与结算的核心载体。
  * <p>
  * 字段大致分为：参与方与订单标识、服务日期与下单时服务快照、各层金额与优惠、状态与流转证据、
- * 交接/接宠/送达/接收过程留痕、晚接补费冻结信息、辅助字段与审计字段。
+ * 交接/接宠/送达/接收过程留痕、辅助字段与审计字段。
  * <p>
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
  * 字段由服务端经本映射写入，客户端可传性以请求 DTO 与 Service 覆盖逻辑为准。
@@ -200,51 +200,7 @@ public class PetOrder {
     private BigDecimal coupon_discount_wsh;
 
     /**
-     * 会员ID：本单关联的会员记录。
-     * 约束：SOFT（DB bigint 可空、无 CHECK）；由服务端按用户会员资格派生写入，
-     * 客户端不应指定；数据库可存任意 bigint。
-     */
-    @TableField(value = "membership_id_wsh")
-    @Schema(description = "会员ID")
-    private Long membership_id_wsh;
-
-    /**
-     * 会员套餐ID：会员所属套餐，用于权益追溯。
-     * 约束：SOFT（DB bigint 可空、无 CHECK）；由服务端派生写入，客户端不应指定。
-     */
-    @TableField(value = "membership_plan_id_wsh")
-    @Schema(description = "会员套餐ID")
-    private Long membership_plan_id_wsh;
-
-    /**
-     * 会员折扣金额：会员权益实际抵扣数额，参与最终金额计算。
-     * 约束：HARD（DB decimal(10,2) DEFAULT '0.00'，无 CHECK）；由服务端计算写入，
-     * 客户端不应直接指定；数据库可存任意数值。
-     */
-    @TableField(value = "membership_discount_wsh")
-    @Schema(description = "会员折扣金额")
-    private BigDecimal membership_discount_wsh;
-
-    /**
-     * 会员权益快照：下单时冻结的会员权益 JSON 文本。
-     * 约束：FREE（DB text，无 CHECK）；由服务端序列化生成并覆盖，客户端不可传入，
-     * 超长受 text 类型上限限制。
-     */
-    @TableField(value = "membership_snapshot_wsh")
-    @Schema(description = "会员权益快照")
-    private String membership_snapshot_wsh;
-
-    /**
-     * 平台补贴金额：平台承担的补贴，参与结算金额计算。
-     * 约束：HARD（DB decimal(10,2) DEFAULT '0.00'，无 CHECK）；由服务端计算写入，
-     * 客户端不可指定；数据库可存任意数值。
-     */
-    @TableField(value = "platform_subsidy_wsh")
-    @Schema(description = "平台补贴金额")
-    private BigDecimal platform_subsidy_wsh;
-
-    /**
-     * 结算金额：商家最终可得金额，由服务端按优惠/补贴计算。
+     * 结算金额：商家最终可得金额，新订单等于用户实付金额。
      * 约束：SOFT（DB decimal(10,2) 可空、无 CHECK）；由服务端计算写入，客户端不应指定；
      * 数据库可存任意数值。
      */
@@ -308,32 +264,6 @@ public class PetOrder {
     @TableField(value = "checkout_confirmed_at_wsh")
     @Schema(description = "首次合法接走确认的服务端时间 T，冻结后不再修改")
     private LocalDateTime checkout_confirmed_at_wsh;
-
-    /**
-     * 实际晚接小时数 H：按服务端时间 T 与接宠时间计算，非预订夜数、非预约估算。
-     * 约束：HARD（DB int NOT NULL DEFAULT '0'，无 CHECK）；由服务端计算写入，客户端不可指定；
-     * NULL 触发 1048/1364。
-     */
-    @TableField(value = "overtime_hours_wsh")
-    @Schema(description = "实际晚接小时数 H（非预订夜数、非预约估算）")
-    private Integer overtime_hours_wsh;
-
-    /**
-     * 晚接补费金额：按 H 与服务单价计算后冻结的金额。
-     * 约束：HARD（DB decimal(10,2) NOT NULL DEFAULT '0.00'，无 CHECK）；由服务端计算并冻结写入，
-     * 客户端不可指定；NULL 触发 1048/1364。
-     */
-    @TableField(value = "overtime_amount_wsh")
-    @Schema(description = "冻结的晚接补费金额")
-    private BigDecimal overtime_amount_wsh;
-
-    /**
-     * 晚接补费支付记录ID：唯一一笔补费支付；0 费时为 null。
-     * 约束：SOFT（DB bigint 可空、无 CHECK）；由服务端在补费支付成功后回填，客户端不可指定。
-     */
-    @TableField(value = "overtime_payment_id_wsh")
-    @Schema(description = "唯一一笔晚接补费支付记录 ID；0 费时为 NULL")
-    private Long overtime_payment_id_wsh;
 
     /**
      * 配送地址：用户送宠上门时的地址文本。

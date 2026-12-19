@@ -65,14 +65,14 @@ public interface PaymentService {
     Payment createPayment(Long ownerId, String orderNo, String method);
 
     /**
-     * 业务作用：执行付款操作，将支付记录从pending转为success，订单从PENDING转为PAID。 同时处理账务记账（余额扣款、系统暂存、平台补贴入账）和后续流程（券使用、广播、超时检查）。
+
      * 调用链：
      * Controller
      * ↓
      * pay(userId, payNo)
      * ↓
      * 查询支付记录 → 查询订单 → 校验状态/归属/超时/支付方式
-     * → 乐观锁更新支付success → 余额扣款(debit) → 系统入账(credit) → 补贴入账
+     * → 乐观锁更新支付success → 余额扣款(debit) → 系统入账(credit)
      * → 乐观锁更新订单PAID → 标记券已使用 → 标记会员已使用 → SSE广播 → 发送接单超时检查消息
      * 业务规则：1. 仅支持余额(balance)方式直接执行，微信/支付宝需外部确认 2. 已成功的支付幂等返回 3. 支付窗口超时自动取消订单
      * 异常情况：支付记录不存在抛404；非本人抛403；状态不可支付/超时抛400。
@@ -80,7 +80,7 @@ public interface PaymentService {
      * @param userId 用户ID（必须为订单主人）
      * @param payNo  支付编号（PAY前缀）
      */
-    void pay(Long userId, String payNo);
+    void pay(Long userId, String payNo, String password);
 
     /**
      * 业务作用：分页查询支付记录，支持按订单号/支付编号模糊搜索，按创建时间倒序排列。

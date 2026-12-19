@@ -13,22 +13,16 @@ import java.time.LocalDateTime;
  */
 @Data
 public class WalletDTO {
-    /** 用途：钱包主键。来源：内部组装（Wallet 实体）。必填：不适用（响应字段）。合法值：服务端生成。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "钱包ID")
     private Long id_wsh;
-    /** 用途：钱包所属用户ID。来源：内部组装（实体）。必填：不适用。合法值：用户主键。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "用户ID")
     private Long user_id_wsh;
-    /** 用途：用户名（展示用）。来源：内部组装（分页查询 SQL 联 user 表；toDTO 路径未赋值，可能为 null）。必填：不适用。合法值：用户名或 null。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "用户名")
     private String username_wsh;
-    /** 用途：可用余额。来源：内部组装（实体）。必填：不适用。合法值：≥0，两位小数。约束：客户端赋值不生效；更新不受 @Version 乐观锁保护。非法处理：不适用。 */
     @Schema(description = "钱包余额")
     private BigDecimal balance_wsh;
-    /** 用途：已冻结金额（提现申请等占用）。来源：内部组装（实体）。必填：不适用。合法值：≥0，且≤余额。约束：客户端赋值不生效；更新不受 @Version 乐观锁保护。非法处理：不适用。 */
     @Schema(description = "冻结金额")
     private BigDecimal frozen_amount_wsh;
-    /** 用途：钱包创建时间。来源：内部组装（实体）。必填：不适用。合法值：服务端时间。约束：客户端赋值不生效。非法处理：不适用。 */
     @Schema(description = "创建时间")
     private LocalDateTime created_at_wsh;
 }

@@ -14,14 +14,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class CouponTemplateStatusRequestDTO {
-    /**
-     * 用途：状态
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，CouponController.java:117）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：0-禁用 / 1-启用（来源：CouponServiceImpl.STATUS_DISABLED / STATUS_ENABLED）
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：非法→400
-     */
+    /** 约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：非法→400 */
     @Schema(description = "状态")
     private Integer status_wsh;
 }

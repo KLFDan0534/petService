@@ -69,14 +69,14 @@ public interface OrderService {
     PetOrder getById(Long id);
 
     /**
-     * 业务作用：创建新的宠物寄养订单，包含完整的业务校验（宠物归属、看护者/商家/服务存在性、日期可用性、 看护者容量、资质检查、日期冲突检测），并应用长住优惠、优惠券和会员折扣。
+
      * 调用链：
      * 主人端/OrderController.createOrder()
      * ↓
      * createOrder(ownerId, request)
      * ↓
-     * 校验(宠物/看护者/商家/服务/日期/冲突) → 计算金额(长住折扣+优惠券+会员) → insert订单
-     * → 锁定优惠券/会员权益 → 创建快照 → 刷新看护者容量 → 发送支付超时检查消息
+
+
      * 业务规则：
      * 1. 宠物必须属于当前主人
      * 2. 看护者必须属于所选商家且资质审核通过
@@ -85,7 +85,6 @@ public interface OrderService {
      * 5. 同JVM内串行化（synchronized）防止并发冲突
      * 6. 宠物在该时间段内不能有其他冲突订单
      * 7. 看护者当日接单数不能超过最大容量
-     * 8. 看护者不能处于请假状态
      * 异常情况：校验失败抛出BusinessException，包含具体失败原因。
      * 注意事项：教学注释说明synchronized是在没有排班表或数据库约束前的临时并发控制方案。
      *
@@ -96,15 +95,15 @@ public interface OrderService {
     OrderDTO createOrder(Long ownerId, OrderCreateRequestDTO request);
 
     /**
-     * 业务作用：宠物主人在订单未支付前取消订单，释放已锁定的优惠券和会员权益，刷新看护者容量。
+
      * 调用链：
      * 主人端/OrderController
      * ↓
      * cancelOrderById(ownerId, orderId)
      * ↓
-     * 校验归属/状态 → 乐观锁更新状态 → 释放优惠券/会员权益 → 刷新看护者容量 → 广播状态变更
+
      * 数据处理：校验通过后使用乐观锁（WHERE status=PENDING）更新状态，防止并发。
-     * 业务规则：1. 仅订单主人可取消 2. 仅PENDING状态的订单可取消 3. 取消后释放已锁定的优惠券和会员权益
+
      * 异常情况：非订单主人抛403异常；状态非PENDING抛400异常；乐观锁更新失败抛400异常。
      *
      * @param ownerId 宠物主人用户ID
@@ -125,9 +124,9 @@ public interface OrderService {
     void cancelOrder(Long ownerId, String orderNo);
     /**
      * 业务作用：
-     * keeper 输入独立接走码后固定实际接走时刻，按冻结快照计算晚接费：
-     * 0 费直接完成并释放容量；有费则创建唯一补费单，等主人余额支付成功后完成。
-     * 重复提交同一接走码返回原冻结结果（不重新计时、不生成第二笔补费单）。
+
+
+
      * 业务规则：
      * 1. 仅看护者或商家可操作，且必须在岗（已确认的重复请求不要求在岗）
      * 2. 仅 IN_PROGRESS 状态可确认接走
@@ -136,21 +135,10 @@ public interface OrderService {
      *
      * @param userId  用户ID（必须是订单的看护者或商家）
      * @param request 订单号 + 独立接走码
-     * @return 接走结果（冻结时间、晚接小时、补费金额、补费单号、是否已完成）
+
      */
     OrderCheckoutDTO completeOrder(Long userId, OrderCompleteRequestDTO request);
 
-    /**
-     * 【晚接补费支付成功回调（受控内部方法）】
-     *
-     * 业务作用：
-     * 补费支付成功后把补费金额一次性累计进订单金额并完成订单。
-     * 仅供支付模块在补费支付成功后调用，不暴露为 HTTP 接口。
-     *
-     * @param orderId   订单ID
-     * @param paymentId 补费支付单ID
-     */
-    void applyOvertimePayment(Long orderId, Long paymentId);
 
     /**
      * 【待分配订单池（看护者视角）】
@@ -168,7 +156,7 @@ public interface OrderService {
      * 业务作用：看护者主动领取本商家名下待分配订单，成功后订单进入 CONFIRMED。
      *
      * 业务规则：仅该商家名下看护者可抢；仅 PAID 且 keeper_id 为空的订单可抢；
-     * 抢单前重新校验资质、休假与容量；CAS 更新保证同一订单只被一人抢到。
+     * 抢单前重新校验资质与容量；CAS 更新保证同一订单只被一人抢到。
      *
      * @param userId  看护者对应的用户账号ID
      * @param orderNo 订单编号
@@ -180,7 +168,7 @@ public interface OrderService {
      *
      * 业务作用：商家管理员把待分配订单指派给名下看护者，成功后订单进入 CONFIRMED。
      *
-     * 业务规则：仅订单所属商家的管理员可指派；指派前重新校验资质、休假与容量。
+     * 业务规则：仅订单所属商家的管理员可指派；指派前重新校验资质与容量。
      *
      * @param userId  商家管理员用户ID
      * @param orderNo 订单编号
@@ -189,14 +177,14 @@ public interface OrderService {
     void assignOrder(Long userId, String orderNo, Long keeperId);
 
     /**
-     * 业务作用：看护者或商家拒绝已支付的订单，系统自动全额退款并回冲平台补贴，释放优惠券和会员权益。
+
      * 调用链：
      * 看护者端/商家端/Controller
      * ↓
      * rejectOrder(userId, orderNo)
      * ↓
-     * 校验权限/状态 → 乐观锁更新CANCELLED → 退款(财务转账) → 回冲补贴 → 释放券/会员 → 广播
-     * 业务规则：1. 看护者或商家均可拒单 2. 仅PAID状态可拒单 3. 拒单自动触发全额退款 4. 释放已锁定的优惠券和会员权益
+     * 校验权限/状态 → 乐观锁更新CANCELLED → 退款(财务转账) → 释放优惠券 → 广播
+
      * 异常情况：权限不足抛403；状态非PAID抛400。
      *
      * @param userId  用户ID（必须是订单的看护者或商家）
@@ -208,7 +196,7 @@ public interface OrderService {
      * 业务作用：当看护者接单超时（超时窗口过期），系统自动将订单从PAID转为CONFIRMED。在新事务中执行， 避免影响调用方的已有事务。
      * 调用场景：MQ延迟消息消费者（OrderAcceptTimeoutListener）在接单超时窗口到期后调用。
      * 数据处理：使用REQUIRES_NEW独立事务提交，避免与MQ消费事务相互干扰。
-     * 业务规则：1. 订单已不存在或非PAID状态时静默返回false 2. 自动确认时同样检查资质、容量和请假状态
+     * 业务规则：1. 订单已不存在或非PAID状态时静默返回false 2. 自动确认时同样检查资质和容量
      * 状态影响：PAID → CONFIRMED（超时自动）
      * 异常情况：校验失败仅记录日志，不抛异常。
      *
@@ -233,7 +221,7 @@ public interface OrderService {
     int autoAcceptPaidOrdersIfTimeout();
 
     /**
-     * 业务作用：当订单支付超时后自动取消订单（PENDING→CANCELLED），释放已锁定的优惠券和会员权益。 在新事务中执行避免干扰调用方。
+
      * 调用场景：MQ延迟消息消费者（OrderPaymentTimeoutListener）在支付超时后调用。
      * 业务规则：订单为空、已支付或在超时窗口内创建时静默返回false。
      * 状态影响：PENDING → CANCELLED（支付超时）
@@ -312,7 +300,7 @@ public interface OrderService {
      * 2. 仅允许在履约状态中流转
      * 3. 当进入预订状态时需检查宠物日期冲突和看护者容量
      * 4. 切换到COMPLETED时触发结算和完成事件
-     * 5. 切换到CANCELLED时释放优惠券和会员权益
+
      * 异常情况：状态无效抛400；目标状态受保护抛400；乐观锁失败抛400。
      *
      * @param orderNo 订单编号

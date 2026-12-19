@@ -15,25 +15,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class OrderStartRequestDTO {
-    /**
-     * 用途：订单号
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:574）
-     * 必填性：HARD：@NotBlank 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：非空
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：缺→400
-     */
+    /** 约束：注解强制 + Service 后续校验；非法处理：缺→400 */
     @Schema(description = "订单号")
     @NotBlank(message = "订单号不能为空")
     private String order_no_wsh;
-    /**
-     * 用途：开始服务照片
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:574）
-     * 必填性：无校验（FREE）
-     * 合法值：无限制
-     * 约束：无长度/范围/白名单约束
-     * 非法处理：无校验，原样使用/入库
-     */
+    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
     @Schema(description = "开始服务照片")
     private String start_photo_wsh;
 }

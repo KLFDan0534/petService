@@ -1,11 +1,9 @@
 package com.pet.boarding.controller;
 
 import lombok.extern.slf4j.Slf4j;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.Result;
 import com.pet.boarding.dto.KeeperCreateRequestDTO;
 import com.pet.boarding.dto.KeeperUpdateRequestDTO;
-import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.security.JwtAuthenticationToken;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
@@ -51,16 +49,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class KeeperController {
 
     private final KeeperService keeperService;
-    private final KeeperMapper keeperMapper;
     private final MerchantService merchantService;
 
-    /**
-     * 业务作用：注入 KeeperService（业务）、KeeperMapper（/me 直接查实体）与 MerchantService（归属校验）。
-     * 注意事项：getCurrentKeeper 绕过服务层直接用 Mapper 查询，是与其他接口不一致的地方。
-     */
-    public KeeperController(KeeperService keeperService, KeeperMapper keeperMapper, MerchantService merchantService) {
+    public KeeperController(KeeperService keeperService, MerchantService merchantService) {
         this.keeperService = keeperService;
-        this.keeperMapper = keeperMapper;
         this.merchantService = merchantService;
     }
 
@@ -138,9 +130,7 @@ public class KeeperController {
     })
     public Result<KeeperVO> getCurrentKeeper(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 getCurrentKeeper()");
-        var qw = new LambdaQueryWrapper<com.pet.boarding.entity.Keeper>()
-                .eq(com.pet.boarding.entity.Keeper::getUser_id_wsh, token.getUserId()).last("LIMIT 1");
-        return Result.success(keeperService.toDTO(keeperMapper.selectOne(qw)));
+        return Result.success(keeperService.getCurrentKeeper(token.getUserId()));
     }
 
     /**
@@ -151,8 +141,6 @@ public class KeeperController {
      * 权限：需登录
      *
      * 场景：用户在申请入驻成为看护者后，查看自己的申请审核状态。
-     * 与 /me 的区别：/me 仅对已审核通过的看护者返回数据，
-     * 本接口对所有状态的申请都返回（PENDING / APPROVED / REJECTED）。
      */
     @GetMapping("/my-application")
     @PreAuthorize("isAuthenticated()")
@@ -309,7 +297,7 @@ public class KeeperController {
      * 权限：仅 ADMIN
      *
      * 场景：管理员后台删除违规或离岗看护者。
-     * 物理删除数据库记录（级联清理关联的请假、考勤等数据）。
+     * 物理删除数据库记录（级联清理关联的考勤等数据）。
      */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")

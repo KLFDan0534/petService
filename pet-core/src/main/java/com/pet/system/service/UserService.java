@@ -96,13 +96,6 @@ public interface UserService {
      */
     void setPaymentPassword(Long userId, String paymentPassword);
 
-    /**
-     * 业务作用：判断用户是否已设置支付密码，不验证密码正确性
-     * 业务规则：userId为null时直接返回false不抛异常；仅判断字段非空，不校验密码是否正确
-     * 异常情况：无（用户不存在时返回false而非抛异常）
-     * 注意事项：不要用此方法验证密码正确性，密码校验请调用verifyPaymentPassword
-     */
-    boolean hasPaymentPassword(Long userId);
 
     /**
      * 业务作用：验证用户输入的支付密码是否正确，用于支付交易授权

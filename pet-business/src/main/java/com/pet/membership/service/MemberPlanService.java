@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 【业务模块】会员套餐管理
  * 业务作用：提供会员套餐的模板 CRUD 管理，包括创建、更新、启用/禁用、删除。
- * 套餐包含价格、时长、折扣率、优惠券配置和权益配置。
+ * 套餐包含价格、时长、赠券模板与张数。
  */
 public interface MemberPlanService {
     /**

@@ -14,11 +14,7 @@ import lombok.Setter;
 @Setter
 @Schema(description = "Member plan status request")
 public class MemberPlanStatusRequestDTO {
-    /**
-     * 用途：套餐启用状态。来源：客户端 JSON。
-     * 必填：HARD（@NotNull，@Valid 生效）+ LOGICAL；合法值：0 禁用 / 1 启用（来源：MemberPlanServiceImpl STATUS_DISABLED/STATUS_ENABLED）。
-     * 约束：Service 白名单校验（normalizeStatus）；非法处理：缺/非 0/1 抛 400。
-     */
+    /** 约束：Service 白名单校验（normalizeStatus）；非法处理：缺/非 0/1 抛 400。 */
     @NotNull(message = "Plan status cannot be empty")
     @Schema(description = "0 disabled, 1 enabled")
     private Integer status_wsh;

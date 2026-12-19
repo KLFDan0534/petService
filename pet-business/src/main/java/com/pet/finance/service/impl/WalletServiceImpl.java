@@ -12,9 +12,7 @@ import com.pet.finance.entity.Wallet;
 import com.pet.finance.mapper.WalletMapper;
 import com.pet.finance.service.WalletService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -64,97 +62,6 @@ public class WalletServiceImpl implements WalletService {
         Wallet w = walletMapper.selectById(id);
         if (w == null) throw new BusinessException("钱包不存在");
         return w;
-    }
-
-    /**
-     * 增加余额（实现-已废弃）
-     *
-     * 业务作用：直接增加钱包余额（无流水记录）。
-     * 业务规则：已废弃，请使用 AccountingService.credit()。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     */
-    @Transactional
-    @Override
-    @Deprecated
-    public void addBalance(Long userId, BigDecimal amount) {
-        log.info("调用 addBalance()");
-        walletMapper.addBalance(userId, amount);
-    }
-
-    /**
-     * 扣除余额（实现-已废弃）
-     *
-     * 业务作用：直接扣除钱包余额（含可用余额校验）。
-     * 业务规则：已废弃，请使用 AccountingService.debit()。
-     * 异常情况：余额不足时抛出 BusinessException("余额不足")；扣款失败时抛 BusinessException("扣款失败")。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     */
-    @Transactional
-    @Override
-    @Deprecated
-    public void deductBalance(Long userId, BigDecimal amount) {
-        log.info("调用 deductBalance()");
-        int affected = walletMapper.deductBalance(userId, amount);
-        // 更新 0 行时区分余额不足与并发失败
-        if (affected == 0) {
-            Wallet w = getByUserId(userId);
-            if (w.getBalance_wsh().compareTo(amount) < 0)
-                throw new BusinessException("余额不足");
-            throw new BusinessException("扣款失败");
-        }
-    }
-
-    /**
-     * 冻结金额（实现-已废弃）
-     *
-     * 业务作用：冻结钱包金额，将 balance 中的一部分转入 frozen_amount。
-     * 业务规则：可用余额需足够。
-     * 异常情况：可用余额不足时抛出 BusinessException("可用余额不足")。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     */
-    @Transactional
-    @Override
-    @Deprecated
-    public void freeze(Long userId, BigDecimal amount) {
-        log.info("调用 freeze()");
-        int affected = walletMapper.freeze(userId, amount);
-        // 冻结失败时区分可用余额不足
-        if (affected == 0) {
-            Wallet w = getByUserId(userId);
-            if (w.getBalance_wsh().subtract(w.getFrozen_amount_wsh()).compareTo(amount) < 0)
-                throw new BusinessException(400,"可用余额不足");
-            throw new BusinessException(400,"冻结失败");
-        }
-    }
-
-    /**
-     * 解冻金额（实现-已废弃）
-     *
-     * 业务作用：解冻钱包金额，将 frozen_amount 中的指定金额释放回可用余额。
-     * 业务规则：已废弃，请使用 AccountingService.unfreeze()。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     */
-    @Transactional
-    @Override
-    @Deprecated
-    public void unfreeze(Long userId, BigDecimal amount) {
-        log.info("调用 unfreeze()");
-        walletMapper.unfreeze(userId, amount);
-    }
-
-    /**
-     * 消耗冻结金额（实现-已废弃）
-     *
-     * 业务作用：将冻结金额从冻结区扣除，同时扣减 balance 和 frozen_amount。
-     * 业务规则：已废弃，请使用 AccountingService.consumeFrozen()。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     */
-    @Transactional
-    @Override
-    @Deprecated
-    public void transferFrozenToBalance(Long userId, BigDecimal amount) {
-        log.info("调用 transferFrozenToBalance()");
-        walletMapper.transferFrozenToBalance(userId, amount);
     }
 
     /**

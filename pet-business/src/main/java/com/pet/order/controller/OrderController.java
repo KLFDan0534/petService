@@ -632,12 +632,12 @@ public class OrderController {
     /**
      * 确认接走（完成订单）
      * <p>
-     * keeper 输入独立接走码，服务端固定实际接走时刻并结算晚接费。
-     * 无补费直接完成；有补费返回补费单号，等主人余额支付后自动完成。
+
+
      *
      * @param token 当前用户认证信息
      * @param body  订单号 + 独立接走码
-     * @return 接走结果（冻结时间、晚接小时、补费金额、补费单号、是否已完成）
+
      */
     @PostMapping("/complete")
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")

@@ -4,7 +4,6 @@ import com.pet.finance.dto.WalletDTO;
 import com.pet.finance.entity.Wallet;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.pet.common.PageRequestDTO;
-import java.math.BigDecimal;
 import java.util.List;
 
 public interface WalletService {
@@ -30,77 +29,6 @@ public interface WalletService {
      * @return 钱包实体，不存在时抛出 BusinessException
      */
     Wallet getById(Long id);
-    /**
-     * 增加钱包余额（已废弃）
-     *
-     * 业务作用：直接增加钱包余额（无流水记录）。
-     * 业务规则：已废弃，涉及业务资金变动时请使用 AccountingService 保证流水记录和幂等性。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     *
-     * @param userId 用户 ID
-     * @param amount 增加金额
-     * @deprecated 涉及业务资金变动时请使用 AccountingService，保证流水记录和幂等性
-     */
-    @Deprecated
-    void addBalance(Long userId, BigDecimal amount);
-
-    /**
-     * 扣除钱包余额（已废弃）
-     *
-     * 业务作用：直接扣除钱包余额（含可用余额校验）。
-     * 业务规则：已废弃，涉及业务资金变动时请使用 AccountingService。
-     * 异常情况：余额不足时抛出 BusinessException("余额不足")。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     *
-     * @param userId 用户 ID
-     * @param amount 扣除金额
-     * @deprecated 涉及业务资金变动时请使用 AccountingService，保证流水记录和幂等性
-     */
-    @Deprecated
-    void deductBalance(Long userId, BigDecimal amount);
-
-    /**
-     * 冻结钱包金额（已废弃）
-     *
-     * 业务作用：冻结钱包中的指定金额（增加冻结金额，可用余额相应减少）。
-     * 业务规则：已废弃，涉及业务资金变动时请使用 AccountingService。
-     * 异常情况：可用余额不足时抛出 BusinessException("可用余额不足")。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     *
-     * @param userId 用户 ID
-     * @param amount 冻结金额
-     * @deprecated 涉及业务资金变动时请使用 AccountingService，保证流水记录和幂等性
-     */
-    @Deprecated
-    void freeze(Long userId, BigDecimal amount);
-
-    /**
-     * 解冻钱包金额（已废弃）
-     *
-     * 业务作用：解冻钱包中已冻结的金额（减少冻结金额，可用余额恢复）。
-     * 业务规则：已废弃，涉及业务资金变动时请使用 AccountingService。
-     * 注意事项：@Deprecated，无流水记录，不幂等。
-     *
-     * @param userId 用户 ID
-     * @param amount 解冻金额
-     * @deprecated 涉及业务资金变动时请使用 AccountingService，保证流水记录和幂等性
-     */
-    @Deprecated
-    void unfreeze(Long userId, BigDecimal amount);
-
-    /**
-     * 消耗冻结金额（已废弃）
-     *
-     * 业务作用：将冻结金额从冻结区转出并扣减余额，完成冻结资金的最终扣款。
-     * 业务规则：已废弃，涉及业务资金变动时请使用 AccountingService。
-     * 注意事项：@Deprecated，用于提现等场景审核通过后最终扣款。
-     *
-     * @param userId 用户 ID
-     * @param amount 转账金额
-     * @deprecated 涉及业务资金变动时请使用 AccountingService，保证流水记录和幂等性
-     */
-    @Deprecated
-    void transferFrozenToBalance(Long userId, BigDecimal amount);
     /**
      * 获取所有钱包列表
      *

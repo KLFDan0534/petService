@@ -128,20 +128,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
     }
 
     /**
-     * 业务作用：只取已上架服务，供下单场景挑选可售服务。
-     */
-    @Override
-    public List<ServiceItem> listEnabledByMerchant(Long merchantId) {
-        if (merchantId == null) {
-            return List.of();
-        }
-        return serviceItemMapper.selectList(
-                new LambdaQueryWrapper<ServiceItem>()
-                        .eq(ServiceItem::getMerchant_id_wsh, merchantId)
-                        .eq(ServiceItem::getStatus_wsh, StatusCode.SERVICE_ENABLED.getValue()));
-    }
-
-    /**
      * 业务作用：根据主键ID查询服务项目。
      * 业务规则：查询结果为 null 时抛 BusinessException。
      * 异常情况：服务项目不存在时抛 BusinessException。
@@ -818,7 +804,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
      * 寄养类服务的计价方式约束。
      * <p>
      * 根分类为「寄养服务」(BOARDING) 时，过夜寄养必须按夜计费（night）：
-     * 夜数是用户明确选择的预订事实，提前送达只加收费用、不改离店日期。
+     * 夜数是用户明确选择的预订事实，提前送达不加收费用且不改离店日期。
      * 唯一例外是叶子分类「日间寄养」(BOARDING_DAYCARE)：宠物夜间回家，按一次日托
      * （session）计费，时长沿用商家配置，不能被默认成 60 分钟。
      *

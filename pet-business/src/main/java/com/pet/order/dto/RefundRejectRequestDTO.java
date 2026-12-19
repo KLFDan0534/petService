@@ -19,14 +19,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class RefundRejectRequestDTO {
-    /**
-     * 用途：驳回原因（必填，会随站内信告知用户）
-     * 输入来源：客户端 JSON（@Valid @RequestBody，RefundController.java:197）
-     * 必填性：HARD：@Size/@NotBlank 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：非空≤500
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：空→400
-     */
+    /** 合法值：非空≤500；约束：注解强制 + Service 后续校验；非法处理：空→400 */
     @Schema(description = "驳回原因（必填，会随站内信告知用户）")
     @NotBlank(message = "请填写驳回原因")
     @Size(max = 500, message = "驳回原因不能超过 500 个字符")

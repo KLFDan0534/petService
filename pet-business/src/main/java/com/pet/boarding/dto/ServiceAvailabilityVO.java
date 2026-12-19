@@ -18,7 +18,7 @@ import java.util.List;
  * {@code legacy_unrestricted}（无配置时的兼容兜底）。{@code days_wsh}：按天拆分的可预约性，含窗口与槽位列表。
  *
  * <p>说明：下列多个计费规则字段（timezone/slot_minutes/schedule_source/generated_at/
- * checkin_anchor_time/checkout_grace_minutes/early_limit_minutes/hourly_price/overtime_price_mode、
+
  * service_version/price）前端 src 全无消费，仅契约保留，详见各字段注释。
  */
 @Getter
@@ -113,13 +113,6 @@ public class ServiceAvailabilityVO {
      */
     private Integer checkout_grace_minutes_wsh;
 
-    /**
-     * 展示含义：提前送达按小时计费的门槛分钟数（night 固定 180）。
-     * 数据来源：{@code OrderPricing.EARLY_LIMIT_MINUTES}（:164），仅 night 赋值。
-     * 计算/格式化：否，常量透传。
-     * null 可能性：非 night 时为 null；前端未消费。
-     */
-    private Integer early_limit_minutes_wsh;
 
     /**
      * 展示含义：派生小时价 = 夜价 ÷ 24（仅供展示）。
@@ -129,11 +122,4 @@ public class ServiceAvailabilityVO {
      */
     private java.math.BigDecimal hourly_price_wsh;
 
-    /**
-     * 展示含义：晚接费派生模式标识（night 固定 {@code night_div_24}）。
-     * 数据来源：{@code OrderPricing.OVERTIME_PRICE_MODE}（:166），仅 night 赋值。
-     * 计算/格式化：否，常量透传。
-     * null 可能性：非 night 时为 null；前端未消费。
-     */
-    private String overtime_price_mode_wsh;
 }

@@ -12,15 +12,7 @@ import lombok.Data;
 @Data
 public class TicketResolveRequestDTO {
 
-    /**
-     * 用途：处理结果。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：由 Service 显式校验或白名单约束。
-     * 合法值：终态不可覆盖。
-     * 约束：有 Service 显式校验/白名单（见非法处理与来源）。校验来源：pb:customer/service/impl/TicketServiceImpl.java:335-371
-     * 非法处理：已解决且结论不同 → 400（:343-346）（拒绝）。
-     * 来源：pb:customer/service/impl/TicketServiceImpl.java:335-371。
-     */
+    /** 合法值：终态不可覆盖。；非法处理：已解决且结论不同 → 400（:343-346）（拒绝）。 */
     @Schema(description = "处理结果")
         private String result_wsh;
 }

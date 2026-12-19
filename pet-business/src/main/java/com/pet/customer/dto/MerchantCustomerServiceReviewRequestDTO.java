@@ -11,15 +11,7 @@ import lombok.Data;
  */
 @Data
 public class MerchantCustomerServiceReviewRequestDTO {
-    /**
-     * 用途：审核备注。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：可选（有默认值/trim 等兜底）。
-     * 合法值：trimToNull。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/MerchantCustomerServiceServiceImpl.java:164-188
-     * 非法处理：空串 → null；body 可为 null（@RequestBody(required=false)）。
-     * 来源：pb:customer/service/impl/MerchantCustomerServiceServiceImpl.java:164-188。
-     */
+    /** 合法值：trimToNull。；非法处理：空串 → null；body 可为 null（@RequestBody(required=false)）。 */
     @Schema(description = "审核备注")
     private String review_note_wsh;
 }

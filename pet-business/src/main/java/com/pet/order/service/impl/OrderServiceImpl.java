@@ -4,7 +4,6 @@ import cn.hutool.core.lang.Assert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.BusinessHours;
 import com.pet.boarding.entity.Merchant;
@@ -17,7 +16,6 @@ import com.pet.boarding.mapper.ServiceCategoryMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
@@ -36,8 +34,6 @@ import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.dto.MembershipDiscountDTO;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.order.dto.OrderCheckoutDTO;
 import com.pet.order.dto.OrderCompleteRequestDTO;
 import com.pet.order.dto.OrderCreateRequestDTO;
@@ -47,15 +43,11 @@ import com.pet.order.dto.OrderQuoteDTO;
 import com.pet.order.dto.OrderReceivedRequestDTO;
 import com.pet.order.dto.OrderScrollResult;
 import com.pet.order.service.OrderStatusBroadcaster;
-import com.pet.order.entity.Payment;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.event.OrderCompletedEvent;
 import com.pet.order.mapper.OrderMapper;
-import com.pet.order.mapper.PaymentMapper;
 import com.pet.order.occupancy.OrderOccupancy;
-import com.pet.order.pricing.NightPricingRule;
 import com.pet.order.pricing.OrderPricing;
-import com.pet.order.pricing.PaymentPurpose;
 import com.pet.order.service.OrderService;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.mq.MessageSender;
@@ -137,17 +129,7 @@ public class OrderServiceImpl implements OrderService {
     /** 待分配池单次返回上限：避免一次拉全库订单，也避免前端渲染上千张卡片。 */
     private static final int ASSIGNABLE_POOL_LIMIT = 100;
 
-    /**
-     * 列表查询排除的大字段。
-     * <p>
-     * 两个 *_snapshot_wsh 是下单时冻结的 JSON 快照（会员权益、促销叠加明细），
-     * 只在下单写入与订单快照生成时使用，列表页与 DTO 转换均不读取。
-     * 列表查询若带上它们，每行会多回传数百字节到数 KB 的 TEXT，纯属浪费。
-     * <p>
-     * 注意：详情查询（getById）必须保留全列，快照用于对账与客诉溯源。
-     */
-    private static final List<String> LIST_EXCLUDED_COLUMNS = List.of(
-            "membership_snapshot_wsh", "promotion_snapshot_wsh");
+    private static final List<String> LIST_EXCLUDED_COLUMNS = List.of("promotion_snapshot_wsh");
 
     /** 每页条数白名单：只允许 20/50/100 三档，防止前端传 size=99999 绕过分页。 */
     private static final Set<Integer> ALLOWED_PAGE_SIZES = Set.of(20, 50, 100);
@@ -162,7 +144,7 @@ public class OrderServiceImpl implements OrderService {
     private static final long MAX_ADMIN_PAGE_OFFSET = 2000L;
 
     /**
-     * 业务作用：给列表查询套上列裁剪，剔除两个 TEXT 快照字段。
+     * 业务作用：给列表查询套上列裁剪，剔除促销快照字段。
      * 业务规则：只影响 SELECT 列表，不影响 WHERE / ORDER BY。
      * 注意事项：调用方必须先构造好条件再传入，本方法返回同一个 wrapper。
      */
@@ -173,7 +155,6 @@ public class OrderServiceImpl implements OrderService {
 
     // 可接单状态统一由 StatusCode.KEEPER_BOOKABLE_STATUSES 维护（SQL 与 Java 判定同源）。
     private static final Random HANDOVER_CODE_RANDOM = new Random();
-    private static final Object CREATE_ORDER_LOCK = new Object();
 
     @Value("${booking.max-order-days:365}")
     private int maxOrderDays = 365;
@@ -190,7 +171,6 @@ public class OrderServiceImpl implements OrderService {
     private boolean allowDebugSkipDistance;
 
     private final OrderMapper orderMapper;
-    private final PaymentMapper paymentMapper;
     private final PetMapper petMapper;
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
@@ -205,10 +185,7 @@ public class OrderServiceImpl implements OrderService {
     private final MessageSender messageSender;
     private final AccountingService accountingService;
     private final KeeperAttendanceService keeperAttendanceService;
-    private final KeeperLeaveService keeperLeaveService;
     private final CouponService couponService;
-    private final MembershipBenefitService membershipBenefitService;
-    private final ObjectMapper objectMapper;
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver businessHoursTargetResolver;
     private final RatingMapper ratingMapper;
@@ -224,7 +201,6 @@ public class OrderServiceImpl implements OrderService {
     private OrderService self;
 
     public OrderServiceImpl(OrderMapper orderMapper,
-                            PaymentMapper paymentMapper,
                             PetMapper petMapper,
                             KeeperMapper keeperMapper,
                             MerchantMapper merchantMapper,
@@ -238,17 +214,13 @@ public class OrderServiceImpl implements OrderService {
                             MessageSender messageSender,
                             AccountingService accountingService,
                             KeeperAttendanceService keeperAttendanceService,
-                            KeeperLeaveService keeperLeaveService,
                             CouponService couponService,
-                            MembershipBenefitService membershipBenefitService,
-                            ObjectMapper objectMapper,
                             BusinessHoursService businessHoursService,
                             BusinessHoursTargetResolver businessHoursTargetResolver,
                             RatingMapper ratingMapper,
                             ServiceCategoryMapper serviceCategoryMapper) {
         this.ratingMapper = ratingMapper;
         this.orderMapper = orderMapper;
-        this.paymentMapper = paymentMapper;
         this.petMapper = petMapper;
         this.keeperMapper = keeperMapper;
         this.merchantMapper = merchantMapper;
@@ -263,10 +235,7 @@ public class OrderServiceImpl implements OrderService {
         this.messageSender = messageSender;
         this.accountingService = accountingService;
         this.keeperAttendanceService = keeperAttendanceService;
-        this.keeperLeaveService = keeperLeaveService;
         this.couponService = couponService;
-        this.membershipBenefitService = membershipBenefitService;
-        this.objectMapper = objectMapper;
         this.businessHoursService = businessHoursService;
         this.businessHoursTargetResolver = businessHoursTargetResolver;
     }
@@ -469,90 +438,64 @@ public class OrderServiceImpl implements OrderService {
         return order;
     }
 
-    /**
-     * 并发控制：
-     * 使用synchronized(CREATE_ORDER_LOCK)在单JVM内串行化创建，防止并发导致的容量/冲突检查失效。
-     *
-     * 业务作用：完整的订单创建流程：校验→计算金额→插入订单→锁定优惠券/会员权益→创建快照→刷新容量→发送超时检查。
-     * 业务规则：同接口定义。
-     *
-     * @param ownerId 主人ID
-     * @param request 创建订单请求体
-     * @return 创建后的增强订单DTO
-     */
+    /** 创建订单时先锁宠物，再重新报价与校验档期，避免手动下单和 Agent 同时占用。 */
     @Transactional
     @Override
     public OrderDTO createOrder(Long ownerId, OrderCreateRequestDTO request) {
         Assert.notNull(request, "订单请求不能为空");
-        // 教学注释：下单不是单纯 insert，前面还有“查宠物档期/查看护者容量”。
-        // 在没有排班表或数据库约束前，同 JVM 先串行化这段，避免两个请求同时通过检查后一起写入。
-        synchronized (CREATE_ORDER_LOCK) {
-            return doCreateOrder(ownerId, request);
-        }
-    }
-
-    /**
-     * 单笔订单创建实现。调用方必须持有 CREATE_ORDER_LOCK。
-     */
-    private OrderDTO doCreateOrder(Long ownerId, OrderCreateRequestDTO request) {
+        petMapper.lockForBooking(request.getPet_id_wsh(), ownerId);
         Quote q = quoteOrder(ownerId, request);                                          // 服务端权威报价（唯一真相源）
+        if (request.getExpected_final_amount_wsh() != null
+                && q.finalAmount().compareTo(request.getExpected_final_amount_wsh()) != 0) {
+            throw new BusinessException(409, BookingErrorCode.PRICE_CHANGED, "应付金额已变化，请重新确认报价");
+        }
 
-        Pet pet = q.pet();                                                               // 多处使用：订单字段 + 快照
-        ServiceItem service = q.service();                                               // 多处使用：快照
-        Merchant merchant = q.merchant();                                                // 多处使用：订单字段 + 快照
+        Pet pet = q.pet();
+        ServiceItem service = q.service();
+        Merchant merchant = q.merchant();
         requireMerchantCoordinates(merchant);                                            // 到店交接要求门店有坐标
-        BigDecimal unitPrice = q.unitPrice();                                            // 两处使用：单价 + 兼容投影
-        CouponDiscountResult couponDiscount = q.coupon();                                // 多处使用：券字段 + 结算 + 快照
-        MembershipDiscountDTO membershipDiscount = q.membership();                       // 多处使用：会员字段 + 锁权益
+        BigDecimal unitPrice = q.unitPrice();
+        CouponDiscountResult couponDiscount = q.coupon();
 
         PetOrder order = new PetOrder();                                                 // 待持久化实体
         BeanUtils.copyProperties(request, order);                                        // 先拷入参，计价/状态字段随后由服务端权威覆盖
 
-        order.setOrder_no_wsh(generateOrderNo());                                        // 订单号
-        order.setOwner_id_wsh(ownerId);                                                  // 下单用户
-        order.setPet_id_wsh(pet.getId_wsh());                                            // 下单宠物
-        order.setMerchant_id_wsh(merchant.getId_wsh());                                  // 下单商户
+        order.setOrder_no_wsh(generateOrderNo());
+        order.setOwner_id_wsh(ownerId);
+        order.setPet_id_wsh(pet.getId_wsh());
+        order.setMerchant_id_wsh(merchant.getId_wsh());
 
         // 服务端权威下单字段：单位/数量/单价/时长快照（客户端不可伪造）
-        order.setBilling_unit_wsh(q.unit());                                             // 计费单位快照
-        order.setQuantity_wsh(q.quantity());                                             // 计费数量
-        order.setUnit_price_wsh(unitPrice);                                              // 单单位单价快照（计价权威）
-        order.setDuration_minutes_wsh(q.durationMinutes());                              // 单单位时长快照
-        order.setStart_date_wsh(q.startDate());                                          // 服务开始日期
-        order.setEnd_date_wsh(q.endDate());                                              // 服务结束日期
-        order.setDiscount_wsh(q.discount());                                             // 优惠总额
-        order.setTotal_amount_wsh(q.totalAmount());                                      // 总价
-        order.setCoupon_id_wsh(couponDiscount.getUser_coupon_id_wsh());                  // 用户优惠券 ID
-        order.setCoupon_template_id_wsh(couponDiscount.getTemplate_id_wsh());            // 优惠券模板 ID
-        order.setCoupon_discount_wsh(q.couponDiscount());                                // 优惠券抵扣金额
-        order.setMembership_id_wsh(membershipDiscount.getMembership_id_wsh());           // 会员 ID
-        order.setMembership_plan_id_wsh(membershipDiscount.getPlan_id_wsh());            // 会员计划 ID
-        order.setMembership_discount_wsh(q.memberDiscount());                            // 会员折扣金额
-        order.setMembership_snapshot_wsh(membershipDiscount.getSnapshot_wsh());          // 会员快照
-        order.setPlatform_subsidy_wsh(q.platformSubsidy());                              // 平台补贴
-        order.setSettlement_amount_wsh(defaultMoney(couponDiscount.getSettlement_amount_wsh())); // 结算金额
-        order.setPromotion_snapshot_wsh(toPromotionSnapshot(couponDiscount, membershipDiscount)); // 促销快照
-        order.setFinal_amount_wsh(q.finalAmount());                                      // 实付金额
-        order.setStatus_wsh(OrderStatus.PENDING);                                        // 初始状态：待支付
+        order.setBilling_unit_wsh(q.unit());
+        order.setQuantity_wsh(q.quantity());
+        order.setUnit_price_wsh(unitPrice);
+        order.setDuration_minutes_wsh(q.durationMinutes());
+        order.setStart_date_wsh(q.startDate());
+        order.setEnd_date_wsh(q.endDate());
+        order.setDiscount_wsh(q.couponDiscount());
+        order.setTotal_amount_wsh(q.totalAmount());
+        order.setCoupon_id_wsh(couponDiscount.getUser_coupon_id_wsh());
+        order.setCoupon_template_id_wsh(couponDiscount.getTemplate_id_wsh());
+        order.setCoupon_discount_wsh(q.couponDiscount());
+        order.setSettlement_amount_wsh(q.finalAmount());
+        order.setPromotion_snapshot_wsh(couponDiscount.getSnapshot_wsh());
+        order.setFinal_amount_wsh(q.finalAmount());
+        order.setStatus_wsh(OrderStatus.PENDING);
 
-        order.setHandover_code_wsh(generateHandoverCode());                              // 交接码
-        order.setPickup_code_wsh(generatePickupCode(order.getHandover_code_wsh()));      // 独立接走码，由交接码派生，权限更严
-        order.setOvertime_hours_wsh(0);                                                  // 超时小时数初始 0
-        order.setOvertime_amount_wsh(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)); // 超时金额初始 0.00
+        order.setHandover_code_wsh(generateHandoverCode());
+        order.setPickup_code_wsh(generatePickupCode(order.getHandover_code_wsh()));
 
-        order.setDelivery_time_wsh(q.deliveryTime());                                    // 宠物取送时间 / 服务开始
-        order.setReceiver_available_start_wsh(q.receiverStart());                        // 接收者可用时间窗开始
-        order.setReceiver_available_end_wsh(q.receiverEnd());                            // 接收者可用时间窗结束
-        order.setPickup_time_wsh(q.pickupTime());                                        // 宠物取回时间 / 服务结束
-        order.setFinal_report_generated_wsh(0);                                          // 尚未生成 boarding report
+        order.setDelivery_time_wsh(q.deliveryTime());
+        order.setReceiver_available_start_wsh(q.receiverStart());
+        order.setReceiver_available_end_wsh(q.receiverEnd());
+        order.setPickup_time_wsh(q.pickupTime());
+        order.setFinal_report_generated_wsh(0);
 
         // 落库
         orderMapper.insert(order);                                                       // 落库，拿到自增主键
 
         couponService.lockForOrder(ownerId, request.getUser_coupon_id_wsh(),             // 锁定优惠券到该订单
             order.getId_wsh(), order.getOrder_no_wsh(), order.getCoupon_discount_wsh());
-        membershipBenefitService.lockForOrder(ownerId, membershipDiscount,               // 锁定会员权益到该订单
-            order.getId_wsh(), order.getOrder_no_wsh());
 
         User owner = userMapper.selectById(ownerId);                                     // 下单用户实体
         // 下单时无负责人，看护者快照传 null；分配成功后再由 refreshKeeperSnapshot 回填
@@ -568,17 +511,17 @@ public class OrderServiceImpl implements OrderService {
      *
      * 业务作用：
      * 执行「能不能约 + 该收多少」的全部判定，返回一个不可变的报价结果，**不产生任何写副作用**
-     * （不插订单、不锁券、不锁会员权益、不发广播、不排定时器）。
+     * （不插订单、不锁券、不发广播、不排定时器）。
      *
      * 为什么必须共用：
      * 价格预览接口与真实下单如果各写一份，两边一定会在某次改动后分叉。这里把两者收敛到
      * 同一个方法，预览金额与扣款金额的一致性由「调用同一个方法」保证，而不是靠人工比对。
      *
      * 调用链：
-     * OrderServiceImpl.doCreateOrder（下单）→ quoteOrder
+     * OrderServiceImpl.createOrder（下单）→ quoteOrder
      * OrderServiceImpl.previewOrder（预览）→ quoteOrder
      *
-     * 注意：本方法内的冲突/容量/休假校验会读库，但都是只读；写操作全部留在 doCreateOrder。
+     * 注意：本方法内的冲突/容量校验会读库，但都是只读；写操作全部留在 createOrder。
      */
     private Quote quoteOrder(Long ownerId, OrderCreateRequestDTO request) {
         // 1. 校验链
@@ -595,7 +538,6 @@ public class OrderServiceImpl implements OrderService {
         // 2. 时间 / 数量 / 时长
         int quantity;                                                                        // 计费数量（夜数或槽位数）
         int durationMinutes;                                                                 // 单单位时长（分钟）
-        Duration early = Duration.ZERO;                                                      // 提前送达时长，仅 night 分支会覆盖
         LocalDate startDate;                                                                 // 服务开始日期
         LocalDate endDate;                                                                   // 服务结束日期
         LocalDateTime deliveryTime;                                                          // 送达时间 / 服务开始时刻
@@ -634,7 +576,6 @@ public class OrderServiceImpl implements OrderService {
             assertClientEndTimeConsistent(request.getEnd_time_wsh(), pickup);                // 客户端结束时刻须与接走时间一致
             validateBoardingBusinessHours(merchant.getId_wsh(), delivery, pickup);           // 送达与接走均须在营业窗口内
 
-            early = OrderPricing.earlyDuration(anchor, delivery);                            // 提前送达时长（只加钱不顺延离店）
             startDate = checkinDate;                                                         // 开始日期 = 入住日
             endDate = checkoutDate;                                                          // 结束日期 = 离店日
             deliveryTime = delivery;                                                         // 送达时刻
@@ -659,43 +600,37 @@ public class OrderServiceImpl implements OrderService {
         }
 
         // 3. 计价
-        BigDecimal unitPrice = resolveUnitPrice(service);                                    // 服务单价
-        BigDecimal totalAmount;                                                              // 预付原价
-        int discountDays;                                                                    // 长住折扣档位天数
-        if (BookingUnit.NIGHT.equals(unit)) {                                                // 按夜：夜费 + 提前费
-            totalAmount = OrderPricing.nightInitialAmount(unitPrice, quantity, early);       // 夜费 P×N + 提前费
-            discountDays = quantity;                                                         // 档位只看预订夜数
-        } else if (BookingUnit.HOUR.equals(unit)) {                                          // 按小时：按实际分钟折算
-            totalAmount = OrderPricing.hourBase(unitPrice, quantity, durationMinutes);       // 数量 × 分钟 ÷ 60
-            discountDays = resolveDiscountDays(unit, quantity);                              // 解析折扣档位
-        } else {                                                                             // 其它单位
-            totalAmount = resolveBaseAmount(unitPrice, quantity);                            // 基础金额
-            discountDays = resolveDiscountDays(unit, quantity);                              // 解析折扣档位
+        LocalDateTime occupiedUntil = pickupTime;
+        if (BookingUnit.NIGHT.equals(unit)) {
+            LocalDateTime standard = OrderPricing.freeCheckoutUntil(startDate, quantity);
+            if (standard.isAfter(occupiedUntil)) occupiedUntil = standard;
         }
-        BigDecimal longStayDiscount = calculateDiscount(totalAmount, discountDays);          // 长住折扣金额
-
+        var interval = new OrderOccupancy.Interval(deliveryTime, occupiedUntil);
+        for (PetOrder booked : loadOccupancyCandidates(null, pet.getId_wsh(), deliveryTime, occupiedUntil, null)) {
+            if (OrderOccupancy.overlaps(interval, OrderOccupancy.intervalOf(booked))) {
+                throw new BusinessException(409, BookingErrorCode.SLOT_UNAVAILABLE, "该宠物在此时段已有预约");
+            }
+        }
+        BigDecimal unitPrice = resolveUnitPrice(service);                                    // 服务单价
+        // 按时长收费的服务以分钟折算，按次和按夜均按单价乘数量。
+        BigDecimal totalAmount = BookingUnit.HOUR.equals(unit)
+                ? OrderPricing.hourBase(unitPrice, quantity, durationMinutes)
+                : resolveBaseAmount(unitPrice, quantity);
         CouponDiscountResult couponDiscount = couponService.previewForOrder(                 // 优惠券试算
             ownerId, request.getUser_coupon_id_wsh(),
-            totalAmount, longStayDiscount,
+            totalAmount,
             merchant.getId_wsh(),
-            service != null ? service.getId_wsh() : null);
-        MembershipDiscountDTO membershipDiscount =                                           // 会员折扣试算（基于券后金额）
-            membershipBenefitService.previewOrderDiscount(ownerId, couponDiscount.getFinal_amount_wsh());
-        BigDecimal memberDiscount = defaultMoney(membershipDiscount.getMembership_discount_wsh()); // 会员折扣金额
-        BigDecimal discount = longStayDiscount                                              // 总优惠 = 长住 + 券 + 会员
-            .add(defaultMoney(couponDiscount.getCoupon_discount_wsh()))
-            .add(memberDiscount);
-
+            service.getId_wsh());
         return new Quote(pet, service, merchant, unit, quantity, durationMinutes,            // 组装权威报价
-            early, startDate, endDate, deliveryTime,
+            startDate, endDate, deliveryTime,
             deliveryTime,                                                                // receiverStart == deliveryTime（两分支均成立）
             deliveryTime.plusMinutes(RECEIVER_WINDOW_MINUTES),                           // receiverEnd == deliveryTime + 接收窗口（两分支均成立）
-            pickupTime, unitPrice, totalAmount, longStayDiscount,
-            couponDiscount, memberDiscount, discount, membershipDiscount);
+            pickupTime, unitPrice, totalAmount,
+            couponDiscount);
     }
 
     /**
-     * 业务作用：取消待付款订单，释放优惠券和会员权益，刷新看护者容量。
+     * 业务作用：取消待付款订单，释放优惠券，刷新看护者容量。
      * 数据处理：使用乐观锁（WHERE status=PENDING）更新，防止并发取消。
      * 业务规则：1. 校验订单归属 2. 校验订单状态为PENDING 3. 乐观锁更新失败则说明状态已变化
      *
@@ -724,7 +659,6 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException("订单状态已变化，无法取消");
         }
         couponService.releaseForOrder(order.getId_wsh());
-        membershipBenefitService.releaseForOrder(order.getId_wsh());
         order.setStatus_wsh(OrderStatus.CANCELLED);
         refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
@@ -790,7 +724,7 @@ public class OrderServiceImpl implements OrderService {
      *
      * 业务作用：
      * 商家管理员把待分配订单指派给名下某个看护者，指派成功即 confirmed。
-     * 指派前重新执行资质、休假、容量校验——与抢单、自动分配共用同一条校验链。
+     * 指派前重新执行资质、容量校验——与抢单、自动分配共用同一条校验链。
      */
     @Transactional
     @Override
@@ -820,7 +754,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         if (OrderStatus.CONFIRMED.equals(order.getStatus_wsh())) {
-            // 改派：看护者临时请假 / 排班冲突时，商家把订单转给另一位看护者，
+            // 改派：看护者排班冲突时，商家把订单转给另一位看护者，
             // 不必让用户退款重下
             if (order.getKeeper_id_wsh() == null) {
                 throw new BusinessException(400, "订单负责人数据异常，无法改派");
@@ -855,7 +789,6 @@ public class OrderServiceImpl implements OrderService {
         }
         ensureKeeperIntervalCapacity(keeper.getId_wsh(), interval.start(), interval.endExclusive(),
                 order.getId_wsh(), keeper.getMax_pets_wsh(), true);
-        requireKeeperAvailableForKeeper(keeper.getId_wsh(), order);
     }
 
     /**
@@ -902,12 +835,11 @@ public class OrderServiceImpl implements OrderService {
     private boolean confirmPaidOrder(PetOrder order) {
         // 存量订单自动确认：只校验商家存在性。
         // 未来预约开关只约束新订单准入（规则 A）；审核状态变化不影响已分配订单继续履约（规则 B2）；
-        // Keeper 资质 / 容量 / 休假 / 状态校验全部保留。
+        // Keeper 资质 / 容量 / 状态校验全部保留。
         loadMerchantOrThrow(order.getMerchant_id_wsh());
         Keeper keeper = requireFutureBookableKeeper(order.getKeeper_id_wsh());
         validateKeeperQualification(keeper.getId_wsh());
         ensureKeeperCapacityForOrder(order, keeper.getMax_pets_wsh());
-        requireKeeperAvailableForOrder(order);
 
         PetOrder update = new PetOrder();
         update.setStatus_wsh(OrderStatus.CONFIRMED);
@@ -1021,7 +953,7 @@ public class OrderServiceImpl implements OrderService {
         return (double) current / max;
     }
 
-    /** 无人可分配：取消订单并全额退款，释放券与会员权益。 */
+    /** 无人可分配：取消订单并全额退款，释放券。 */
     private void cancelUnassignableOrder(PetOrder order) {
         PetOrder update = new PetOrder();
         update.setStatus_wsh(OrderStatus.CANCELLED);
@@ -1035,7 +967,6 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus_wsh(OrderStatus.CANCELLED);
         refundPaidOrder(order, "unassigned", "订单无人可分配退款");
         couponService.releaseForOrder(order.getId_wsh());
-        membershipBenefitService.releaseForOrder(order.getId_wsh());
         broadcastOrderChange(order);
         orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
         log.warn("订单超时无人可分配，已取消并退款: {}", order.getOrder_no_wsh());
@@ -1065,12 +996,11 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus_wsh(OrderStatus.CANCELLED);
         refundPaidOrder(order, "keeper_invalid", "负责人不可用，订单取消退款");
         couponService.releaseForOrder(order.getId_wsh());
-        membershipBenefitService.releaseForOrder(order.getId_wsh());
         broadcastOrderChange(order);
         log.warn("订单负责人不可用，已取消并全额退款: {}", order.getOrder_no_wsh());
     }
 
-    /** 已支付订单的全额退款 + 平台补贴回冲（拒单与无人可分配共用）。 */
+    /** 已支付订单的全额退款（拒单与无人可分配共用）。 */
     private void refundPaidOrder(PetOrder order, String reason, String description) {
         BigDecimal refundAmount = defaultMoney(order.getFinal_amount_wsh());
         if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
@@ -1079,13 +1009,6 @@ public class OrderServiceImpl implements OrderService {
                     "order", String.valueOf(order.getId_wsh()),
                     reason + ":order:" + order.getId_wsh(),
                     description + " - " + order.getOrder_no_wsh());
-        }
-        BigDecimal subsidy = defaultMoney(order.getPlatform_subsidy_wsh());
-        if (subsidy.compareTo(BigDecimal.ZERO) > 0) {
-            accountingService.debit(accountingService.systemUserId(), subsidy, "subsidy_refund", order.getId_wsh(),
-                    "coupon", String.valueOf(order.getCoupon_id_wsh()),
-                    reason + ":subsidy:" + order.getId_wsh(),
-                    description + "回冲平台补贴 - " + order.getOrder_no_wsh(), null);
         }
     }
 
@@ -1110,7 +1033,6 @@ public class OrderServiceImpl implements OrderService {
         refundPaidOrder(order, "reject", "商家拒单退款");
 
         couponService.releaseForOrder(order.getId_wsh());
-        membershipBenefitService.releaseForOrder(order.getId_wsh());
 
         refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
@@ -1150,7 +1072,7 @@ public class OrderServiceImpl implements OrderService {
             try {
                 accepted = confirmPaidOrder(order);
             } catch (Exception e) {
-                // 负责人已不可用（离职/休假/排满/资质撤销）：必须给出终态，
+                // 负责人已不可用（离职/排满/资质撤销）：必须给出终态，
                 // 否则订单永远停在 paid，用户的钱一直挂在系统账户
                 log.warn("历史订单负责人不可用，取消并退款, 订单={}", order.getOrder_no_wsh(), e);
                 cancelPaidOrderForInvalidKeeper(order);
@@ -1445,25 +1367,6 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /**
-     * 【确认接走（完成订单）】
-     *
-     * 业务作用：
-     * keeper 在宠物实际被接走时输入独立接走码，服务端在此刻固定计费交接时间 T，
-     * 按冻结快照计算实际晚接小时数 H 与补费金额：
-     * - 0 费：直接完成、结算、释放容量；
-     * - 有费：保持「服务中」并创建唯一一笔 night_overtime 补费单，等主人余额支付成功后完成。
-     *
-     * 幂等：
-     * 已确认接走的订单再次提交（网络重试）直接返回原冻结结果，不重新计时、不生成第二笔补费单。
-     * 因此「已确认」分支必须在校验在岗/状态/接走码之前返回。
-     *
-     * 调用链：
-     * OrderController.complete → OrderService.completeOrder
-     * → 参与权限校验 → [已确认则返回原结果] → 在岗/状态/码校验
-     * → 订单行锁重读 → 取一次服务端时间 T → 计算 H/金额 → 落库
-     * → 0 费走共用完成逻辑 / 有费建补费单并绑定
-     */
     @Transactional
     @Override
     public OrderCheckoutDTO completeOrder(Long userId, OrderCompleteRequestDTO request) {
@@ -1482,7 +1385,7 @@ public class OrderServiceImpl implements OrderService {
         }
         assertPickupCode(request.getPickup_code_wsh(), order);
 
-        // 订单行锁后重读：并发重复点击只能有一方固定 T 并建补费单
+        // 订单行锁后重读，防止重复结算
         PetOrder locked = orderMapper.selectByIdForUpdate(order.getId_wsh());
         if (locked == null) {
             throw new BusinessException(404, "订单不存在");
@@ -1494,56 +1397,9 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(400, "当前订单状态无法完成");
         }
         assertPickupCode(request.getPickup_code_wsh(), locked);
-
-        // 取一次服务端时间作为计费交接时刻 T，之后冻结
-        LocalDateTime checkoutAt = LocalDateTime.now();
-        int overtimeHours = 0;
-        BigDecimal overtimeAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        if (BookingUnit.NIGHT.equals(BookingUnit.normalize(locked.getBilling_unit_wsh()))) {
-            // 只读下单时冻结的夜价与锚点，绝不回读当前服务价（商家改价不影响原单）
-            NightPricingRule rule = orderSnapshotService.requireNightPricingRule(locked.getId_wsh());
-            overtimeHours = OrderPricing.overtimeHours(rule.freeCheckoutUntil(), checkoutAt);
-            overtimeAmount = OrderPricing.overtimeAmount(rule.nightPrice(), overtimeHours);
-        }
-
-        PetOrder update = new PetOrder();
-        update.setCheckout_confirmed_at_wsh(checkoutAt);
-        update.setOvertime_hours_wsh(overtimeHours);
-        update.setOvertime_amount_wsh(overtimeAmount);
-        int updated = orderMapper.update(update, new LambdaUpdateWrapper<PetOrder>()
-                .eq(PetOrder::getId_wsh, locked.getId_wsh())
-                .eq(PetOrder::getStatus_wsh, OrderStatus.IN_PROGRESS)
-                .isNull(PetOrder::getCheckout_confirmed_at_wsh));
-        if (updated == 0) {
-            // 并发下另一方已完成首次确认：返回对方的冻结结果
-            PetOrder latest = orderMapper.selectById(locked.getId_wsh());
-            if (latest != null && latest.getCheckout_confirmed_at_wsh() != null) {
-                return buildCheckoutResult(latest);
-            }
-            throw new BusinessException(400, "订单状态已变化，无法确认接走");
-        }
-        locked.setCheckout_confirmed_at_wsh(checkoutAt);
-        locked.setOvertime_hours_wsh(overtimeHours);
-        locked.setOvertime_amount_wsh(overtimeAmount);
-
-        if (overtimeAmount.compareTo(BigDecimal.ZERO) <= 0) {
-            // 免费接走：直接完成、结算、释放容量
-            finishOrder(locked);
-            return buildCheckoutResult(locked);
-        }
-
-        // 有补费：创建唯一一笔补费单并绑定；订单保持服务中，等主人余额支付
-        Payment overtimePayment = createOvertimePayment(locked, overtimeAmount);
-        PetOrder bind = new PetOrder();
-        bind.setId_wsh(locked.getId_wsh());
-        bind.setOvertime_payment_id_wsh(overtimePayment.getId_wsh());
-        orderMapper.updateById(bind);
-        locked.setOvertime_payment_id_wsh(overtimePayment.getId_wsh());
-        broadcastOrderChange(locked);
-        OrderCheckoutDTO dto = buildCheckoutResult(locked);
-        dto.setOvertime_pay_no_wsh(overtimePayment.getPay_no_wsh());
-        dto.setCompleted_wsh(false);
-        return dto;
+        // 接走时间与完成状态在同一次条件更新中固定，重复请求不会再次结算。
+        finishOrder(locked);
+        return buildCheckoutResult(locked);
     }
 
     /**
@@ -1559,52 +1415,19 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /**
-     * 组装接走结果：已完成返回 completed=true；已确认但仍在等补费返回 false + 补费单号。
-     */
     private OrderCheckoutDTO buildCheckoutResult(PetOrder order) {
         OrderCheckoutDTO dto = new OrderCheckoutDTO();
         dto.setCheckout_confirmed_at_wsh(order.getCheckout_confirmed_at_wsh());
-        dto.setOvertime_hours_wsh(order.getOvertime_hours_wsh() == null ? 0 : order.getOvertime_hours_wsh());
-        dto.setOvertime_amount_wsh(defaultMoney(order.getOvertime_amount_wsh()));
         dto.setCompleted_wsh(OrderStatus.COMPLETED.equals(order.getStatus_wsh()));
-        if (order.getOvertime_payment_id_wsh() != null) {
-            Payment payment = paymentMapper.selectById(order.getOvertime_payment_id_wsh());
-            if (payment != null) {
-                dto.setOvertime_pay_no_wsh(payment.getPay_no_wsh());
-            }
-        }
         return dto;
     }
 
-    /**
-     * 创建唯一一笔晚接补费支付单（pending，仅余额）。
-     * <p>
-     * 补费单不接受前端自定义金额：金额取自订单冻结的 overtime_amount_wsh。
-     */
-    private Payment createOvertimePayment(PetOrder order, BigDecimal amount) {
-        Payment payment = new Payment();
-        payment.setOrder_id_wsh(order.getId_wsh());
-        payment.setOrder_no_wsh(order.getOrder_no_wsh());
-        payment.setPay_no_wsh("PAY" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase());
-        payment.setAmount_wsh(amount);
-        payment.setMethod_wsh("balance");
-        payment.setPurpose_wsh(PaymentPurpose.NIGHT_OVERTIME);
-        payment.setStatus_wsh("pending");
-        paymentMapper.insert(payment);
-        return payment;
-    }
-
-    /**
-     * 共用完成逻辑：置 COMPLETED、结算、刷新容量、发布完成事件、广播。
-     * <p>
-     * 0 费接走与补费支付成功两条路径都走这里，保证结算与事件只发生一次。
-     */
     private void finishOrder(PetOrder order) {
         LocalDateTime completedAt = LocalDateTime.now();
         PetOrder update = new PetOrder();
         update.setStatus_wsh(OrderStatus.COMPLETED);
         update.setCompleted_at_wsh(completedAt);
+        update.setCheckout_confirmed_at_wsh(completedAt);
         int updated = orderMapper.update(update, new LambdaUpdateWrapper<PetOrder>()
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, OrderStatus.IN_PROGRESS));
@@ -1613,54 +1436,13 @@ public class OrderServiceImpl implements OrderService {
         }
         order.setStatus_wsh(OrderStatus.COMPLETED);
         order.setCompleted_at_wsh(completedAt);
+        order.setCheckout_confirmed_at_wsh(completedAt);
         settleOrderToMerchant(order);
         refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         publishCompletedEvent(order);
         broadcastOrderChange(order);
     }
 
-    /**
-     * 【晚接补费支付成功回调（供支付模块调用）】
-     *
-     * 业务作用：
-     * 补费支付成功后，把补费金额一次性累计进订单的三个金额字段，并完成订单。
-     * 这是 OrderService 提供给 PaymentService 的受控内部方法，不暴露为 HTTP 接口。
-     *
-     * 幂等：
-     * 只有「服务中」且补费单号匹配时才累计；订单已完成直接返回，不会重复累计或重复结算。
-     *
-     * @param orderId   订单ID
-     * @param paymentId 补费支付单ID
-     */
-    @Transactional
-    @Override
-    public void applyOvertimePayment(Long orderId, Long paymentId) {
-        PetOrder order = orderMapper.selectByIdForUpdate(orderId);
-        if (order == null) {
-            throw new BusinessException(404, "订单不存在");
-        }
-        if (!paymentId.equals(order.getOvertime_payment_id_wsh())) {
-            throw new BusinessException(400, "补费支付单与订单不匹配");
-        }
-        if (OrderStatus.COMPLETED.equals(order.getStatus_wsh())) {
-            // 已完成：幂等返回，不重复累计
-            return;
-        }
-        if (!OrderStatus.IN_PROGRESS.equals(order.getStatus_wsh())) {
-            throw new BusinessException(400, "当前订单状态无法结算补费");
-        }
-        BigDecimal overtime = defaultMoney(order.getOvertime_amount_wsh());
-        PetOrder update = new PetOrder();
-        update.setId_wsh(order.getId_wsh());
-        update.setTotal_amount_wsh(defaultMoney(order.getTotal_amount_wsh()).add(overtime));
-        update.setFinal_amount_wsh(defaultMoney(order.getFinal_amount_wsh()).add(overtime));
-        update.setSettlement_amount_wsh(defaultMoney(order.getSettlement_amount_wsh()).add(overtime));
-        orderMapper.updateById(update);
-        order.setTotal_amount_wsh(update.getTotal_amount_wsh());
-        order.setFinal_amount_wsh(update.getFinal_amount_wsh());
-        order.setSettlement_amount_wsh(update.getSettlement_amount_wsh());
-        finishOrder(order);
-    }
 
     /**
      * 【手动更新订单状态（实现）】
@@ -1692,7 +1474,6 @@ public class OrderServiceImpl implements OrderService {
         if (BOOKING_STATUSES.contains(status)) {
             Keeper keeper = keeperMapper.selectById(order.getKeeper_id_wsh());
             ensureKeeperCapacityForOrder(order, keeper != null ? keeper.getMax_pets_wsh() : null);
-            requireKeeperAvailableForOrder(order);
         }
         String previousStatus = order.getStatus_wsh();
         // 防御性检查前置：转移表只允许 confirmed→received→in_progress，
@@ -1961,20 +1742,6 @@ public class OrderServiceImpl implements OrderService {
         return price.multiply(BigDecimal.valueOf(quantity));
     }
 
-    /**
-     * 【折扣适用天数（静态辅助）】
-     *
-     * 业务作用：
-     * 按夜订单按预订夜数（quantity）享受长住折扣；session/hour 单次服务
-     * 不因小时数放大折扣档位，固定按 1 天判定，避免虚构多日优惠。
-     *
-     * @param unit     计费单位
-     * @param quantity 计费数量
-     * @return 折扣判定天数
-     */
-    static int resolveDiscountDays(String unit, int quantity) {
-        return BookingUnit.NIGHT.equals(BookingUnit.normalize(unit)) ? quantity : 1;
-    }
 
     /**
      * 加载可下单服务（产品预订必填）。
@@ -2036,28 +1803,6 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /**
-     * 长住折扣：按「折扣判定天数」计算金额。
-     * <ul>
-     *   <li>30 天及以上：10%</li>
-     *   <li>7..29 天：5%</li>
-     *   <li>不足 7 天：不打折</li>
-     * </ul>
-     * 按夜订单的判定天数 = 预订夜数 N（提前加收的一夜不参与档位）。
-     *
-     * @param totalAmount 折扣前金额
-     * @param days        折扣判定天数
-     * @return 折扣金额，不满足条件返回 0
-     */
-    BigDecimal calculateDiscount(BigDecimal totalAmount, int days) {
-        if (days >= 30) {
-            return totalAmount.multiply(BigDecimal.valueOf(0.1));
-        }
-        if (days >= 7) {
-            return totalAmount.multiply(BigDecimal.valueOf(0.05));
-        }
-        return BigDecimal.ZERO;
-    }
 
     /**
      * session/hour 模式必须提交开始槽位（来自可用性接口）。
@@ -2145,7 +1890,7 @@ public class OrderServiceImpl implements OrderService {
      * 候选集 = (日期窗口相交的预约单) ∪ (已接收/服务中且未完成的在店单)。
      * 超过上限时明确失败，不允许静默截断。
      */
-    private List<PetOrder> loadOccupancyCandidates(Long keeperId,
+    private List<PetOrder> loadOccupancyCandidates(Long keeperId, Long petId,
                                                    LocalDateTime start, LocalDateTime end,
                                                    Long excludeOrderId) {
         LocalDate startDate = start.toLocalDate();
@@ -2154,7 +1899,8 @@ public class OrderServiceImpl implements OrderService {
         if (keeperId != null) {
             wrapper.eq(PetOrder::getKeeper_id_wsh, keeperId);
         }
-        wrapper.in(PetOrder::getStatus_wsh, BOOKING_STATUSES)
+        wrapper.eq(petId != null, PetOrder::getPet_id_wsh, petId)
+                .in(PetOrder::getStatus_wsh, BOOKING_STATUSES)
                 .and(w -> w
                         .and(x -> x.lt(PetOrder::getStart_date_wsh, endDate)
                                 .ge(PetOrder::getEnd_date_wsh, startDate))
@@ -2189,7 +1935,7 @@ public class OrderServiceImpl implements OrderService {
         if (lockRow) {
             keeperMapper.selectByIdForUpdate(keeperId);
         }
-        List<PetOrder> candidates = loadOccupancyCandidates(keeperId, start, end, excludeOrderId);
+        List<PetOrder> candidates = loadOccupancyCandidates(keeperId, null, start, end, excludeOrderId);
         List<OrderOccupancy.Interval> existing = new ArrayList<>(candidates.size());
         for (PetOrder order : candidates) {
             existing.add(OrderOccupancy.intervalOf(order));
@@ -2204,7 +1950,7 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 解析按夜寄养的预订夜数 N：必须为正整数且不超过最大夜数上限。
      * <p>
-     * N 是「预订事实」，与提前送达加收的一夜、实际晚接小时数都是不同含义。
+     * N 是「预订事实」，与实际交接时长都是不同含义。
      */
     private int resolveNightCount(OrderCreateRequestDTO request) {
         Integer nights = request.getQuantity_wsh();
@@ -2267,34 +2013,6 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    /**
-     * 休假校验：KeeperLeaveService 的契约是右开区间 [start, endExclusive)。
-     * <p>
-     * 只有 session/hour 的 end_date 是排他边界（= start+1）；
-     * boarding 与 day 的 end_date 是最后一个服务日（闭区间），需要 +1 天。
-     */
-    private void requireKeeperAvailableForOrder(PetOrder order) {
-        requireKeeperAvailableForKeeper(order.getKeeper_id_wsh(), order);
-    }
-
-    /** 指定看护者的休假校验（分配环节订单上还没有 keeper_id，需要显式传入候选人）。 */
-    private void requireKeeperAvailableForKeeper(Long keeperId, PetOrder order) {
-        LocalDate endExclusive = leaveEndExclusive(order);
-        if (keeperId == null || order.getStart_date_wsh() == null || endExclusive == null) {
-            return;
-        }
-        keeperLeaveService.requireKeeperAvailable(keeperId, order.getStart_date_wsh(), endExclusive);
-    }
-
-    /** 休假校验所需的右开端点；日期缺失时返回 null（与 hasLeaveOverlap 的宽松语义一致）。 */
-    private static LocalDate leaveEndExclusive(PetOrder order) {
-        if (order.getEnd_date_wsh() == null) {
-            return null;
-        }
-        String mode = BookingUnit.bookingMode(BookingUnit.normalize(order.getBilling_unit_wsh()));
-        boolean slotUnit = BookingUnit.MODE_SLOT.equals(mode);
-        return slotUnit ? order.getEnd_date_wsh() : order.getEnd_date_wsh().plusDays(1);
-    }
 
     /**
      * 按订单自身的占用区间做容量校验。
@@ -2390,86 +2108,27 @@ public class OrderServiceImpl implements OrderService {
         throw new BusinessException(403, "无权限操作此订单");
     }
 
-    /**
-     * Strict access check that ensures the user is <em>exactly</em> the keeper
-     * assigned to this order. Used for operations that only the designated keeper
-     * can perform (e.g., acceptOrder).
-     *
-     * @param order  the order to check
-     * @param keeper the keeper entity (must match the order's keeper_id)
-     * @param userId the user ID trying to act
-     * @throws BusinessException if the user is not the assigned keeper (403)
-     */
-        /**
-     * Transfers the settlement amount from the system account to the merchant's
-     * account upon order completion. The settlement amount is determined by
-     * {@link #settlementAmount}. Throws if the merchant or its user ID cannot be resolved.
-     *
-     * @param order the completed order to settle
-     * @throws BusinessException if the merchant or merchant user ID is not found,
-     *                           or the settlement amount is not positive
-     */
+    /** 结算使用下单时冻结的实付金额。满减覆盖全额时无需转账。 */
     private void settleOrderToMerchant(PetOrder order) {
         Merchant merchant = merchantMapper.selectById(order.getMerchant_id_wsh());
         if (merchant == null || merchant.getUser_id_wsh() == null) {
             throw new BusinessException(400, "无法确定订单结算商家");
         }
+        BigDecimal amount = order.getSettlement_amount_wsh() != null
+                ? order.getSettlement_amount_wsh() : order.getFinal_amount_wsh();
+        if (amount == null || amount.signum() < 0) throw new BusinessException(400, "订单结算金额异常");
+        if (amount.signum() == 0) return;
         accountingService.transfer(accountingService.systemUserId(), merchant.getUser_id_wsh(),
-                settlementAmount(order), "settlement", order.getId_wsh(),
+                amount, "settlement", order.getId_wsh(),
                 "order", String.valueOf(order.getId_wsh()),
                 "settlement:order:" + order.getId_wsh(),
                 "订单完成结算 - " + order.getOrder_no_wsh());
     }
 
-    /**
-     * Returns the settlement amount for an order, defaulting to the settlement_amount_wsh
-     * field, or falling back to final_amount_wsh. The amount must be positive.
-     *
-     * @param order the order to compute settlement for
-     * @return the positive settlement amount
-     * @throws BusinessException if the resolved amount is zero or negative
-     */
-    private BigDecimal settlementAmount(PetOrder order) {
-        BigDecimal amount = order.getSettlement_amount_wsh();
-        if (amount == null) {
-            amount = order.getFinal_amount_wsh();
-        }
-        amount = defaultMoney(amount);
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessException(400, "订单结算金额必须大于0");
-        }
-        return amount;
-    }
-
-    /**
-     * 业务作用：把 null 金额视为 0，避免后续运算空指针。
-     * 数据处理：null 返回 BigDecimal.ZERO，否则原值返回。
-     * 业务规则：不改变金额精度。
-     * 注意事项：与 money() 不同，这里不做 setScale，两位小数由调用方自行保证。
-     */
     private BigDecimal defaultMoney(BigDecimal amount) {
         return amount == null ? BigDecimal.ZERO : amount;
     }
 
-    /**
-     * 业务作用：把优惠券与会员折扣的明细快照合并成一个促销快照字符串。
-     * 业务规则：入参为 null 时对应字段写 null，会员折扣额缺省为 0。
-     * 异常情况：序列化异常时回退返回券快照字符串，券也为 null 则返回 "{}"。
-     * 注意事项：异常回退路径返回的是券快照本身而非合并结构，读取方需容忍结构差异。
-     */
-    private String toPromotionSnapshot(CouponDiscountResult couponDiscount, MembershipDiscountDTO membershipDiscount) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("coupon_wsh", couponDiscount == null ? null : couponDiscount.getSnapshot_wsh());
-        data.put("membership_wsh", membershipDiscount == null ? null : membershipDiscount.getSnapshot_wsh());
-        data.put("membership_discount_wsh", membershipDiscount == null
-                ? BigDecimal.ZERO
-                : defaultMoney(membershipDiscount.getMembership_discount_wsh()));
-        try {
-            return objectMapper.writeValueAsString(data);
-        } catch (Exception e) {
-            return couponDiscount == null ? "{}" : couponDiscount.getSnapshot_wsh();
-        }
-    }
 
     /**
      * Batch-enriches a list of PetOrder entities into enriched OrderDTOs.
@@ -2492,39 +2151,17 @@ public class OrderServiceImpl implements OrderService {
         Map<Long, com.pet.order.dto.OrderSnapshotDTO> snapshotMap =
                 orderSnapshotService.findDTOMapByOrderIds(collectIds(orders, PetOrder::getId_wsh));
         Set<Long> ratedOrderIds = new HashSet<>(ratingMapper.selectOrderIdsWithRatings(collectIds(orders, PetOrder::getId_wsh)));
-        Map<Long, Payment> overtimePayments = loadOvertimePayments(orders);
         return orders.stream()
                 .map(order -> {
                     OrderDTO dto = toDTO(order);
                     fillDTO(dto, order, serviceMap, userMap, petMap, keeperMap, merchantMap);
                     dto.setSnapshot_wsh(snapshotMap.get(order.getId_wsh()));
                     dto.setHas_feedback_wsh(ratedOrderIds.contains(order.getId_wsh()));
-                    Payment overtimePayment = order.getOvertime_payment_id_wsh() == null
-                            ? null : overtimePayments.get(order.getOvertime_payment_id_wsh());
-                    if (overtimePayment != null) {
-                        dto.setOvertime_pay_no_wsh(overtimePayment.getPay_no_wsh());
-                        dto.setOvertime_payment_status_wsh(overtimePayment.getStatus_wsh());
-                    }
                     return dto;
                 })
                 .collect(Collectors.toList());
     }
 
-    /** 批量加载晚接补费支付单，供列表/详情展示「待补费」与支付状态。 */
-    private Map<Long, Payment> loadOvertimePayments(List<PetOrder> orders) {
-        Set<Long> paymentIds = orders.stream()
-                .map(PetOrder::getOvertime_payment_id_wsh)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        if (paymentIds.isEmpty()) {
-            return Map.of();
-        }
-        List<Payment> payments = paymentMapper.selectBatchIds(paymentIds);
-        if (payments == null || payments.isEmpty()) {
-            return Map.of();
-        }
-        return payments.stream().collect(Collectors.toMap(Payment::getId_wsh, Function.identity(), (a, b) -> a));
-    }
 
     // 批量获取id
     /**
@@ -2724,7 +2361,7 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 如果订单仍处于 PENDING 状态且创建时间早于截止时间，则取消该订单。
-     * 同时释放已锁定的优惠券和会员权益。若订单为 null、不是 PENDING 状态、
+     * 同时释放已锁定的优惠券。若订单为 null、不是 PENDING 状态、
      * 或创建时间晚于截止时间，则静默跳过。
      *
      * @param order  待判断并可能取消的订单
@@ -2748,7 +2385,6 @@ public class OrderServiceImpl implements OrderService {
             return false;
         }
         couponService.releaseForOrder(order.getId_wsh());
-        membershipBenefitService.releaseForOrder(order.getId_wsh());
         order.setStatus_wsh(OrderStatus.CANCELLED);
         refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
@@ -2831,12 +2467,12 @@ public class OrderServiceImpl implements OrderService {
     }
     /**
      * 无写副作用：
-     * 不插订单、不锁优惠券、不锁会员权益、不发 SSE 广播、不排支付超时定时器。
+     * 不插订单、不锁优惠券、不发 SSE 广播、不排支付超时定时器。
      *
      * 业务作用：返回与真实下单完全一致的金额明细与时间语义，前端据此展示，不再自行实现一套计价。
      * 异常情况：参数非法、服务下架、价格变更、时间冲突等与下单完全相同的业务异常会原样抛出， 前端可据此在提交前提示用户，而不是等到提交才失败。
      *
-     * @param ownerId 当前登录用户（用于优惠券/会员折扣预览，不写库）
+     * @param ownerId 当前登录用户（用于优惠券预览，不写库）
      * @param request 预览请求（与下单请求同构，但不要求紧急联系人）
      * @return 金额明细与规范化后的服务时间
      */
@@ -2850,29 +2486,18 @@ public class OrderServiceImpl implements OrderService {
         dto.setDuration_minutes_wsh(q.durationMinutes());
         dto.setUnit_price_wsh(q.unitPrice());
         dto.setTotal_amount_wsh(q.totalAmount());
-        dto.setLong_stay_discount_wsh(q.longStayDiscount());
         dto.setCoupon_discount_wsh(q.couponDiscount());
-        dto.setMembership_discount_wsh(q.memberDiscount());
-        dto.setPlatform_subsidy_wsh(q.platformSubsidy());
-        dto.setDiscount_wsh(q.discount());
+        dto.setDiscount_wsh(q.couponDiscount());
         dto.setFinal_amount_wsh(q.finalAmount());
         dto.setStart_date_wsh(q.startDate());
         dto.setEnd_date_wsh(q.endDate());
         dto.setDelivery_time_wsh(q.deliveryTime());
         dto.setPickup_time_wsh(q.pickupTime());
         dto.setCoupon_id_wsh(q.coupon().getUser_coupon_id_wsh());
-        dto.setMembership_id_wsh(q.membership().getMembership_id_wsh());
         if (q.isNight()) {
-            // 按夜计价：本次预付 = 夜费 + 提前费；晚接费只给预估，实际接走时结算
             dto.setBooked_nights_wsh(q.quantity());
-            dto.setEarly_extra_nights_wsh(OrderPricing.earlyExtraNights(q.early()));
-            dto.setEarly_extra_hours_wsh(OrderPricing.earlyExtraHours(q.early()));
-            dto.setEarly_amount_wsh(OrderPricing.earlyAmount(q.unitPrice(), q.quantity(), q.early()));
             dto.setStandard_checkout_at_wsh(q.standardCheckoutAt());
             dto.setFree_checkout_until_wsh(q.freeCheckoutUntil());
-            int estimatedHours = OrderPricing.overtimeHours(q.freeCheckoutUntil(), q.pickupTime());
-            dto.setEstimated_overtime_hours_wsh(estimatedHours);
-            dto.setEstimated_overtime_amount_wsh(OrderPricing.overtimeAmount(q.unitPrice(), estimatedHours));
         }
         return dto;
     }
@@ -3195,7 +2820,7 @@ public class OrderServiceImpl implements OrderService {
      * 报价结果：quoteOrder 的唯一输出。
      * <p>
      * 字段全部为「校验后的时间语义 + 最终金额」，不含任何实体写操作。
-     * 用 record 是为了让 doCreateOrder 与 previewOrder 不可能拿到不一致的中间值。
+     * 用 record 是为了让 createOrder 与 previewOrder 不可能拿到不一致的中间值。
      */
     private record Quote(
             Pet pet,    // 宠物
@@ -3204,7 +2829,6 @@ public class OrderServiceImpl implements OrderService {
             String unit,    // 计价单位
             int quantity,    // 下单数量（night=预订夜数 N）
             int durationMinutes,    // 持续分钟
-            Duration early,    // 提前送达时长 E（night 用）
             LocalDate startDate,    // 开始日期
             LocalDate endDate,    // 结束日期
             LocalDateTime deliveryTime,    // 照护开始时间
@@ -3213,11 +2837,7 @@ public class OrderServiceImpl implements OrderService {
             LocalDateTime pickupTime,    // 照护结束时间
             BigDecimal unitPrice,    // 单价
             BigDecimal totalAmount,    // 总金额
-            BigDecimal longStayDiscount,    // 长住折扣
-            CouponDiscountResult coupon,    // 券折扣
-            BigDecimal memberDiscount,    // 会员折扣
-            BigDecimal discount,    // 折扣
-            MembershipDiscountDTO membership    // 会员折扣
+            CouponDiscountResult coupon
     ) {
 
         /** 是否按夜计价的订单。 */
@@ -3230,7 +2850,7 @@ public class OrderServiceImpl implements OrderService {
             return isNight() ? OrderPricing.standardCheckoutAt(startDate, quantity) : null;
         }
 
-        /** 免费接走截止 G = O+30 分钟（仅 night 有意义）。 */
+        /** 默认接走时间 G = O+30 分钟（仅 night 有意义）。 */
         LocalDateTime freeCheckoutUntil() {
             return isNight() ? OrderPricing.freeCheckoutUntil(startDate, quantity) : null;
         }
@@ -3241,25 +2861,8 @@ public class OrderServiceImpl implements OrderService {
                     ? BigDecimal.ZERO : coupon.getCoupon_discount_wsh();
         }
 
-        /** 平台补贴 = 券补贴 + 会员折扣；商家结算不受影响。 */
-        BigDecimal platformSubsidy() {
-            BigDecimal couponSubsidy = coupon == null || coupon.getPlatform_subsidy_wsh() == null
-                    ? BigDecimal.ZERO : coupon.getPlatform_subsidy_wsh();
-            return couponSubsidy.add(memberDiscount == null ? BigDecimal.ZERO : memberDiscount);
-        }
-
-        /**
-         * 实付金额。
-         * <p>
-         * 会员折扣结果缺失时回退到「券后金额」，而不是静默写 0 元——
-         * 0 元实付的订单仍然可以支付，会直接造成资损。
-         */
         BigDecimal finalAmount() {
-            if (membership != null && membership.getFinal_amount_wsh() != null) {
-                return membership.getFinal_amount_wsh();
-            }
-            return coupon == null || coupon.getFinal_amount_wsh() == null
-                    ? BigDecimal.ZERO : coupon.getFinal_amount_wsh();
+            return totalAmount.subtract(couponDiscount());
         }
     }
 }

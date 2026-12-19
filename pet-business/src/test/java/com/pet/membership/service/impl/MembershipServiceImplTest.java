@@ -1,6 +1,5 @@
 package com.pet.membership.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.BusinessException;
 import com.pet.membership.dto.UserMembershipDTO;
 import com.pet.membership.entity.MemberPlan;
@@ -14,7 +13,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +33,7 @@ class MembershipServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new MembershipServiceImpl(userMembershipMapper, memberPlanMapper, new ObjectMapper());
+        service = new MembershipServiceImpl(userMembershipMapper, memberPlanMapper);
     }
 
     @Test
@@ -48,7 +46,6 @@ class MembershipServiceImplTest {
         assertEquals("inactive", dto.getStatus_wsh());
         assertFalse(dto.getActive_wsh());
         assertEquals(0L, dto.getRemaining_days_wsh());
-        assertEquals(BigDecimal.ONE, dto.getDiscount_rate_wsh());
     }
 
     @Test
@@ -84,7 +81,6 @@ class MembershipServiceImplTest {
         membership.setStatus_wsh("active");
         membership.setStarted_at_wsh(LocalDateTime.now().minusDays(30));
         membership.setExpires_at_wsh(LocalDateTime.now().plusDays(10));
-        membership.setBenefit_snapshot_wsh("{\"plan_name_wsh\":\"Snapshot Gold\",\"discount_rate_wsh\":0.80}");
         return membership;
     }
 
@@ -92,7 +88,6 @@ class MembershipServiceImplTest {
         MemberPlan plan = new MemberPlan();
         plan.setId_wsh(8L);
         plan.setName_wsh("Gold Month");
-        plan.setDiscount_rate_wsh(new BigDecimal("0.90"));
         return plan;
     }
 }

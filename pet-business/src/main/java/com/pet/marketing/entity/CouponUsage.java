@@ -17,7 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * 优惠券使用记录实体，映射 {@code coupon_usage_wsh} 表，记录每张优惠券被实际使用时的详细快照。
- * <p>包含关联的用户优惠券、模板、订单信息以及实际优惠金额和承担方。
+ * <p>包含关联的用户优惠券、模板、订单信息以及实际优惠金额。
  * 作为对账和审计的不可变历史记录。</p>
  * <p>
  * 注意：持久化映射只说明字段与数据库列对应，并不代表这些字段可由前端直接修改；
@@ -39,7 +39,7 @@ public class CouponUsage {
     private Long id_wsh;
 
     /**
-     * 被核销的用户优惠券ID，DB 建有唯一约束（来源：01-entity.md §四），防止一张券重复核销。
+     * 被核销的用户优惠券ID，与订单 ID 组成唯一键，防止同笔订单重复核销。
      * 约束类型：HARD（DB bigint NOT NULL，无默认值）。
      * 数据来源：服务端核销时写入；客户端不应直接指定。
      */
@@ -85,14 +85,6 @@ public class CouponUsage {
      */
     @Schema(description = "优惠金额")
     private BigDecimal discount_amount_wsh;
-
-    /**
-     * 优惠成本承担方。权威 DDL 默认 platform；其他取值未见权威报告列明，具体取值以业务代码为准，待确认。
-     * 约束类型：HARD（DB varchar(20) NOT NULL，无 CHECK）。
-     * 数据来源：服务端按券归属写入；客户端不应直接指定。
-     */
-    @Schema(description = "承担方")
-    private String funding_party_wsh;
 
     /**
      * 核销记录状态。权威 DDL 默认 used，写入用 CouponServiceImpl.STATUS_USED（来源：04-status.md §18.3）；

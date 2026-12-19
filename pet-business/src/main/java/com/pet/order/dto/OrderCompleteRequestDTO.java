@@ -23,25 +23,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class OrderCompleteRequestDTO {
-    /**
-     * 用途：订单号
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:653）
-     * 必填性：HARD：@NotBlank 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：非空
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：缺→400
-     */
+    /** 约束：注解强制 + Service 后续校验；非法处理：缺→400 */
     @Schema(description = "订单号")
     @NotBlank(message = "订单号不能为空")
     private String order_no_wsh;
-    /**
-     * 用途：独立接走码（4 位数字）
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:653）
-     * 必填性：HARD：@NotBlank 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：4位数字且等于本单接走码
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：格式/不匹配→400
-     */
+    /** 合法值：4位数字且等于本单接走码；约束：注解强制 + Service 后续校验；非法处理：格式/不匹配→400 */
     @Schema(description = "独立接走码（4 位数字）")
     @NotBlank(message = "接走码不能为空")
     private String pickup_code_wsh;

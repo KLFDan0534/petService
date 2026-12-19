@@ -6,7 +6,6 @@ import com.pet.boarding.dto.ServiceCategoryCreateRequestDTO;
 import com.pet.boarding.dto.ServiceCategoryDTO;
 import com.pet.boarding.dto.ServiceCategoryUpdateRequestDTO;
 import com.pet.boarding.entity.ServiceCategory;
-import com.pet.boarding.vo.ServiceCategoryTreeVO;
 import com.pet.boarding.mapper.ServiceCategoryMapper;
 import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.ServiceCategoryService;
@@ -15,9 +14,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 服务分类管理服务实现。
@@ -36,51 +33,6 @@ public class ServiceCategoryServiceImpl implements ServiceCategoryService {
     public ServiceCategoryServiceImpl(ServiceCategoryMapper categoryMapper, ServiceItemMapper serviceItemMapper) {
         this.categoryMapper = categoryMapper;
         this.serviceItemMapper = serviceItemMapper;
-    }
-
-    /**
-     * 业务作用：获取所有已启用服务分类的树形结构。
-     * 业务规则：仅返回已启用分类；按 sort 和 id 升序排列。
-     */
-    @Override
-    @Cacheable(value = "service-category", key = "'tree:ALL'")
-    public List<ServiceCategoryTreeVO> getTree() {
-        List<ServiceCategory> all = categoryMapper.selectList(
-                new LambdaQueryWrapper<ServiceCategory>()
-                        .eq(ServiceCategory::getStatus_wsh, 1)
-                        .orderByAsc(ServiceCategory::getSort_order_wsh)
-                        .orderByAsc(ServiceCategory::getId_wsh));
-        // 以 parent_id 为 0 或空作为根节点
-        List<ServiceCategory> roots = all.stream().filter(c -> c.getParent_id_wsh() == null || c.getParent_id_wsh() == 0).collect(Collectors.toList());
-        List<ServiceCategoryTreeVO> tree = new ArrayList<>();
-        for (ServiceCategory root : roots) {
-            tree.add(buildTreeNode(root, all));
-        }
-        return tree;
-    }
-
-    /**
-     * 递归构建分类树节点。
-     *
-     * @param node 当前分类节点
-     * @param all  全部分类列表（用于快速查找子节点）
-     * @return 树节点VO
-     */
-    private ServiceCategoryTreeVO buildTreeNode(ServiceCategory node, List<ServiceCategory> all) {
-        ServiceCategoryTreeVO vo = new ServiceCategoryTreeVO();
-        vo.setId_wsh(node.getId_wsh());
-        vo.setParent_id_wsh(node.getParent_id_wsh());
-        vo.setName_wsh(node.getName_wsh());
-        vo.setCode_wsh(node.getCode_wsh());
-        vo.setSort_order_wsh(node.getSort_order_wsh());
-        vo.setStatus_wsh(node.getStatus_wsh());
-        // 内存中全量匹配子节点，避免递归查库
-        for (ServiceCategory child : all) {
-            if (child.getParent_id_wsh() != null && child.getParent_id_wsh().equals(node.getId_wsh())) {
-                vo.getChildren().add(buildTreeNode(child, all));
-            }
-        }
-        return vo;
     }
 
     /**

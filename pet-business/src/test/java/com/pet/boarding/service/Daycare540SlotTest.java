@@ -56,7 +56,6 @@ class Daycare540SlotTest {
     @Mock private KeeperMapper keeperMapper;
     @Mock private OrderMapper orderMapper;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private QualificationService qualificationService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
@@ -65,7 +64,7 @@ class Daycare540SlotTest {
     @BeforeEach
     void setUp() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
-                keeperMapper, orderMapper, businessHoursService, resolver, keeperLeaveService,
+                keeperMapper, orderMapper, businessHoursService, resolver,
                 qualificationService, SLOT_MINUTES, 91);
     }
 

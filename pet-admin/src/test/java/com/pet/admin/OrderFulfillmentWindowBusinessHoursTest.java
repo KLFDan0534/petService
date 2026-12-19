@@ -1,25 +1,21 @@
 package com.pet.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.BusinessHours;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
-import com.pet.boarding.mapper.BusinessHoursMapper;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.mapper.OrderMapper;
@@ -32,7 +28,6 @@ import com.pet.pet.entity.Pet;
 import com.pet.pet.mapper.PetMapper;
 import com.pet.qualification.dto.QualificationDTO;
 import com.pet.qualification.service.QualificationService;
-import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,9 +37,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -75,9 +68,7 @@ class OrderFulfillmentWindowBusinessHoursTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
@@ -165,12 +156,11 @@ class OrderFulfillmentWindowBusinessHoursTest {
 
     private OrderServiceImpl orderService() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     /** Stubs the entity lookups needed before validateFulfillmentWindow executes. */

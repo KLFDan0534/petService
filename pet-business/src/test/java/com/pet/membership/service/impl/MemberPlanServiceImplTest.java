@@ -1,6 +1,7 @@
 package com.pet.membership.service.impl;
 
 import com.pet.common.BusinessException;
+import com.pet.marketing.service.CouponService;
 import com.pet.membership.dto.MemberPlanCreateRequestDTO;
 import com.pet.membership.entity.MemberPlan;
 import com.pet.membership.mapper.MemberPlanMapper;
@@ -29,6 +30,7 @@ class MemberPlanServiceImplTest {
     @Mock private UserMembershipMapper userMembershipMapper;
     @Mock private MembershipOrderMapper membershipOrderMapper;
 
+    @Mock private CouponService couponService;
     private MemberPlanServiceImpl service;
 
     @BeforeEach
@@ -37,18 +39,18 @@ class MemberPlanServiceImplTest {
                 memberPlanMapper,
                 userMembershipMapper,
                 membershipOrderMapper,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                couponService);
     }
 
     @Test
-    void createPlanNormalizesCodeMoneyRateAndJson() {
+    void createPlanNormalizesCodeMoneyAndStoresGift() {
         when(memberPlanMapper.selectCount(any())).thenReturn(0L);
 
         MemberPlanCreateRequestDTO request = validCreateRequest();
         request.setCode_wsh(" gold_month ");
         request.setPrice_wsh(new BigDecimal("19.995"));
-        request.setDiscount_rate_wsh(new BigDecimal("0.955"));
-        request.setBenefit_config_wsh("{\"discount\":true}");
+        request.setCoupon_template_id_wsh(42L);
+        request.setCoupon_count_wsh(2);
 
         service.createPlan(request);
 
@@ -57,8 +59,8 @@ class MemberPlanServiceImplTest {
         MemberPlan saved = captor.getValue();
         assertEquals("GOLD_MONTH", saved.getCode_wsh());
         assertEquals(new BigDecimal("20.00"), saved.getPrice_wsh());
-        assertEquals(new BigDecimal("0.96"), saved.getDiscount_rate_wsh());
-        assertEquals("{\"discount\":true}", saved.getBenefit_config_wsh());
+        assertEquals(42L, saved.getCoupon_template_id_wsh());
+        assertEquals(2, saved.getCoupon_count_wsh());
         assertEquals(1, saved.getStatus_wsh());
     }
 
@@ -72,10 +74,10 @@ class MemberPlanServiceImplTest {
     }
 
     @Test
-    void createPlanRejectsBrokenJsonConfig() {
+    void createPlanRejectsMoreThanTwoCoupons() {
         when(memberPlanMapper.selectCount(any())).thenReturn(0L);
         MemberPlanCreateRequestDTO request = validCreateRequest();
-        request.setMonthly_coupon_config_wsh("{bad-json");
+        request.setCoupon_count_wsh(3);
 
         assertThrows(BusinessException.class, () -> service.createPlan(request));
 

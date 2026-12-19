@@ -2,7 +2,6 @@ package com.pet.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
@@ -10,7 +9,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -22,7 +20,7 @@ import com.pet.finance.entity.Wallet;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
+import com.pet.system.service.UserService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCompleteRequestDTO;
 import com.pet.order.entity.Payment;
@@ -78,7 +76,7 @@ class FinanceLedgerTest {
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private AccountingService accountingService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
+    @Mock private UserService userService;
     @Mock private MessageSender messageSender;
     @Mock private com.pet.operation.service.NotificationService notificationService;
     @Mock private OrderService orderService;
@@ -94,7 +92,6 @@ class FinanceLedgerTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private QualificationService qualificationService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private BusinessHoursTargetResolver businessHoursTargetResolver;
     @Mock private RatingMapper ratingMapper;
@@ -112,14 +109,12 @@ class FinanceLedgerTest {
                 orderStatusBroadcaster,
                 accountingService,
                 couponService,
-                membershipBenefitService,
+                userService,
                 messageSender,
-                orderService,
-                walletService);
+                orderService);
         refundService = new RefundServiceImpl(refundMapper, orderMapper, accountingService, messageSender, notificationService);
         orderStatusService = new OrderServiceImpl(
                 orderMapper,
-                paymentMapper,
                 petMapper,
                 keeperMapper,
                 merchantMapper,
@@ -133,10 +128,7 @@ class FinanceLedgerTest {
                 messageSender,
                 accountingService,
                 keeperAttendanceService,
-                keeperLeaveService,
                 couponService,
-                membershipBenefitService,
-                new ObjectMapper(),
                 businessHoursService,
                 businessHoursTargetResolver,
                 ratingMapper, serviceCategoryMapper);
@@ -161,7 +153,7 @@ class FinanceLedgerTest {
         when(paymentMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(payment);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
 
-        assertThrows(BusinessException.class, () -> paymentService.pay(OWNER_ID, "PAY-WECHAT"));
+        assertThrows(BusinessException.class, () -> paymentService.pay(OWNER_ID, "PAY-WECHAT", "123456"));
 
         verify(paymentMapper, never()).update(any(Payment.class), any());
         verify(orderMapper, never()).update(any(PetOrder.class), any());
@@ -378,7 +370,6 @@ class FinanceLedgerTest {
         order.setMerchant_id_wsh(50L);
         order.setStatus_wsh(status);
         order.setFinal_amount_wsh(new BigDecimal("80.00"));
-        order.setSettlement_amount_wsh(new BigDecimal("80.00"));
         order.setStart_date_wsh(LocalDate.now().plusDays(1));
         order.setEnd_date_wsh(LocalDate.now().plusDays(3));
         order.setCreated_at_wsh(LocalDateTime.now());

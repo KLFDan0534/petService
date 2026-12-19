@@ -82,15 +82,15 @@ public interface RefundService {
     void approveRefund(Long refundId);
 
     /**
-     * 业务作用：执行已审核通过的退款，从系统账户向宠物主人转账退款金额，同时回冲平台补贴。 完成后订单状态转为REFUNDED。
+     * 业务作用：执行已审核通过的退款，从系统账户向宠物主人转账退款金额。 完成后订单状态转为REFUNDED。
      * 调用链：
      * 管理后台/Controller
      * ↓
      * completeRefund(refundId)
      * ↓
      * 查询退款 → 校验状态/订单 → accountingService.transfer(退款转账)
-     * → accountingService.debit(回冲补贴) → 乐观锁更新退款COMPLETED → 乐观锁更新订单REFUNDED
-     * 业务规则：1. 仅APPROVED状态可完成退款 2. 已完成的订单（COMPLETED）不支持退款 3. 订单必须处于REFUNDING状态 4. 全额退款 + 回冲平台补贴
+     * → 乐观锁更新退款COMPLETED → 乐观锁更新订单REFUNDED
+     * 业务规则：1. 仅APPROVED状态可完成退款 2. 已完成的订单（COMPLETED）不支持退款 3. 订单必须处于REFUNDING状态 4. 全额退款
      *
      * @param refundId 退款ID
      */

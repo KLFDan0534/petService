@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 退款记录实体，映射 refund_wsh 表，记录订单退款申请、审核与打款进度。
  * <p>
  * 退款状态由 RefundStatus 常量 + Service 前置态判断与 CAS 推进；审核通过会同步订单状态，
- * 驳回则回退订单状态。reject_reason_wsh 为迁移 V20261125_001 新增列，权威快照未同步。
+ * 驳回则回退订单状态。
  * <p>
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
  * 字段由服务端经本映射写入，客户端可传性以请求 DTO 与 Service 覆盖逻辑为准。

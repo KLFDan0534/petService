@@ -282,16 +282,6 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
                 .collect(Collectors.toSet());
     }
 
-    /**
-     * 判断是否指定商家的客服（实现）
-     *
-     * 业务作用：判断用户是否为指定商家的已授权客服。
-     * 注意事项：用于权限判断。
-     */
-    @Override
-    public boolean isMerchantCustomerService(Long userId, Long merchantId) {
-        return merchantId != null && getApprovedMerchantIds(userId).contains(merchantId);
-    }
 
     /**
      * 查询指定商家的已授权客服用户ID集合（实现）

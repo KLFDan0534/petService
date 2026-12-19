@@ -247,13 +247,13 @@ public class RefundServiceImpl implements RefundService {
      * 【完成退款执行（实现）】
      *
      * 业务作用：
-     * 执行退款转账：系统→主人转账退款金额 + 回冲平台补贴 + 标记退款COMPLETED + 标记订单REFUNDED + 发送MQ消息通知用户。
+     * 执行退款转账：系统→主人转账退款金额 + 标记退款COMPLETED + 标记订单REFUNDED + 发送MQ消息通知用户。
      *
      * 调用链：
      * RefundService.completeRefund()
      * ↓
      * 查询退款 → 校验状态/订单 → accountingService.transfer(退款)
-     * → accountingService.debit(回冲补贴) → 乐观锁更新退款COMPLETED → 乐观锁更新订单REFUNDED → 发送MQ消息通知用户
+     * → 乐观锁更新退款COMPLETED → 乐观锁更新订单REFUNDED → 发送MQ消息通知用户
      *
      * @param refundId 退款ID
      */
@@ -278,21 +278,8 @@ public class RefundServiceImpl implements RefundService {
         }
 
 
-        // 退款金额口径：refund.amount_wsh 在创建退款单时就已写入 order.final_amount_wsh，
-        // 而 final_amount = settlement_amount - coupon_discount - membership_discount，
-        // 即「用户实付」，这里不能再减 coupon_discount 或 platform_subsidy，
-        // 否则会二次扣减，导致用户少拿钱（platform_subsidy 本身就包含 coupon_discount）。
+        // 退款单已按实付生成，不能再次扣除优惠。
         BigDecimal refundAmount = defaultMoney(refund.getAmount_wsh());
-
-        // 平台补贴是平台在支付时额外注入系统暂存账户的资金（PaymentServiceImpl 的 coupon_subsidy 入账），
-        // 退款时必须单独撤回，不能从用户退款额里扣——那是用户实付之外的钱。
-        BigDecimal subsidy = defaultMoney(order.getPlatform_subsidy_wsh());
-        if (subsidy.compareTo(BigDecimal.ZERO) > 0) {
-            accountingService.debit(accountingService.systemUserId(), subsidy, "subsidy_refund", order.getId_wsh(),
-                "coupon", String.valueOf(order.getCoupon_id_wsh()),
-                "refund:coupon-subsidy:" + refund.getId_wsh(),
-                "退款回冲平台优惠券补贴 - " + order.getOrder_no_wsh(), null);
-        }
 
         // 金额大于零才真正执行转账
         if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {

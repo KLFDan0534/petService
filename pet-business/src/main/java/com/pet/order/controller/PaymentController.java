@@ -1,5 +1,6 @@
 package com.pet.order.controller;
 
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
@@ -75,7 +76,7 @@ public class PaymentController {
      **/
     @PostMapping("/pay")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "执行支付", description = "根据支付编号执行支付")
+    @Operation(summary = "执行支付", description = "校验支付密码后执行余额支付")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -83,13 +84,13 @@ public class PaymentController {
             @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
     public Result<Void> pay(@AuthenticationPrincipal JwtAuthenticationToken token,
-                            @RequestBody PaymentPayRequestDTO body) {
+                            @Valid @RequestBody PaymentPayRequestDTO body) {
         log.info("调用 pay()");
         body = requireBody(body);
         if (body.getPay_no_wsh() == null || body.getPay_no_wsh().isBlank()) {
             throw new BusinessException(400, "支付编号不能为空");
         }
-        paymentService.pay(token.getUserId(), body.getPay_no_wsh());
+        paymentService.pay(token.getUserId(), body.getPay_no_wsh(), body.getPayment_password_wsh());
         return Result.success();
     }
 

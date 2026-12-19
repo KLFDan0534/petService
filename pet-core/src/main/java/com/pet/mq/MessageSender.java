@@ -147,7 +147,7 @@ public class MessageSender {
      * 退款申请通过后。
      *
      * 消费者：
-     * OrderRefundCompleteListener.handleOrderRefund() — 返券、释放会员权益、发退款通知。
+     * OrderRefundCompleteListener.handleOrderRefund() — 返券、发退款通知。
      *
      * @param refundId 退款单 ID
      */

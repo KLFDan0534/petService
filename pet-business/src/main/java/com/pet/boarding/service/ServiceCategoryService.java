@@ -4,7 +4,6 @@ import com.pet.boarding.dto.ServiceCategoryCreateRequestDTO;
 import com.pet.boarding.dto.ServiceCategoryDTO;
 import com.pet.boarding.dto.ServiceCategoryUpdateRequestDTO;
 import com.pet.boarding.entity.ServiceCategory;
-import com.pet.boarding.vo.ServiceCategoryTreeVO;
 
 import java.util.List;
 
@@ -16,14 +15,6 @@ import java.util.List;
  * 分类有启用/禁用状态，启用的分类才能关联服务项目。
  */
 public interface ServiceCategoryService {
-
-    /**
-     * 业务作用：获取所有已启用服务分类的树形结构，用于前端分类选择器展示。
-     * 业务规则：仅返回已启用分类（status=1）；按 sort 和 id 升序排列。
-     *
-     * @return 分类树VO列表，每个节点包含子节点 children 列表
-     */
-    List<ServiceCategoryTreeVO> getTree();
 
     /**
      * 业务作用：根据父分类ID查询直接子分类列表。

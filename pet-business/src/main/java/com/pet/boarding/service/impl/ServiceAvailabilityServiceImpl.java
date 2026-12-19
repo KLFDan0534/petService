@@ -15,7 +15,6 @@ import com.pet.boarding.mapper.ServiceCategoryMapper;
 import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.ServiceAvailabilityService;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.BookingUnit;
@@ -45,7 +44,7 @@ import java.util.Set;
  * U2: 服务动态可预约性查询服务实现。
  *
  * <p>校验链：日期范围 → 服务（存在/上架）→ 商家（审核通过/开放未来预约）→
- * 可选看护员（归属/状态/资质）→ 按日生成窗口与槽位（营业时间配置 + 请假/容量叠加）。
+ * 可选看护员（归属/状态/资质）→ 按日生成窗口与槽位（营业时间配置 + 容量叠加）。
  *
  * <p>只读契约：本实现不调用任何写方法，容量统计与看护员判定与
  * {@link com.pet.order.service.impl.OrderServiceImpl} 的下单校验保持一致。
@@ -76,13 +75,12 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
     private final OrderMapper orderMapper;
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver resolver;
-    private final KeeperLeaveService keeperLeaveService;
     private final QualificationService qualificationService;
     private final int slotMinutes;
     private final int maxBookingDays;
 
     /**
-     * 业务作用：注入服务项、商家、分类、看护者、订单五个 Mapper，以及营业时间、看护者休假、资质三个服务，并读取槽位粒度与预约窗口配置。
+     * 业务作用：注入服务项、商家、分类、看护者、订单五个 Mapper，以及营业时间、资质两个服务，并读取槽位粒度与预约窗口配置。
      * 业务规则：预约窗口天数必须为正，否则使用常量默认值 91。
      * 注意事项：该类为只读实现，不调用任何写方法。
      */
@@ -93,7 +91,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
                                           OrderMapper orderMapper,
                                           BusinessHoursService businessHoursService,
                                           BusinessHoursTargetResolver resolver,
-                                          KeeperLeaveService keeperLeaveService,
                                           QualificationService qualificationService,
                                           @Value("${booking.slot-minutes:30}") int slotMinutes,
                                           @Value("${booking.max-booking-days:91}") int maxBookingDays) {
@@ -104,7 +101,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
         this.orderMapper = orderMapper;
         this.businessHoursService = businessHoursService;
         this.resolver = resolver;
-        this.keeperLeaveService = keeperLeaveService;
         this.qualificationService = qualificationService;
         this.slotMinutes = slotMinutes;
         this.maxBookingDays = maxBookingDays > 0 ? maxBookingDays : DEFAULT_MAX_BOOKING_DAYS;
@@ -161,9 +157,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
             // 收费规则由服务端返回，前端只展示、不另写公式
             vo.setCheckin_anchor_time_wsh(OrderPricing.CHECKIN_ANCHOR_TIME.toString());
             vo.setCheckout_grace_minutes_wsh(OrderPricing.CHECKOUT_GRACE_MINUTES);
-            vo.setEarly_limit_minutes_wsh(OrderPricing.EARLY_LIMIT_MINUTES);
-            vo.setHourly_price_wsh(OrderPricing.nightHourlyPrice(service.getPrice_wsh()));
-            vo.setOvertime_price_mode_wsh(OrderPricing.OVERTIME_PRICE_MODE);
         }
         return vo;
     }
@@ -269,8 +262,7 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
 
     /**
      * 业务作用：计算某一天的营业窗口、是否可约以及不可约原因，并生成对应槽位。
-     * 业务规则：窗口为空即休息日；看护者休假或满容量时清空窗口并把 bookable 置为 false。
-     * 注意事项：reason_code 优先级为休息日 < 休假 < 容量超限，后判定者会覆盖前者。
+     * 业务规则：窗口为空即休息日；看护者满容量时清空窗口并把 bookable 置为 false。
      */
     private DayAvailabilityVO buildDay(LocalDate date, List<BusinessHours> hours, String scheduleSource,
                                        Keeper keeper, String unit, int durationMinutes,
@@ -283,12 +275,7 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
         boolean bookable = !windows.isEmpty();
         String reasonCode = windows.isEmpty() ? BookingErrorCode.MERCHANT_REST_DAY : null;
         List<AvailabilityWindowVO> windowVOs = List.of();
-        if (windows.isEmpty()) {
-            // 休息日：无窗口
-        } else if (keeper != null && keeperLeaveService.isKeeperOnLeave(keeper.getId_wsh(), date)) {
-            bookable = false;
-            reasonCode = BookingErrorCode.KEEPER_ON_LEAVE;
-        } else {
+        if (!windows.isEmpty()) {
             // 容量按「每个候选槽位」判定：当天早些时候满员不影响 14:30 之后的空闲窗口
             windowVOs = toWindowVOs(windows, unit, durationMinutes, keeper, occupied);
             if (keeper != null && windowVOs.isEmpty()) {

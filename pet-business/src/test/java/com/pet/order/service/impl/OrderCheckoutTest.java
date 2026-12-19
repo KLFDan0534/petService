@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
@@ -14,7 +13,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -22,7 +20,6 @@ import com.pet.common.StatusCode;
 import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCheckoutDTO;
 import com.pet.order.dto.OrderCompleteRequestDTO;
@@ -30,8 +27,6 @@ import com.pet.order.entity.Payment;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.PaymentMapper;
-import com.pet.order.pricing.NightPricingRule;
-import com.pet.order.pricing.PaymentPurpose;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
 import com.pet.pet.mapper.PetMapper;
@@ -42,7 +37,6 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -68,12 +62,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 接走确认契约（U5）。
- * <p>
- * 覆盖：独立接走码（错码/送达码/格式不合法一律无写入）、keeper 越权与不在岗、
- * 0 费直接完成并结算、有费创建唯一补费单且保持服务中、重复确认返回原结果不重复建单。
- */
+/** 验证接走码、看护者权限与在岗状态，重复确认只结算一次。 */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OrderCheckoutTest {
@@ -100,9 +89,7 @@ class OrderCheckoutTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private RatingMapper ratingMapper;
 
@@ -122,12 +109,11 @@ class OrderCheckoutTest {
 
     private OrderServiceImpl service() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     private PetOrder inProgressNightOrder() {
@@ -147,11 +133,8 @@ class OrderCheckoutTest {
         order.setPickup_time_wsh(LocalDate.now().minusDays(1).atTime(14, 30));
         order.setTotal_amount_wsh(new BigDecimal("150.00"));
         order.setFinal_amount_wsh(new BigDecimal("150.00"));
-        order.setSettlement_amount_wsh(new BigDecimal("150.00"));
         order.setHandover_code_wsh("1234");
         order.setPickup_code_wsh("0042");
-        order.setOvertime_hours_wsh(0);
-        order.setOvertime_amount_wsh(new BigDecimal("0.00"));
         order.setStatus_wsh(OrderStatus.IN_PROGRESS);
         order.setCreated_at_wsh(LocalDateTime.now().minusDays(3));
         return order;
@@ -178,11 +161,6 @@ class OrderCheckoutTest {
         when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
 
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
-        when(paymentMapper.insert(any(Payment.class))).thenAnswer(inv -> {
-            Payment p = inv.getArgument(0);
-            p.setId_wsh(555L);
-            return 1;
-        });
     }
 
     private OrderCompleteRequestDTO request(String code) {
@@ -274,91 +252,29 @@ class OrderCheckoutTest {
         PetOrder order = inProgressNightOrder();
         stubAccess(order);
         // 免费截止远在未来 → H=0
-        when(orderSnapshotService.requireNightPricingRule(100L)).thenReturn(new NightPricingRule(
-                new BigDecimal("150.00"), 1,
-                LocalDateTime.now().plusHours(1),
-                LocalDateTime.now().plusHours(1).plusMinutes(30)));
 
         OrderCheckoutDTO result = service().completeOrder(KEEPER_USER_ID, request("0042"));
 
         assertTrue(result.getCompleted_wsh());
-        assertEquals(0, result.getOvertime_hours_wsh());
-        assertEquals(new BigDecimal("0.00"), result.getOvertime_amount_wsh());
-        assertNull(result.getOvertime_pay_no_wsh());
-        // 0 费不创建补费单
+        // 接走时不再发起支付
         verify(paymentMapper, never()).insert(any(Payment.class));
         // 结算一次
         verify(accountingService, times(1)).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
-
-    // ============ 有费：建补费单并保持服务中 ============
-
     @Test
-    void overtimeCreatesSinglePaymentAndKeepsOrderInProgress() {
+    void fullyDiscountedOrderCompletesWithoutTransfer() {
         PetOrder order = inProgressNightOrder();
+        order.setFinal_amount_wsh(BigDecimal.ZERO);
+        order.setSettlement_amount_wsh(BigDecimal.ZERO);
         stubAccess(order);
-        // 免费截止在 2 小时前 → H=2 → 12.50
-        when(orderSnapshotService.requireNightPricingRule(100L)).thenReturn(new NightPricingRule(
-                new BigDecimal("150.00"), 1,
-                LocalDateTime.now().minusHours(2).plusSeconds(30),
-                LocalDateTime.now().minusHours(2).plusSeconds(30)));
-
-        OrderCheckoutDTO result = service().completeOrder(KEEPER_USER_ID, request("0042"));
-
-        assertFalse(result.getCompleted_wsh());
-        assertEquals(2, result.getOvertime_hours_wsh());
-        assertEquals(new BigDecimal("12.50"), result.getOvertime_amount_wsh());
-        assertNotNull(result.getOvertime_pay_no_wsh());
-
-        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(paymentMapper, times(1)).insert(captor.capture());
-        Payment payment = captor.getValue();
-        assertEquals(PaymentPurpose.NIGHT_OVERTIME, payment.getPurpose_wsh());
-        assertEquals(new BigDecimal("12.50"), payment.getAmount_wsh());
-        assertEquals("pending", payment.getStatus_wsh());
-        assertEquals("balance", payment.getMethod_wsh());
-        // 有费时不得结算、不得完成
+        assertTrue(service().completeOrder(KEEPER_USER_ID, request("0042")).getCompleted_wsh());
         verify(accountingService, never()).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void repeatConfirmationReturnsFrozenResultWithoutSecondPayment() {
-        PetOrder order = inProgressNightOrder();
-        stubAccess(order);
-        when(orderSnapshotService.requireNightPricingRule(100L)).thenReturn(new NightPricingRule(
-                new BigDecimal("150.00"), 1,
-                LocalDateTime.now().minusHours(2).plusSeconds(30),
-                LocalDateTime.now().minusHours(2).plusSeconds(30)));
-        service().completeOrder(KEEPER_USER_ID, request("0042"));
-
-        // 模拟已落库的冻结结果
-        order.setCheckout_confirmed_at_wsh(LocalDateTime.now().minusMinutes(5));
-        order.setOvertime_hours_wsh(2);
-        order.setOvertime_amount_wsh(new BigDecimal("12.50"));
-        order.setOvertime_payment_id_wsh(555L);
-        Payment payment = new Payment();
-        payment.setId_wsh(555L);
-        payment.setPay_no_wsh("PAY-OVERTIME");
-        payment.setStatus_wsh("pending");
-        when(paymentMapper.selectById(555L)).thenReturn(payment);
-
-        OrderCheckoutDTO second = service().completeOrder(KEEPER_USER_ID, request("0042"));
-
-        assertEquals(2, second.getOvertime_hours_wsh());
-        assertEquals(new BigDecimal("12.50"), second.getOvertime_amount_wsh());
-        assertEquals("PAY-OVERTIME", second.getOvertime_pay_no_wsh());
-        // 只建过一笔补费单
-        verify(paymentMapper, times(1)).insert(any(Payment.class));
-        // 重复确认不重新计时
-        assertEquals(order.getCheckout_confirmed_at_wsh(), second.getCheckout_confirmed_at_wsh());
     }
 
     @Test
     void confirmedOrderRetrySucceedsEvenIfKeeperWentOffDuty() {
         PetOrder order = inProgressNightOrder();
         order.setCheckout_confirmed_at_wsh(LocalDateTime.now().minusMinutes(5));
-        order.setOvertime_hours_wsh(0);
-        order.setOvertime_amount_wsh(new BigDecimal("0.00"));
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         Keeper keeper = new Keeper();
         keeper.setId_wsh(KEEPER_ID);
@@ -372,49 +288,4 @@ class OrderCheckoutTest {
         verify(keeperAttendanceService, never()).requireKeeperOnDuty(anyLong(), anyLong());
     }
 
-    // ============ 补费成功后的累计与完成（U6） ============
-
-    @Test
-    void applyOvertimePaymentAccumulatesOnceAndCompletes() {
-        PetOrder order = inProgressNightOrder();
-        order.setOvertime_hours_wsh(2);
-        order.setOvertime_amount_wsh(new BigDecimal("12.50"));
-        order.setOvertime_payment_id_wsh(555L);
-        stubAccess(order);
-
-        service().applyOvertimePayment(100L, 555L);
-
-        ArgumentCaptor<PetOrder> captor = ArgumentCaptor.forClass(PetOrder.class);
-        verify(orderMapper).updateById(captor.capture());
-        // 只累计一次：150 + 12.50
-        assertEquals(new BigDecimal("162.50"), captor.getValue().getTotal_amount_wsh());
-        assertEquals(new BigDecimal("162.50"), captor.getValue().getFinal_amount_wsh());
-        assertEquals(new BigDecimal("162.50"), captor.getValue().getSettlement_amount_wsh());
-        // 结算按累计后的金额，只发生一次
-        verify(accountingService, times(1)).transfer(any(), any(),
-                eq(new BigDecimal("162.50")), any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void applyOvertimePaymentIsIdempotentForCompletedOrder() {
-        PetOrder order = inProgressNightOrder();
-        order.setStatus_wsh(OrderStatus.COMPLETED);
-        order.setOvertime_payment_id_wsh(555L);
-        when(orderMapper.selectByIdForUpdate(100L)).thenReturn(order);
-
-        service().applyOvertimePayment(100L, 555L);
-
-        verify(orderMapper, never()).updateById(any(PetOrder.class));
-        verify(accountingService, never()).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void applyOvertimePaymentRejectsMismatchedPaymentId() {
-        PetOrder order = inProgressNightOrder();
-        order.setOvertime_payment_id_wsh(555L);
-        when(orderMapper.selectByIdForUpdate(100L)).thenReturn(order);
-
-        assertThrows(BusinessException.class, () -> service().applyOvertimePayment(100L, 999L));
-        verify(orderMapper, never()).updateById(any(PetOrder.class));
-    }
 }

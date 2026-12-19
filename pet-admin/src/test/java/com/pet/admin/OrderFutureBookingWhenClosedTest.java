@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
@@ -14,7 +13,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.BusinessException;
@@ -24,8 +22,7 @@ import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.dto.MembershipDiscountDTO;
-import com.pet.membership.service.MembershipBenefitService;
+import com.pet.system.service.UserService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderDTO;
@@ -97,9 +94,8 @@ class OrderFutureBookingWhenClosedTest {
     @Mock private AccountingService accountingService;
     @Mock private WalletService walletService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
+    @Mock private UserService userService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private OrderService orderServiceDelegate;
 
@@ -215,7 +211,6 @@ class OrderFutureBookingWhenClosedTest {
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
         // 关闭预约不得触发「负责人不可用」的取消/退款/权益释放链路
         verify(couponService, never()).releaseForOrder(anyLong());
-        verify(membershipBenefitService, never()).releaseForOrder(anyLong());
         verify(orderStatusBroadcaster).broadcast(order);
     }
 
@@ -272,7 +267,6 @@ class OrderFutureBookingWhenClosedTest {
 
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
         verify(couponService, never()).releaseForOrder(anyLong());
-        verify(membershipBenefitService, never()).releaseForOrder(anyLong());
     }
 
     @Test
@@ -314,9 +308,9 @@ class OrderFutureBookingWhenClosedTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                membershipBenefitService, messageSender, orderServiceDelegate(), walletService);
+                userService, messageSender, orderServiceDelegate());
 
-        paymentService.pay(7L, "PAY-CLOSED");
+        paymentService.pay(7L, "PAY-CLOSED", "123456");
 
         // Idempotent: already-success payment is silently accepted, no re-marking.
         verify(paymentMapper, never()).update(any(Payment.class), any(LambdaUpdateWrapper.class));
@@ -357,16 +351,10 @@ class OrderFutureBookingWhenClosedTest {
 
         CouponDiscountResult coupon = new CouponDiscountResult();
         coupon.setCoupon_discount_wsh(BigDecimal.ZERO);
-        coupon.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-        coupon.setSettlement_amount_wsh(new BigDecimal("100"));
         coupon.setFinal_amount_wsh(new BigDecimal("100"));
-        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), any(), anyLong(), any()))
+        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(coupon);
 
-        MembershipDiscountDTO membership = new MembershipDiscountDTO();
-        membership.setMembership_discount_wsh(BigDecimal.ZERO);
-        lenient().when(membershipBenefitService.previewOrderDiscount(eq(7L), any()))
-                .thenReturn(membership);
 
         when(userMapper.selectById(7L)).thenReturn(ownerUser());
         lenient().when(orderSnapshotService.findDTOMapByOrderIds(any())).thenReturn(new java.util.HashMap<>());
@@ -463,12 +451,11 @@ class OrderFutureBookingWhenClosedTest {
 
     private OrderServiceImpl orderService() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     private OrderService orderServiceDelegate() {

@@ -1,7 +1,6 @@
 package com.pet.operation.controller;
 
 import lombok.extern.slf4j.Slf4j;
-import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.PageResult;
 import com.pet.common.Result;
@@ -19,7 +18,6 @@ import com.pet.boarding.service.MerchantScopeResolver;
 import com.pet.boarding.service.ServiceMediaService;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.stream.Collectors;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -110,28 +108,6 @@ public class FileController {
     }
 
     /**
-     * 获取当前用户的文件列表
-     * @param token 当前用户认证信息
-     * @return 文件记录列表
-     * @author: wsh
-     * @date: 2026/6/24 11:05
-     **/
-    @GetMapping
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "文件列表", description = "获取当前用户的文件列表")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "400", description = "请求参数错误"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<List<FileRecordDTO>> list(@AuthenticationPrincipal JwtAuthenticationToken token) {
-        log.info("调用 list()");
-        List<FileRecord> list = fileRecordService.listByUser(token.getUserId());
-        return Result.success(list.stream().map(this::toDTO).collect(Collectors.toList()));
-    }
-
-    /**
      * 下载文件（重定向到MinIO文件URL）
      * @param id 文件记录ID
      * @param response HTTP响应
@@ -147,11 +123,16 @@ public class FileController {
             @ApiResponse(responseCode = "403", description = "无权限访问"),
             @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
-    public void download(@Parameter(description = "文件记录ID") @PathVariable Long id, HttpServletResponse response) throws IOException {
+    public void download(@Parameter(description = "文件记录ID") @PathVariable Long id, HttpServletResponse response,
+                         @AuthenticationPrincipal JwtAuthenticationToken token) throws IOException {
         FileRecord record = fileRecordService.getById(id);
         // 记录不存在时直接返回 404
         if (record == null) {
             response.sendError(404, "文件不存在");
+            return;
+        }
+        if (!token.getUserId().equals(record.getUser_id_wsh()) && !JwtAuthenticationToken.isAdmin(token)) {
+            response.sendError(403, "无权下载该文件");
             return;
         }
         String url = minIoService.getFileUrl(record.getObject_name_wsh());
@@ -185,31 +166,6 @@ public class FileController {
         result.setList(dtoList);
         result.copyPageInfo(page);
         return Result.success(result);
-    }
-
-    /**
-     * 管理员删除文件资源记录
-     * @param id 文件记录ID
-     * @return 操作结果
-     * @author: wsh
-     * @date: 2026/8/22
-     **/
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "删除文件记录", description = "管理员删除指定文件记录")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "操作成功"),
-            @ApiResponse(responseCode = "403", description = "无权限访问"),
-            @ApiResponse(responseCode = "404", description = "文件不存在"),
-            @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<Void> delete(@Parameter(description = "文件记录ID") @PathVariable Long id) {
-        log.info("调用 delete()");
-        if (fileRecordService.getById(id) == null) {
-            throw new BusinessException(404, "文件不存在");
-        }
-        fileRecordService.deleteById(id);
-        return Result.success();
     }
 
     /**

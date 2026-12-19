@@ -16,8 +16,6 @@ import java.time.LocalDateTime;
 
 /**
  * Member plan entity representing a purchasable membership tier.
- * Each plan defines a code, name, level, price, duration, discount rate,
- * and configuration for monthly coupons and other benefits.
  * Plans can be enabled or disabled for sale via the status field.
  * <p>会员套餐实体，映射数据库表 {@code member_plan_wsh}。注意：持久化映射只说明字段与数据库列对应，
  * 并不代表这些字段可由前端直接修改；套餐配置与启用状态由管理端配置并经服务端校验后写入。</p>
@@ -71,26 +69,10 @@ public class MemberPlan {
      */
     private Integer duration_days_wsh;
 
-    /**
-     * 会员订单折扣率，默认 1.00（不打折）。
-     * 约束类型：HARD（DB decimal(5,2) NOT NULL，默认 1.00）。
-     * 数据来源：管理端配置；客户端不应直接指定。
-     */
-    private BigDecimal discount_rate_wsh;
-
-    /**
-     * 每月发放的优惠券包配置 JSON，具体结构以业务代码为准，待确认。
-     * 约束类型：FREE（DB text，无 CHECK，超长报 1406）。
-     * 数据来源：管理端配置；客户端不应直接构造。
-     */
-    private String monthly_coupon_config_wsh;
-
-    /**
-     * 套餐权益配置 JSON，具体结构以业务代码为准，待确认。
-     * 约束类型：FREE（DB text，无 CHECK，超长报 1406）。
-     * 数据来源：管理端配置；客户端不应直接构造。
-     */
-    private String benefit_config_wsh;
+    @Schema(description = "开通或续费赠送的会员满减券模板")
+    private Long coupon_template_id_wsh;
+    @Schema(description = "每次成功支付赠送张数，1 或 2")
+    private Integer coupon_count_wsh;
 
     /**
      * 套餐上架状态：0=禁用、1=启用（来源：DDL 列注释与 MembershipOrderServiceImpl.PLAN_ENABLED，04-status.md §11.3）。

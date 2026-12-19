@@ -165,21 +165,6 @@ public class CouponController {
     }
 
     /**
-     * 业务作用：按注册时间、消费、订单、宠物数等条件筛选用户后定向发券。
-     * 业务规则：需 ADMIN 角色；具体条件字段与组合规则在服务层实现。
-     * 异常情况：无权限返回 403；条件非法由服务层抛 400。
-     * 注意事项：本方法未加 @ApiResponses 声明，接口文档中错误码不完整。
-     */
-    @PostMapping("/templates/{id}/grant-condition")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "条件发放优惠券", description = "管理员按注册时间、消费、订单、宠物数等条件定向发放优惠券")
-    public Result<Integer> grantByCondition(@AuthenticationPrincipal JwtAuthenticationToken token,
-                                            @Parameter(description = "模板ID") @PathVariable Long id,
-                                            @RequestBody(required = false) CouponGrantRequestDTO request) {
-        return Result.success(couponService.grantByCondition(token.getUserId(), id, request));
-    }
-
-    /**
      * 业务作用：当前登录用户领取指定模板的优惠券并返回券详情。
      * 业务规则：需登录；每人限领等规则由服务层校验。
      * 异常情况：已领完/重复领取等由服务层抛 400。
@@ -249,7 +234,7 @@ public class CouponController {
      */
     @PostMapping("/quote")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "优惠券报价", description = "根据订单金额计算最优优惠券折扣")
+    @Operation(summary = "优惠券报价", description = "根据订单金额计算满减券抵扣金额")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "成功返回报价信息"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),

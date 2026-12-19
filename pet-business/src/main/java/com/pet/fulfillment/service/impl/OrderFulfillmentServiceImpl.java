@@ -396,20 +396,6 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         chatService.markConversationAsRead(currentUserId, resolvedOtherUserId, orderId);
     }
 
-    /**
-     * 校验并获取当前用户可读的订单。
-     * <p>宠物主、照看者（通过Keeper关联）、商家（通过Merchant关联）和管理员均有权限。</p>
-     *
-     * @param userId 当前用户ID
-     * @param admin 是否为管理员
-     * @param orderId 订单ID
-     * @return 订单实体
-     * @throws BusinessException 如果订单不存在或用户无权限
-     */
-    @Override
-    public PetOrder requireReadableOrder(Long userId, boolean admin, Long orderId) {
-        return requireAccess(userId, admin, orderId).order();
-    }
 
     /**
      * 【组装护理记录实体】校验并构造待落库的 CareRecord

@@ -6,11 +6,10 @@ import com.pet.finance.service.AccountingService;
 import com.pet.membership.dto.MembershipOrderCreateRequestDTO;
 import com.pet.membership.dto.MembershipOrderDTO;
 import com.pet.membership.entity.MemberPlan;
-import com.pet.membership.entity.MembershipEvent;
 import com.pet.membership.entity.MembershipOrder;
 import com.pet.membership.entity.UserMembership;
 import com.pet.membership.mapper.MemberPlanMapper;
-import com.pet.membership.mapper.MembershipEventMapper;
+import com.pet.marketing.service.CouponService;
 import com.pet.membership.mapper.MembershipOrderMapper;
 import com.pet.membership.mapper.UserMembershipMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,7 +48,7 @@ class MembershipOrderServiceImplTest {
     @Mock private MembershipOrderMapper membershipOrderMapper;
     @Mock private MemberPlanMapper memberPlanMapper;
     @Mock private UserMembershipMapper userMembershipMapper;
-    @Mock private MembershipEventMapper membershipEventMapper;
+    @Mock private CouponService couponService;
     @Mock private AccountingService accountingService;
 
     private MembershipOrderServiceImpl service;
@@ -61,7 +59,7 @@ class MembershipOrderServiceImplTest {
                 membershipOrderMapper,
                 memberPlanMapper,
                 userMembershipMapper,
-                membershipEventMapper,
+                couponService,
                 accountingService,
                 new ObjectMapper());
     }
@@ -96,10 +94,7 @@ class MembershipOrderServiceImplTest {
         assertEquals("Gold Month", dto.getPlan_name_wsh());
         assertEquals(2, dto.getLevel_wsh());
 
-        ArgumentCaptor<MembershipEvent> eventCaptor = ArgumentCaptor.forClass(MembershipEvent.class);
-        verify(membershipEventMapper).insert(eventCaptor.capture());
-        assertEquals("order_created", eventCaptor.getValue().getEvent_type_wsh());
-        assertEquals(101L, eventCaptor.getValue().getMembership_order_id_wsh());
+        assertTrue(saved.getPlan_snapshot_wsh().contains("\"coupon_count_wsh\":1"));
     }
 
     @Test
@@ -112,7 +107,7 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.createOrder(7L, request));
 
         verify(membershipOrderMapper, never()).insert(any(MembershipOrder.class));
-        verifyNoInteractions(memberPlanMapper, userMembershipMapper, membershipEventMapper, accountingService);
+        verifyNoInteractions(memberPlanMapper, userMembershipMapper, couponService, accountingService);
     }
 
     @Test
@@ -125,7 +120,7 @@ class MembershipOrderServiceImplTest {
 
         assertEquals(existing.getOrder_no_wsh(), dto.getOrder_no_wsh());
         verify(membershipOrderMapper, never()).insert(any(MembershipOrder.class));
-        verifyNoInteractions(memberPlanMapper, userMembershipMapper, membershipEventMapper);
+        verifyNoInteractions(memberPlanMapper, userMembershipMapper, couponService);
     }
 
     @Test
@@ -137,7 +132,7 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.createOrder(7L, request(8L, "req-dup")));
 
         verify(membershipOrderMapper, never()).insert(any(MembershipOrder.class));
-        verifyNoInteractions(memberPlanMapper, userMembershipMapper, membershipEventMapper);
+        verifyNoInteractions(memberPlanMapper, userMembershipMapper, couponService);
     }
 
     @Test
@@ -150,7 +145,7 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.createOrder(7L, request(8L, "req-disabled")));
 
         verify(membershipOrderMapper, never()).insert(any(MembershipOrder.class));
-        verifyNoInteractions(userMembershipMapper, membershipEventMapper);
+        verifyNoInteractions(userMembershipMapper, couponService);
     }
 
     @Test
@@ -181,7 +176,7 @@ class MembershipOrderServiceImplTest {
     }
 
     @Test
-    void createOrderStartsNowWhenTierChanges() {
+    void createOrderRetainsTimeWhenTierChanges() {
         LocalDateTime expiresAt = LocalDateTime.now().plusDays(12).withNano(0);
         UserMembership membership = new UserMembership();
         membership.setLevel_wsh(1);
@@ -198,14 +193,13 @@ class MembershipOrderServiceImplTest {
 
         MembershipOrderCreateRequestDTO request = request(null, "req-upgrade");
         request.setPlan_code_wsh("GOLD_MONTH");
-        LocalDateTime before = LocalDateTime.now();
         service.createOrder(7L, request);
 
         ArgumentCaptor<MembershipOrder> orderCaptor = ArgumentCaptor.forClass(MembershipOrder.class);
         verify(membershipOrderMapper).insert(orderCaptor.capture());
         MembershipOrder saved = orderCaptor.getValue();
-        assertFalse(saved.getMembership_start_at_wsh().isBefore(before));
-        assertTrue(saved.getMembership_start_at_wsh().isBefore(expiresAt));
+        assertEquals(expiresAt, saved.getMembership_start_at_wsh());
+
         assertEquals(saved.getMembership_start_at_wsh().plusDays(30), saved.getMembership_end_at_wsh());
     }
 
@@ -251,7 +245,7 @@ class MembershipOrderServiceImplTest {
     }
 
     @Test
-    void cancelPendingOrderUpdatesStatusAndWritesEvent() {
+    void cancelPendingOrderUpdatesStatusWithoutCoupons() {
         MembershipOrder existing = existingOrder(7L, "pending");
         when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
         when(membershipOrderMapper.update(any(MembershipOrder.class), any())).thenReturn(1);
@@ -263,9 +257,6 @@ class MembershipOrderServiceImplTest {
         verify(membershipOrderMapper).update(updateCaptor.capture(), any());
         assertEquals("cancelled", updateCaptor.getValue().getStatus_wsh());
 
-        ArgumentCaptor<MembershipEvent> eventCaptor = ArgumentCaptor.forClass(MembershipEvent.class);
-        verify(membershipEventMapper).insert(eventCaptor.capture());
-        assertEquals("order_cancelled", eventCaptor.getValue().getEvent_type_wsh());
     }
 
     @Test
@@ -276,7 +267,7 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.cancelPendingOrder(7L, existing.getOrder_no_wsh()));
 
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
-        verifyNoInteractions(membershipEventMapper);
+        verifyNoInteractions(couponService);
     }
 
     @Test
@@ -287,7 +278,7 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.cancelPendingOrder(7L, existing.getOrder_no_wsh()));
 
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
-        verifyNoInteractions(membershipEventMapper);
+        verifyNoInteractions(couponService);
     }
 
     @Test
@@ -329,10 +320,7 @@ class MembershipOrderServiceImplTest {
         assertNotNull(saved.getStarted_at_wsh());
         assertEquals(saved.getStarted_at_wsh().plusDays(30), saved.getExpires_at_wsh());
 
-        ArgumentCaptor<MembershipEvent> eventCaptor = ArgumentCaptor.forClass(MembershipEvent.class);
-        verify(membershipEventMapper, org.mockito.Mockito.times(2)).insert(eventCaptor.capture());
-        assertEquals("order_paid", eventCaptor.getAllValues().get(0).getEvent_type_wsh());
-        assertEquals("membership_activated", eventCaptor.getAllValues().get(1).getEvent_type_wsh());
+        verify(couponService).grantForMembership(7L, 42L, 2);
         verify(accountingService).debit(eq(7L), eq(new BigDecimal("20.00")), eq("membership_payment"), eq(null),
                 eq("membership_order"), eq("100"), eq("membership-payment:100:owner"), any(), any());
         verify(accountingService).credit(eq(0L), eq(new BigDecimal("20.00")), eq("membership_payment"), eq(null),
@@ -348,15 +336,13 @@ class MembershipOrderServiceImplTest {
         assertThrows(BusinessException.class, () -> service.payOrder(7L, existing.getOrder_no_wsh()));
 
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
-        verifyNoInteractions(accountingService, userMembershipMapper, memberPlanMapper, membershipEventMapper);
+        verifyNoInteractions(accountingService, userMembershipMapper, memberPlanMapper, couponService);
     }
 
     @Test
     void payPaidOrderDoesNotExtendMembershipAgain() {
         MembershipOrder existing = existingOrder(7L, "paid");
-        UserMembership membership = activeMembership(7L, existing.getId_wsh(), LocalDateTime.now().plusDays(20));
         when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
-        when(userMembershipMapper.selectOne(any())).thenReturn(membership);
 
         MembershipOrderDTO dto = service.payOrder(7L, existing.getOrder_no_wsh());
 
@@ -364,7 +350,7 @@ class MembershipOrderServiceImplTest {
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
         verify(userMembershipMapper, never()).insert(any(UserMembership.class));
         verify(userMembershipMapper, never()).updateById(any(UserMembership.class));
-        verify(membershipEventMapper, never()).insert(any(MembershipEvent.class));
+        verifyNoInteractions(couponService, accountingService);
         verify(memberPlanMapper, never()).selectById(anyLong());
     }
 
@@ -383,7 +369,8 @@ class MembershipOrderServiceImplTest {
         ArgumentCaptor<UserMembership> membershipCaptor = ArgumentCaptor.forClass(UserMembership.class);
         verify(userMembershipMapper).updateById(membershipCaptor.capture());
         UserMembership saved = membershipCaptor.getValue();
-        assertEquals(expiresAt, saved.getStarted_at_wsh());
+        assertTrue(saved.getStarted_at_wsh().isBefore(LocalDateTime.now()));
+        verify(couponService).grantForMembership(7L, 42L, 2);
         assertEquals(expiresAt.plusDays(30), saved.getExpires_at_wsh());
         assertEquals(existing.getId_wsh(), saved.getLast_order_id_wsh());
 
@@ -394,7 +381,7 @@ class MembershipOrderServiceImplTest {
     }
 
     @Test
-    void payPendingOrderOverwritesFromNowWhenTierChanges() {
+    void payPendingOrderRetainsTimeWhenTierChanges() {
         MembershipOrder existing = existingOrder(7L, "pending");
         LocalDateTime expiresAt = LocalDateTime.now().plusDays(12).withNano(0);
         UserMembership membership = activeMembership(7L, 90L, expiresAt);
@@ -411,32 +398,29 @@ class MembershipOrderServiceImplTest {
         ArgumentCaptor<UserMembership> membershipCaptor = ArgumentCaptor.forClass(UserMembership.class);
         verify(userMembershipMapper).updateById(membershipCaptor.capture());
         UserMembership saved = membershipCaptor.getValue();
-        assertFalse(saved.getStarted_at_wsh().isBefore(before));
+        assertTrue(saved.getStarted_at_wsh().isBefore(before));
         assertTrue(saved.getStarted_at_wsh().isBefore(expiresAt));
-        assertEquals(saved.getStarted_at_wsh().plusDays(30), saved.getExpires_at_wsh());
+        assertEquals(expiresAt.plusDays(30), saved.getExpires_at_wsh());
         assertEquals(Integer.valueOf(2), saved.getLevel_wsh());
         assertEquals("GOLD_MONTH", saved.getPlan_code_wsh());
 
         ArgumentCaptor<MembershipOrder> orderCaptor = ArgumentCaptor.forClass(MembershipOrder.class);
         verify(membershipOrderMapper).updateById(orderCaptor.capture());
-        assertEquals(saved.getStarted_at_wsh(), orderCaptor.getValue().getMembership_start_at_wsh());
+        assertEquals(expiresAt, orderCaptor.getValue().getMembership_start_at_wsh());
         assertEquals(saved.getExpires_at_wsh(), orderCaptor.getValue().getMembership_end_at_wsh());
     }
 
     @Test
     void confirmPaidOnStaleOrderDoesNotResetMembership() {
         MembershipOrder stale = existingOrder(7L, "paid");
-        LocalDateTime expiresAt = LocalDateTime.now().plusDays(120).withNano(0);
-        UserMembership membership = activeMembership(7L, 90L, expiresAt);
         when(membershipOrderMapper.selectOne(any())).thenReturn(stale);
-        when(userMembershipMapper.selectOne(any())).thenReturn(membership);
 
         MembershipOrderDTO dto = service.confirmPaidForAdmin(1L, stale.getOrder_no_wsh());
 
         assertEquals("paid", dto.getStatus_wsh());
         verify(userMembershipMapper, never()).updateById(any(UserMembership.class));
         verify(userMembershipMapper, never()).insert(any(UserMembership.class));
-        verify(membershipEventMapper, never()).insert(any(MembershipEvent.class));
+        verifyNoInteractions(couponService);
     }
 
     @Test
@@ -501,7 +485,8 @@ class MembershipOrderServiceImplTest {
         plan.setLevel_wsh(2);
         plan.setPrice_wsh(new BigDecimal("19.995"));
         plan.setDuration_days_wsh(30);
-        plan.setDiscount_rate_wsh(new BigDecimal("0.90"));
+        plan.setCoupon_count_wsh(1);
+        plan.setCoupon_template_id_wsh(41L);
         plan.setStatus_wsh(1);
         return plan;
     }
@@ -519,7 +504,7 @@ class MembershipOrderServiceImplTest {
         order.setRequest_id_wsh("req-existing");
         order.setMembership_start_at_wsh(LocalDateTime.now());
         order.setMembership_end_at_wsh(LocalDateTime.now().plusDays(30));
-        order.setPlan_snapshot_wsh("{\"plan_name_wsh\":\"Gold Month\",\"level_wsh\":2}");
+        order.setPlan_snapshot_wsh("{\"plan_name_wsh\":\"Gold Month\",\"level_wsh\":2,\"coupon_template_id_wsh\":42,\"coupon_count_wsh\":2}");
         return order;
     }
 

@@ -10,59 +10,14 @@ import lombok.Data;
  */
 @Data
 public class CsMerchantDTO {
-    /**
-     * 用途：商家ID。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146。
-     */
     @Schema(description = "商家ID")
     private Long merchant_id_wsh;
-    /**
-     * 用途：商家名称。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146。
-     */
     @Schema(description = "商家名称")
     private String merchant_name_wsh;
-    /**
-     * 用途：商家状态。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146。
-     */
     @Schema(description = "商家状态")
     private Integer merchant_status_wsh;
-    /**
-     * 用途：该商家待处理工单数。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146。
-     */
     @Schema(description = "该商家待处理工单数")
     private long pending_ticket_count_wsh;
-    /**
-     * 用途：该商家待处理投诉数。
-     * 输入来源：服务端实体/关联表/聚合计算 → 响应（非请求绑定）。
-     * 必填性：不适用（响应字段，由服务端生成/派生）。
-     * 合法值：服务端生成/派生。
-     * 约束：无额外白名单/范围约束。校验来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146
-     * 非法处理：不适用：响应字段，客户端传值不生效。
-     * 来源：pb:customer/service/impl/CsWorkbenchServiceImpl.java:142-146。
-     */
     @Schema(description = "该商家待处理投诉数")
     private long pending_complaint_count_wsh;
 }

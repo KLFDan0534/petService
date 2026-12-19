@@ -9,7 +9,7 @@ import java.time.LocalDate;
  *
  * <p>以营业时间配置为真相源（复用 {@link BusinessHoursTargetResolver}），
  * 输出按天拆分的营业窗口与起始槽位，供前端预约流程展示。
- * 可选传入看护员 ID 时叠加看护员维度（归属、状态、资质、请假、容量）。
+ * 可选传入看护员 ID 时叠加看护员维度（归属、状态、资质、容量）。
  * 本服务只读，不产生任何写操作。
  */
 public interface ServiceAvailabilityService {

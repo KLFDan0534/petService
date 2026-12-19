@@ -4,7 +4,6 @@ import com.pet.common.RefundStatus;
 import com.pet.config.RabbitMQConfig;
 import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import com.pet.order.entity.PetOrder;
@@ -48,7 +47,6 @@ public class OrderRefundCompleteListener {
     private final OrderMapper orderMapper;
     private final NotificationService notificationService;
     private final CouponService couponService;
-    private final MembershipBenefitService membershipBenefitService;
 
     /**
      * 消费退款完成事件（MQ 入口）。
@@ -127,19 +125,12 @@ public class OrderRefundCompleteListener {
         // 返券失败不能让用户连退款通知都收不到，反之亦然。
         try {
             if (petOrder.getCoupon_id_wsh() != null) {
-                couponService.returnCoupon(petOrder.getCoupon_id_wsh(), userId);
+                couponService.returnCoupon(petOrder.getCoupon_id_wsh(), userId, petOrder.getId_wsh());
             }
         } catch (Exception e) {
             // order.refund 没有死信队列，消息失败即丢失，这里只能留 ERROR 日志供人工补偿
             log.error("退款 {} 返还优惠券失败，需人工补偿: orderId={}, couponId={}",
                     refundId, petOrder.getId_wsh(), petOrder.getCoupon_id_wsh(), e);
-        }
-
-        // 会员折扣对应的权益同样要释放，否则用户退款后额度仍被占用
-        try {
-            membershipBenefitService.releaseForOrder(petOrder.getId_wsh());
-        } catch (Exception e) {
-            log.error("退款 {} 释放会员权益失败，需人工补偿: orderId={}", refundId, petOrder.getId_wsh(), e);
         }
 
         try {

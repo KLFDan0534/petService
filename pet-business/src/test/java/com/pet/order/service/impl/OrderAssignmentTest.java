@@ -3,7 +3,6 @@ package com.pet.order.service.impl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -12,7 +11,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.BusinessException;
@@ -21,7 +19,6 @@ import com.pet.common.StatusCode;
 import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
@@ -44,7 +41,6 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -87,9 +83,7 @@ class OrderAssignmentTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private RatingMapper ratingMapper;
 
@@ -120,12 +114,11 @@ class OrderAssignmentTest {
 
     private OrderServiceImpl service() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     private PetOrder unassignedPaidOrder() {
@@ -141,7 +134,6 @@ class OrderAssignmentTest {
         order.setEnd_date_wsh(LocalDate.now().plusDays(4));
         order.setStatus_wsh(OrderStatus.PAID);
         order.setFinal_amount_wsh(new BigDecimal("300.00"));
-        order.setPlatform_subsidy_wsh(BigDecimal.ZERO);
         return order;
     }
 
@@ -379,23 +371,6 @@ class OrderAssignmentTest {
         assertEquals(BookingErrorCode.CAPACITY_EXCEEDED, error.getErrorCode());
     }
 
-    @Test
-    void claimRejectedWhenKeeperIsOnLeave() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        stubApprovedQualification();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        Keeper me = keeper(20L, 10L, 0, 3);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(me);
-        doThrow(new BusinessException(400, "看护者在所选服务日期内有休假安排"))
-                .when(keeperLeaveService).requireKeeperAvailable(eq(20L), any(), any());
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-
-        assertEquals(400, error.getCode());
-    }
-
     /** 构造一张与目标订单同区间、已分配给同一看护者的订单，用于占满容量。 */
     private PetOrder occupiedOrder(Long id, PetOrder target) {
         PetOrder o = new PetOrder();
@@ -463,7 +438,6 @@ class OrderAssignmentTest {
         assertEquals(OrderStatus.PAID, order.getStatus_wsh());
         assertNull(order.getKeeper_id_wsh());
         verify(couponService, never()).releaseForOrder(anyLong());
-        verify(membershipBenefitService, never()).releaseForOrder(anyLong());
         verify(orderMapper, never()).update(any(PetOrder.class), any());
     }
 
@@ -511,7 +485,7 @@ class OrderAssignmentTest {
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
     }
 
-    // ============ 改派（看护者临时请假时的保底手段） ============
+    // ============ 改派（排班冲突时的保底手段） ============
 
     @Test
     void reassignMovesConfirmedOrderToAnotherKeeper() {

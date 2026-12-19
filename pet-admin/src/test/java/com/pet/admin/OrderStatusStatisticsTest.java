@@ -6,17 +6,9 @@ import com.pet.admin.statistics.vo.MerchantDashboardVO;
 import com.pet.admin.statistics.vo.UserDashboardVO;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
-import com.pet.boarding.service.KeeperService;
-import com.pet.boarding.service.MerchantService;
-import com.pet.customer.mapper.ComplaintMapper;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.order.mapper.OrderMapper;
-import com.pet.order.mapper.TipMapper;
-import com.pet.order.service.OrderService;
 import com.pet.pet.mapper.PetMapper;
-import com.pet.pet.service.PetService;
 import com.pet.system.mapper.UserMapper;
-import com.pet.system.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -45,15 +37,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OrderStatusStatisticsTest {
 
-    @Mock private UserService userService;
-    @Mock private PetService petService;
-    @Mock private MerchantService merchantService;
-    @Mock private KeeperService keeperService;
-    @Mock private OrderService orderService;
-    @Mock private RatingMapper ratingMapper;
-    @Mock private ComplaintMapper complaintMapper;
     @Mock private OrderMapper orderMapper;
-    @Mock private TipMapper tipMapper;
     @Mock private UserMapper userMapper;
     @Mock private PetMapper petMapper;
     @Mock private MerchantMapper merchantMapper;
@@ -147,15 +131,7 @@ class OrderStatusStatisticsTest {
 
     private StatisticsServiceImpl newService() {
         return new StatisticsServiceImpl(
-                userService,
-                petService,
-                merchantService,
-                keeperService,
-                orderService,
-                ratingMapper,
-                complaintMapper,
                 orderMapper,
-                tipMapper,
                 userMapper,
                 petMapper,
                 merchantMapper,

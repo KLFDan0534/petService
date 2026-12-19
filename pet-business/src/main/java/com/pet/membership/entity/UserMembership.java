@@ -15,10 +15,9 @@ import java.time.LocalDateTime;
 
 /**
  * User membership entity representing the current membership status of a user.
- * Tracks the active plan, validity period (started_at / expires_at), auto-renew flag,
- * source of activation, and a benefit snapshot of the plan at time of purchase.
+ * Tracks the active plan, validity period (started_at / expires_at).
  * <p>映射数据库表 {@code user_membership_wsh}。注意：持久化映射只说明字段与数据库列对应，
- * 并不代表这些字段可由前端直接修改；会员状态、有效期与套餐快照由服务端开通/续费流程写入。</p>
+ * 并不代表这些字段可由前端直接修改；会员状态、有效期与套餐信息由服务端开通/续费流程写入。</p>
  */
 @Getter
 @Setter
@@ -86,13 +85,6 @@ public class UserMembership {
     private LocalDateTime expires_at_wsh;
 
     /**
-     * 是否自动续费：0=否、1=是（来源：DDL 列注释与默认值）。
-     * 约束类型：HARD（DB tinyint NOT NULL，默认 0）。
-     * 数据来源：客户端选择并经服务端写入；客户端不应绕过校验直接改写。
-     */
-    private Integer auto_renew_wsh;
-
-    /**
      * 会员来源，权威 DDL 默认 purchase（购买开通）。其他取值具体以业务代码为准，待确认。
      * 约束类型：HARD（DB varchar(30) NOT NULL，无 CHECK）。
      * 数据来源：服务端按开通渠道写入；客户端不应直接指定。
@@ -105,13 +97,6 @@ public class UserMembership {
      * 数据来源：服务端从订单派生写入。
      */
     private Long last_order_id_wsh;
-
-    /**
-     * 购买时的权益快照 JSON，供权益判定与审计使用。
-     * 约束类型：FREE（DB text，无 CHECK，超长报 1406）。
-     * 数据来源：服务端从套餐生成；客户端不应直接构造。
-     */
-    private String benefit_snapshot_wsh;
 
     /**
      * 逻辑删除标志。约束类型：AUTO——由 MyBatis-Plus 逻辑删除自动注入，

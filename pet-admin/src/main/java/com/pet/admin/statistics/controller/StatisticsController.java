@@ -10,12 +10,10 @@ import org.springframework.web.bind.annotation.*;
 
 import com.pet.admin.statistics.vo.AdminDashboardVO;
 import com.pet.admin.statistics.vo.MerchantDashboardVO;
-import com.pet.admin.statistics.vo.ReputationStatsVO;
 import com.pet.admin.statistics.vo.UserDashboardVO;
 import java.lang.reflect.Method;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -95,28 +93,6 @@ public class StatisticsController {
             @AuthenticationPrincipal Object principal) {
         log.info("调用 getMerchantDashboard()");
         return Result.success(statisticsService.getMerchantDashboard(resolveUserId(principal)));
-    }
-
-    /**
-     * 信誉统计（接口）
-     *
-     * 业务作用：查询商家或看护人的信誉数据，包括评价、订单完成率、投诉率和打赏数。
-     * 业务规则：需登录认证；targetType仅支持"merchant"或"keeper"。
-     * 异常情况：targetType不合法返回400错误（Service层抛出IllegalArgumentException被全局异常处理器捕获）。
-     * 注意事项：targetType和targetId均为必填Query参数。
-     */
-    @GetMapping("/reputation")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "信誉统计", description = "按商家或看护员统计评价、订单、投诉和打赏数据")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<ReputationStatsVO> getReputationStats(@Parameter(description = "统计目标类型（merchant/keeper）") @RequestParam String targetType,
-                                                        @Parameter(description = "统计目标ID") @RequestParam Long targetId) {
-        return Result.success(statisticsService.getReputationStats(targetType, targetId));
     }
 
     /**

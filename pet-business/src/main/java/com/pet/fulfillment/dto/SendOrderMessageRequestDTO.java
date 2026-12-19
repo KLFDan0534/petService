@@ -14,44 +14,16 @@ import lombok.Data;
  */
 @Data
 public class SendOrderMessageRequestDTO {
-    /**
-     * 用途：目标用户ID
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderFulfillmentController.java:236）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：订单参与方且非自己
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：非法→400
-     */
+    /** 合法值：订单参与方且非自己；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：非法→400 */
     @Schema(description = "目标用户ID")
     private Long to_user_id_wsh;
-    /**
-     * 用途：消息内容
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderFulfillmentController.java:236）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：与 file_url 不可同时为空
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：同时空→400
-     */
+    /** 合法值：与 file_url 不可同时为空；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：同时空→400 */
     @Schema(description = "消息内容")
     private String content_wsh;
-    /**
-     * 用途：消息类型
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderFulfillmentController.java:236）
-     * 必填性：无强制注解；仅 trim/默认值兜底（SOFT）
-     * 合法值：text/image（来源：Service；无白名单，未知值原样入库）
-     * 约束：仅长度/默认值兜底，无强制校验
-     * 非法处理：未知值原样入库（无白名单）
-     */
+    /** 约束：仅长度/默认值兜底，无强制校验；非法处理：未知值原样入库（无白名单） */
     @Schema(description = "消息类型")
     private String type_wsh;
-    /**
-     * 用途：文件URL
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderFulfillmentController.java:236）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：与 content 不可同时为空
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：同时空→400
-     */
+    /** 合法值：与 content 不可同时为空；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：同时空→400 */
     @Schema(description = "文件URL")
     private String file_url_wsh;
 }

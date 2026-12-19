@@ -2,8 +2,6 @@ package com.pet.membership.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.BusinessException;
 import com.pet.membership.dto.UserMembershipDTO;
 import com.pet.membership.entity.MemberPlan;
@@ -15,17 +13,11 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 【业务模块】会员管理（实现）
- * 业务作用：提供用户会员状态查询、管理端列表查询和会员到期自动过期处理。
- * 会员到期自动刷新状态，保证数据实时准确。
- */
 @Service
 public class MembershipServiceImpl implements MembershipService {
     private static final String STATUS_ACTIVE = "active";
@@ -34,24 +26,13 @@ public class MembershipServiceImpl implements MembershipService {
 
     private final UserMembershipMapper userMembershipMapper;
     private final MemberPlanMapper memberPlanMapper;
-    private final ObjectMapper objectMapper;
 
     public MembershipServiceImpl(UserMembershipMapper userMembershipMapper,
-                                 MemberPlanMapper memberPlanMapper,
-                                 ObjectMapper objectMapper) {
+                                 MemberPlanMapper memberPlanMapper) {
         this.userMembershipMapper = userMembershipMapper;
         this.memberPlanMapper = memberPlanMapper;
-        this.objectMapper = objectMapper;
     }
 
-    /**
-     * 获取当前会员信息（实现）
-     *
-     * 业务作用：获取指定用户的当前会员信息。
-     * 业务规则：无会员时返回默认 inactive DTO；过期自动刷新。
-     * 异常情况：用户ID为空抛 BusinessException(401)。
-     * 注意事项：@Transactional 保证事务一致性。
-     */
     @Override
     @Transactional
     public UserMembershipDTO getCurrentMembership(Long userId) {
@@ -68,20 +49,12 @@ public class MembershipServiceImpl implements MembershipService {
             dto.setStatus_wsh(STATUS_INACTIVE);
             dto.setActive_wsh(false);
             dto.setRemaining_days_wsh(0L);
-            dto.setDiscount_rate_wsh(BigDecimal.ONE);
             return dto;
         }
         refreshIfExpired(membership);
         return toDTO(membership);
     }
 
-    /**
-     * 管理端查询会员列表（实现）
-     *
-     * 业务作用：按状态筛选查询会员列表，查询前自动过期。
-     * 业务规则：查询前自动过期保证数据准确。
-     * 异常情况：不支持的状态抛 BusinessException(400)。
-     */
     @Override
     @Transactional
     public List<UserMembershipDTO> listMembershipsForAdmin(String status) {
@@ -97,13 +70,6 @@ public class MembershipServiceImpl implements MembershipService {
                 .toList();
     }
 
-    /**
-     * 批量过期会员（实现）
-     *
-     * 业务作用：将所有已过期的活跃会员标记为 expired。
-     * 业务规则：仅处理活跃已过期会员。
-     * 注意事项：@Transactional 保证事务一致性。
-     */
     @Override
     @Transactional
     public int expireMemberships() {
@@ -114,12 +80,6 @@ public class MembershipServiceImpl implements MembershipService {
                 .le(UserMembership::getExpires_at_wsh, LocalDateTime.now()));
     }
 
-    /**
-     * 会员实体转DTO（实现）
-     *
-     * 业务作用：将会员实体转换为 DTO，丰富套餐名称、折扣率、有效状态和剩余天数。
-     * 业务规则：折扣率为 null 时默认为 1。
-     */
     @Override
     public UserMembershipDTO toDTO(UserMembership membership) {
         if (membership == null) {
@@ -130,9 +90,7 @@ public class MembershipServiceImpl implements MembershipService {
         MemberPlan plan = membership.getPlan_id_wsh() == null ? null : memberPlanMapper.selectById(membership.getPlan_id_wsh());
         if (plan != null) {
             dto.setPlan_name_wsh(plan.getName_wsh());
-            dto.setDiscount_rate_wsh(plan.getDiscount_rate_wsh());
         }
-        applySnapshot(dto, membership.getBenefit_snapshot_wsh());
         // 状态为 active 且未过期才算有效会员
         boolean active = STATUS_ACTIVE.equals(membership.getStatus_wsh())
                 && membership.getExpires_at_wsh() != null
@@ -141,17 +99,9 @@ public class MembershipServiceImpl implements MembershipService {
         dto.setRemaining_days_wsh(active
                 ? Math.max(0L, ChronoUnit.DAYS.between(LocalDateTime.now().toLocalDate(), membership.getExpires_at_wsh().toLocalDate()))
                 : 0L);
-        if (dto.getDiscount_rate_wsh() == null) {
-            dto.setDiscount_rate_wsh(BigDecimal.ONE);
-        }
         return dto;
     }
 
-    /**
-     * 业务作用：发现会员已过期时，就地把数据库状态改为 expired 并同步内存对象。
-     * 业务规则：id 为空、状态非 active、到期时间为空或尚未到期时直接返回，不做更新。
-     * 注意事项：带 status=active 条件是为了防止并发重复更新；只改状态不改 expires_at。
-     */
     private void refreshIfExpired(UserMembership membership) {
         if (membership.getId_wsh() == null
                 || !STATUS_ACTIVE.equals(membership.getStatus_wsh())
@@ -164,42 +114,11 @@ public class MembershipServiceImpl implements MembershipService {
         update.setStatus_wsh(STATUS_EXPIRED);
         userMembershipMapper.update(update, new LambdaUpdateWrapper<UserMembership>()
                 .eq(UserMembership::getId_wsh, membership.getId_wsh())
-                .eq(UserMembership::getStatus_wsh, STATUS_ACTIVE));
+                .eq(UserMembership::getStatus_wsh, STATUS_ACTIVE)
+                .le(UserMembership::getExpires_at_wsh, LocalDateTime.now()));
         membership.setStatus_wsh(STATUS_EXPIRED);
     }
 
-    /**
-     * 业务作用：把会员记录中的 JSON 权益快照解析后覆盖 DTO 的套餐名与折扣率。
-     * 业务规则：快照为空直接返回；字段缺失或类型不符则跳过。
-     * 异常情况：JSON 解析异常被静默吞掉，不抛出也不记录日志。
-     * 注意事项：快照值会覆盖按 plan_id 查出的套餐信息，属于「下单时锁定权益」的设计。
-     */
-    private void applySnapshot(UserMembershipDTO dto, String snapshot) {
-        if (snapshot == null || snapshot.isBlank()) {
-            return;
-        }
-        try {
-            // 快照值覆盖套餐信息，锁定下单时权益
-            JsonNode node = objectMapper.readTree(snapshot);
-            JsonNode name = node.get("plan_name_wsh");
-            if (name != null && !name.isNull()) {
-                dto.setPlan_name_wsh(name.asText());
-            }
-            JsonNode discountRate = node.get("discount_rate_wsh");
-            if (discountRate != null && discountRate.isNumber()) {
-                dto.setDiscount_rate_wsh(discountRate.decimalValue());
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    /**
-     * 业务作用：把查询状态字符串 trim 并转小写，同时校验是否为合法状态。
-     * 数据处理：空值返回 null 表示不过滤；否则转小写并比对白名单 inactive/active/expired/cancelled。
-     * 业务规则：仅四个状态值合法。
-     * 异常情况：非法状态抛 BusinessException(400, "不支持的会员状态")。
-     * 注意事项：白名单中的 cancelled 没有对应的常量定义，属于硬编码字符串。
-     */
     private String normalizeStatusOrNull(String status) {
         if (status == null || status.isBlank()) {
             return null;

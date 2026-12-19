@@ -16,7 +16,6 @@ import java.util.List;
  * <p>{@code reason_code_wsh} 在不可预约时说明原因，可取值：
  * <ul>
  *   <li>{@code MERCHANT_REST_DAY}：商家休息日</li>
- *   <li>{@code KEEPER_ON_LEAVE}：看护员当天请假</li>
  *   <li>{@code CAPACITY_EXCEEDED}：看护员当天容量已满</li>
  * </ul>
  * <p>以上原因码为英文枚举串，前端 statusMaps.js 无对应中文映射（前端仅判空，未翻译文案）。
@@ -35,7 +34,7 @@ public class DayAvailabilityVO {
 
     /**
      * 展示含义：当天是否可以预约下单（true 可约 / false 不可约）。
-     * 数据来源：{@code !windows.isEmpty()}（:283），请假（:289）、满容（:295）时置 false（:302）。
+     * 数据来源：{@code !windows.isEmpty()}（:283），满容（:295）时置 false（:302）。
      * 计算/格式化：是，服务端判定后下发布尔值；前端 CreateOrderDialog.vue:366 据此过滤可约日期。
      * null 可能性：非 null。
      */
@@ -43,11 +42,11 @@ public class DayAvailabilityVO {
 
     /**
      * 展示含义：不可预约时的原因码；可预约时为 null。
-     * 数据来源：{@code buildDay} 按休息日（:284）、请假（:290）、满容（:296）确定性生成，优先级见 :273。
+     * 数据来源：{@code buildDay} 按休息日（:284）、满容（:296）确定性生成。
      * 计算/格式化：是，服务端生成英文原因码。
      * null 可能性：可预约时为 null；前端测试 CreateOrderDialog2.spec.js:179 显式构造 null 分支，
      * 页面未映射中文文案（statusMaps.js 无此类映射）。
-     * 状态映射：原始值 MERCHANT_REST_DAY / KEEPER_ON_LEAVE / CAPACITY_EXCEEDED，前端无中文文案映射。
+     * 状态映射：原始值 MERCHANT_REST_DAY / CAPACITY_EXCEEDED，前端无中文文案映射。
      */
     private String reason_code_wsh;
 

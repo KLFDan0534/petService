@@ -154,11 +154,4 @@ class ServiceDrivenOrderTest {
                 OrderServiceImpl.resolveBaseAmount(new BigDecimal("30.00"), 4)));
     }
 
-    @Test
-    void discountDaysIsQuantityOnlyForNightUnit() {
-        assertEquals(3, OrderServiceImpl.resolveDiscountDays("night", 3));
-        assertEquals(1, OrderServiceImpl.resolveDiscountDays("session", 1));
-        assertEquals(1, OrderServiceImpl.resolveDiscountDays("hour", 5));
-        assertEquals(1, OrderServiceImpl.resolveDiscountDays("hour", 12));
-    }
 }

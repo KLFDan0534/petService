@@ -14,24 +14,10 @@ import lombok.Setter;
 @Getter
 @Setter
 public class OrderCancelRequestDTO {
-    /**
-     * 用途：订单ID
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderController.java:434）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：存在且属本人
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：有值时优先走按 ID 取消；订单不存在/非本人/非待付款均抛 BusinessException(String)（默认 code=500），会被误报为 HTTP 500
-     */
+    /** 合法值：存在且属本人；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：有值时优先走按 ID 取消；订单不存在/非本人/非待付款均抛 BusinessException(String)（默认 code=500），会被误报为 HTTP 500 */
     @Schema(description = "订单ID")
     private Long order_id_wsh;
-    /**
-     * 用途：订单号
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，OrderController.java:434）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：非空订单号
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：无订单 ID 时按订单号取消；订单号为空/查无订单最终抛 BusinessException(String)（默认 code=500），会被误报为 HTTP 500
-     */
+    /** 合法值：非空订单号；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：无订单 ID 时按订单号取消；订单号为空/查无订单最终抛 BusinessException(String)（默认 code=500），会被误报为 HTTP 500 */
     @Schema(description = "订单号")
     private String order_no_wsh;
 }

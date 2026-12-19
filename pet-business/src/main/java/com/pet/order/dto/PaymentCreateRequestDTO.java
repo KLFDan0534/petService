@@ -12,24 +12,10 @@ import lombok.Data;
  */
 @Data
 public class PaymentCreateRequestDTO {
-    /**
-     * 用途：订单ID
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，PaymentController.java:57）
-     * 必填性：无强制注解；Service 二次校验（LOGICAL）
-     * 合法值：存在且属本人
-     * 约束：Service 二次校验（归属/白名单/一致性校验）
-     * 非法处理：有值时优先；非法→404
-     */
+    /** 合法值：存在且属本人；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：有值时优先；非法→404 */
     @Schema(description = "订单ID")
     private Long order_id_wsh;
-    /**
-     * 用途：订单号
-     * 输入来源：客户端 JSON（@RequestBody 无 @Valid，PaymentController.java:57）
-     * 必填性：无强制注解；仅 trim/默认值兜底（SOFT）
-     * 合法值：trim 后订单号
-     * 约束：仅长度/默认值兜底，无强制校验
-     * 非法处理：首尾空格被 trim；空→404
-     */
+    /** 合法值：trim 后订单号；约束：仅长度/默认值兜底，无强制校验；非法处理：首尾空格被 trim；空→404 */
     @Schema(description = "订单号")
     private String order_no_wsh;
 

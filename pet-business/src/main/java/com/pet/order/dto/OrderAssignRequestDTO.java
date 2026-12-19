@@ -16,25 +16,11 @@ import lombok.Setter;
 @Getter
 @Setter
 public class OrderAssignRequestDTO {
-    /**
-     * 用途：订单号
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:500）
-     * 必填性：HARD：@NotBlank 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：非空
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：缺→400
-     */
+    /** 约束：注解强制 + Service 后续校验；非法处理：缺→400 */
     @Schema(description = "订单号")
     @NotBlank(message = "orderNo cannot be empty")
     private String order_no_wsh;
-    /**
-     * 用途：目标看护者ID（必须是订单所属商家名下的看护者）
-     * 输入来源：客户端 JSON（@Valid @RequestBody，OrderController.java:500）
-     * 必填性：HARD：@NotNull 注解强制，本端点已加 @Valid，由 Controller 强制校验
-     * 合法值：须属订单商家
-     * 约束：注解强制 + Service 后续校验
-     * 非法处理：缺→400；非本店→403
-     */
+    /** 合法值：须属订单商家；约束：注解强制 + Service 后续校验；非法处理：缺→400；非本店→403 */
     @Schema(description = "目标看护者ID（必须是订单所属商家名下的看护者）")
     @NotNull(message = "keeperId cannot be empty")
     private Long keeper_id_wsh;

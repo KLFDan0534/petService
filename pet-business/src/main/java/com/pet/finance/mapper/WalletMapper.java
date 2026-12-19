@@ -56,39 +56,6 @@ public interface WalletMapper extends BaseMapper<Wallet> {
     int deductBalance(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
 
     /**
-     * 原子冻结金额，增加 frozen_amount 并校验可用余额。
-     * SQL 条件 (balance - frozen) >= amount 确保冻结后可用余额不为负。
-     *
-     * @param userId 用户 ID
-     * @param amount 冻结金额
-     * @return 影响行数（0 表示可用余额不足）
-     */
-    @Update("UPDATE wallet_wsh SET frozen_amount_wsh = frozen_amount_wsh + #{amount}, updated_at_wsh = NOW() WHERE user_id_wsh = #{userId} AND (balance_wsh - frozen_amount_wsh) >= #{amount}")
-    int freeze(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
-
-    /**
-     * 原子解冻金额，减少 frozen_amount。
-     * SQL 条件 frozen >= amount 确保不会过量解冻。
-     *
-     * @param userId 用户 ID
-     * @param amount 解冻金额
-     * @return 影响行数（0 表示冻结余额不足）
-     */
-    @Update("UPDATE wallet_wsh SET frozen_amount_wsh = frozen_amount_wsh - #{amount}, updated_at_wsh = NOW() WHERE user_id_wsh = #{userId} AND frozen_amount_wsh >= #{amount}")
-    int unfreeze(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
-
-    /**
-     * 原子消耗冻结金额（同时扣减 balance 和 frozen_amount）。
-     * 用于提现最终打款：从余额和冻结区同步扣除，SQL 条件 frozen >= amount。
-     *
-     * @param userId 用户 ID
-     * @param amount 消耗金额
-     * @return 影响行数（0 表示冻结余额不足）
-     */
-    @Update("UPDATE wallet_wsh SET balance_wsh = balance_wsh - #{amount}, frozen_amount_wsh = frozen_amount_wsh - #{amount}, updated_at_wsh = NOW() WHERE user_id_wsh = #{userId} AND frozen_amount_wsh >= #{amount}")
-    int transferFrozenToBalance(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
-
-    /**
      * 直接设置余额为指定值（覆盖式）。
      * 用于管理员调账，不校验可用余额，由上游 AccountingService 保证一致性。
      *

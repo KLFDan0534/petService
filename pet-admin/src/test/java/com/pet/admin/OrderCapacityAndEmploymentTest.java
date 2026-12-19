@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
@@ -14,7 +13,6 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
-import com.pet.boarding.service.KeeperLeaveService;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BookingErrorCode;
@@ -24,8 +22,6 @@ import com.pet.common.StatusCode;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
-import com.pet.membership.dto.MembershipDiscountDTO;
-import com.pet.membership.service.MembershipBenefitService;
 import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderDTO;
@@ -71,8 +67,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * U4 RED: employment/qualification/leave/capacity are the future-booking gates,
- * independent of real-time presence. Capacity and leave re-checks run again at
+ * U4 RED: employment/qualification/capacity are the future-booking gates,
+ * independent of real-time presence. Capacity re-checks run again at
  * accept/confirm; termination and qualification revocation must fail them.
  */
 @ExtendWith(MockitoExtension.class)
@@ -95,9 +91,7 @@ class OrderCapacityAndEmploymentTest {
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
-    @Mock private KeeperLeaveService keeperLeaveService;
     @Mock private CouponService couponService;
-    @Mock private MembershipBenefitService membershipBenefitService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private OrderService orderServiceDelegate;
 
@@ -180,16 +174,10 @@ class OrderCapacityAndEmploymentTest {
 
         CouponDiscountResult coupon = new CouponDiscountResult();
         coupon.setCoupon_discount_wsh(BigDecimal.ZERO);
-        coupon.setPlatform_subsidy_wsh(BigDecimal.ZERO);
-        coupon.setSettlement_amount_wsh(new BigDecimal("100"));
         coupon.setFinal_amount_wsh(new BigDecimal("100"));
-        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), any(), anyLong(), any()))
+        lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(coupon);
 
-        MembershipDiscountDTO membership = new MembershipDiscountDTO();
-        membership.setMembership_discount_wsh(BigDecimal.ZERO);
-        lenient().when(membershipBenefitService.previewOrderDiscount(eq(7L), any()))
-                .thenReturn(membership);
 
         lenient().when(userMapper.selectById(7L)).thenReturn(ownerUser());
         lenient().when(merchantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
@@ -278,12 +266,11 @@ class OrderCapacityAndEmploymentTest {
 
     private OrderServiceImpl orderService() {
         return new OrderServiceImpl(
-                orderMapper, paymentMapper, petMapper, keeperMapper, merchantMapper,
+                orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
                 eventPublisher, qualificationService, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                keeperLeaveService, couponService, membershipBenefitService,
-                new ObjectMapper(), businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
     }
 
     // ============ 鍒板簵瀹归噺澶嶆牳锛圓E16锛?============

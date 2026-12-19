@@ -10,13 +10,10 @@ import lombok.Data;
  */
 @Data
 public class CategoryUpdateRequestDTO {
-    /** 用途：分类展示名称。来源：客户端 JSON（可选）。必填：无校验（无 @NotBlank）。合法值：无约束，空串可写入。约束：null→不更新。非法处理：原样入库（STORED）。 */
     @Schema(description = "分类名称")
     private String name_wsh;
-    /** 用途：父分类ID。来源：客户端 JSON（可选）。必填：无校验（FREE）。合法值：无约束，无父级存在性校验。约束：null→不更新。非法处理：原样入库（STORED）。 */
     @Schema(description = "父分类ID")
     private Long parent_id_wsh;
-    /** 用途：同级排序值。来源：客户端 JSON（可选）。必填：无校验（FREE）。合法值：无约束。约束：null→不更新。非法处理：原样入库（STORED）。 */
     @Schema(description = "排序值")
     private Integer sort_order_wsh;
 }

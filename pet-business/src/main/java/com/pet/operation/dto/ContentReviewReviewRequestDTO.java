@@ -14,15 +14,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class ContentReviewReviewRequestDTO {
-    /**
-     * 用途：审核备注。
-     * 输入来源：客户端 JSON（@RequestBody DTO）。
-     * 必填性：可选（有默认值/trim 等兜底）。
-     * 合法值：可选审核备注。
-     * 约束：无额外白名单/范围约束。校验来源：pb:operation/service/impl/ContentReviewServiceImpl.java:99-116
-     * 非法处理：body 可为 null；null → 不写备注。
-     * 来源：pb:operation/service/impl/ContentReviewServiceImpl.java:99-116。
-     */
+    /** 合法值：可选审核备注。；非法处理：body 可为 null；null → 不写备注。 */
     @Schema(description = "审核备注")
     private String remark_wsh;
 }

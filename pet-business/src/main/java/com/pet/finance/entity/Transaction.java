@@ -55,8 +55,8 @@ public class Transaction {
     private Long user_id_wsh;
 
     /**
-     * 流水类型：income / expense / withdraw / refund / payment / recharge / tip /
-     * membership_payment / admin_adjust / coupon_subsidy* / {reason}_subsidy（来源：01-entity.md §Transaction）。
+     * 流水类型：income / expense / withdraw / refund / payment / recharge /
+     * membership_payment / admin_adjust / settlement（来源：01-entity.md §Transaction）。
      * 约束类型：SOFT（DB varchar(32) NOT NULL，默认 income，无 CHECK）。
      * 数据来源：服务端按业务动作固定写入；客户端不应直接指定。
      */
