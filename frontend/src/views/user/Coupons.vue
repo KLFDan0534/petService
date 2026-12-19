@@ -18,7 +18,7 @@
             <span>优惠券</span>
           </div>
           <h1 class="cp-title">优惠券</h1>
-          <p class="cp-sub">活动券先领后用，下单时系统会自动匹配当前订单可用的最优券。</p>
+          <p class="cp-sub">活动券可在这里领取，会员赠券支付成功后自动到账。每笔订单限用一张。</p>
         </div>
         <div class="cp-actions">
           <button type="button" class="cta cta-outline" :disabled="loading" @click="loadAll">刷新</button>
@@ -108,7 +108,7 @@
 
         <div v-else-if="!myCoupons.length" class="cp-empty">
           <p class="cp-empty-title">券包还是空的</p>
-          <p class="cp-empty-desc">领取上方的活动券后，可用券会显示在这里，下单时自动参与抵扣。</p>
+          <p class="cp-empty-desc">领取上方的活动券后，可用券会显示在这里，下单时可选择一张抵扣。</p>
         </div>
 
         <div v-else class="cp-grid">
@@ -174,16 +174,12 @@ async function claim(item) {
 }
 
 function discountText(item) {
-  if (item.type_wsh === 'percent') {
-    const rate = Number(item.discount_rate_wsh || 0)
-    const max = Number(item.max_discount_amount_wsh || 0)
-    return `${(rate * 10).toFixed(1)}折${max > 0 ? `，最高减 ¥${money(max)}` : ''}`
-  }
   const amount = item.discount_amount_template_wsh ?? item.discount_amount_wsh
   return `立减 ¥${money(amount)}`
 }
 
 function scopeText(item) {
+  if (item.source_wsh === 'membership') return '会员赠券 · 全平台'
   return item.scope_type_wsh === 'merchant' ? `商家 ${item.merchant_id_wsh}` : '全平台'
 }
 
@@ -192,6 +188,7 @@ function statusText(status) {
     available: '可用',
     locked: '已锁定',
     used: '已使用',
+    expired: '已过期',
   }[status] || status || '-'
 }
 

@@ -83,7 +83,6 @@ const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.us
 const routeName = computed(() => {
   const names = {
     'AdminDashboard': '控制台',
-    'AdminStatistics': '数据统计',
     'AdminUsers': '用户管理',
     'AdminRoles': '角色管理',
     'AdminRealNameReviews': '实名审核',
@@ -99,7 +98,6 @@ const routeName = computed(() => {
     'AdminMemberPlans': '会员套餐管理',
     'AdminMembershipUsers': '会员用户管理',
     'AdminMembershipOrders': '会员订单管理',
-    'AdminWithdrawals': '提现审核',
     'AdminWallets': '钱包管理',
     'AdminTransactions': '交易记录',
     'AdminTickets': '工单管理',
@@ -108,14 +106,10 @@ const routeName = computed(() => {
     'AdminNotices': '公告管理',
     'AdminBanner': '广告管理',
     'AdminOperationLogs': '操作日志',
-    'AdminRecycleBin': '回收站',
     'AdminPayments': '支付记录',
-    'AdminTips': '打赏记录',
     'AdminFiles': '文件资源',
     'AdminNotifications': '通知推送',
-    'AdminFavorites': '收藏数据',
     'AdminAttendance': '看护出勤',
-    'AdminLeaves': '请假审批',
   }
   // 表里没登记的路由统一显示控制台，免得标题空着
   return names[route.name] || '控制台'
@@ -127,7 +121,6 @@ const navGroups = [
     label: '总览',
     items: [
       { route: '/admin/dashboard', label: '控制台' },
-      { route: '/admin/statistics', label: '数据统计' },
     ]
   },
   {
@@ -147,11 +140,9 @@ const navGroups = [
       { route: '/admin/member-plans', label: '会员套餐管理' },
       { route: '/admin/membership-users', label: '会员用户管理' },
       { route: '/admin/membership-orders', label: '会员订单管理' },
-      { route: '/admin/withdrawals', label: '提现审核' },
       { route: '/admin/wallets', label: '钱包管理' },
       { route: '/admin/transactions', label: '交易记录' },
       { route: '/admin/payments', label: '支付记录' },
-      { route: '/admin/tips', label: '打赏记录' },
     ]
   },
   {
@@ -164,7 +155,6 @@ const navGroups = [
       { route: '/admin/categories', label: '宠物品种管理' },
       { route: '/admin/service-categories', label: '服务分类管理' },
       { route: '/admin/attendance', label: '看护出勤' },
-      { route: '/admin/leaves', label: '请假审批' },
     ]
   },
   {
@@ -185,16 +175,9 @@ const navGroups = [
     ]
   },
   {
-    label: '数据管理',
-    items: [
-      { route: '/admin/favorites', label: '收藏数据' },
-    ]
-  },
-  {
     label: '系统',
     items: [
       { route: '/admin/operation-logs', label: '操作日志' },
-      { route: '/admin/recycle-bin', label: '回收站' },
     ]
   },
 ]

@@ -34,7 +34,6 @@
               <th>用户ID</th>
               <th>套餐</th>
               <th>等级</th>
-              <th>折扣</th>
               <th>状态</th>
               <th>有效期</th>
               <th>剩余天数</th>
@@ -51,7 +50,6 @@
                 </div>
               </td>
               <td>Lv{{ item.level_wsh || 0 }}</td>
-              <td>{{ discountText(item.discount_rate_wsh) }}</td>
               <td>
                 <span :class="['status-badge', statusClass(item.status_wsh)]">
                   {{ statusText(item.status_wsh) }}
@@ -62,71 +60,21 @@
               <td>{{ item.source_wsh || '-' }}</td>
             </tr>
             <tr v-if="users.length === 0">
-              <td colspan="8" class="empty-cell">暂无会员用户</td>
+              <td colspan="7" class="empty-cell">暂无会员用户</td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <section>
-      <div class="section-title">
-        <h3>权益流水</h3>
-        <span>{{ usages.length }} 条记录</span>
-      </div>
-      <div class="usage-filter">
-        <input v-model.trim="usageUserId" class="filter-input" placeholder="按用户ID筛选">
-        <button class="btn btn-outline btn-sm icon-btn" type="button" :disabled="usageLoading" @click="loadUsages">
-          <AppIcon><Search /></AppIcon>
-          <span>查询</span>
-        </button>
-      </div>
-      <div v-if="usageLoading" class="loading">加载中...</div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>用户ID</th>
-              <th>会员ID</th>
-              <th>业务</th>
-              <th>权益</th>
-              <th>金额</th>
-              <th>状态</th>
-              <th>使用时间</th>
-              <th>创建时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="usage in usages" :key="usage.id_wsh || usage.request_id_wsh">
-              <td>{{ usage.user_id_wsh }}</td>
-              <td>{{ usage.membership_id_wsh || '-' }}</td>
-              <td>{{ usage.business_type_wsh }} #{{ usage.business_id_wsh }}</td>
-              <td>{{ usage.benefit_code_wsh || usage.benefit_type_wsh || '-' }}</td>
-              <td>¥{{ money(usage.amount_wsh) }}</td>
-              <td>
-                <span :class="['status-badge', usageStatusClass(usage.usage_status_wsh)]">
-                  {{ usageStatusText(usage.usage_status_wsh) }}
-                </span>
-              </td>
-              <td>{{ dateText(usage.used_at_wsh) }}</td>
-              <td>{{ dateText(usage.created_at_wsh) }}</td>
-            </tr>
-            <tr v-if="usages.length === 0">
-              <td colspan="8" class="empty-cell">暂无权益流水</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { Clock, Refresh, Search } from '@element-plus/icons-vue'
+import { Clock, Refresh } from '@element-plus/icons-vue'
 import {
   expireMembershipsForAdmin,
-  getAdminMembershipUsages,
   getAdminMembershipUsers,
 } from '@/api/membership'
 import { useAppStore } from '@/stores/app'
@@ -134,17 +82,10 @@ import { useAppStore } from '@/stores/app'
 // 这几个管理页都是同一套路：顶部筛选 → 请求列表 → 表格渲染 → 操作完再拉一遍
 const appStore = useAppStore()
 const loading = ref(false)
-const usageLoading = ref(false)
-// 两个筛选值：上面那张表按状态筛，下面那张按用户ID筛，空串都代表全部
 const statusFilter = ref('')
-const usageUserId = ref('')
 const users = ref([])
-const usages = ref([])
-
-// 一进页面就把会员列表和权益流水都拉一遍
 onMounted(loadAll)
 
-// 会员列表跟着顶部状态筛选走，没选就查全部；拉完顺手刷新下面的流水
 async function loadAll() {
   loading.value = true
   try {
@@ -159,25 +100,6 @@ async function loadAll() {
     appStore.addToast(e?.message || '会员用户加载失败', 'error')
   } finally {
     loading.value = false
-  }
-  await loadUsages()
-}
-
-// 权益流水按用户ID查，输入框空着就查全部
-async function loadUsages() {
-  usageLoading.value = true
-  try {
-    const params = usageUserId.value ? { user_id_wsh: Number(usageUserId.value) } : {}
-    const res = await getAdminMembershipUsages(params)
-    if (res.code === 200) {
-      usages.value = Array.isArray(res.data) ? res.data : []
-    } else {
-      appStore.addToast(res.message || '权益流水加载失败', 'error')
-    }
-  } catch (e) {
-    appStore.addToast(e?.message || '权益流水加载失败', 'error')
-  } finally {
-    usageLoading.value = false
   }
 }
 
@@ -216,30 +138,6 @@ function statusClass(status) {
   }[status] || 'is-off'
 }
 
-// 流水状态里「锁定」表示先占住额度还没真扣，「释放」表示额度退回去了
-function usageStatusText(status) {
-  return {
-    locked: '已锁定',
-    used: '已使用',
-    released: '已释放',
-  }[status] || status || '-'
-}
-
-// 流水徽章配色：锁定给黄色，已使用给绿色，释放给灰色
-function usageStatusClass(status) {
-  return {
-    locked: 'is-wait',
-    used: 'is-on',
-    released: 'is-off',
-  }[status] || 'is-off'
-}
-
-// 折扣率存的是 0~1 的小数，1 就是原价，小于 1 才换算成几折
-function discountText(value) {
-  const rate = Number(value || 1)
-  return rate >= 1 ? '无折扣' : `${(rate * 10).toFixed(1)} 折`
-}
-
 // 起止时间拼成一段，两头都空就显示横杠
 function periodText(startValue, endValue) {
   const start = dateText(startValue)
@@ -253,10 +151,6 @@ function dateText(value) {
   return String(value).replace('T', ' ').slice(0, 16)
 }
 
-// 金额统一补两位小数，没值就当 0
-function money(value) {
-  return Number(value || 0).toFixed(2)
-}
 </script>
 
 <style scoped>
@@ -267,8 +161,7 @@ function money(value) {
 
 .membership-user-toolbar,
 .toolbar-actions,
-.section-title,
-.usage-filter {
+.section-title {
   align-items: center;
   display: flex;
   gap: 12px;
@@ -291,8 +184,7 @@ function money(value) {
   font-size: 22px;
 }
 
-.toolbar-actions,
-.usage-filter {
+.toolbar-actions {
   flex-wrap: wrap;
 }
 
@@ -359,16 +251,14 @@ function money(value) {
 @media (max-width: 720px) {
   .membership-user-toolbar,
   .toolbar-actions,
-  .section-title,
-  .usage-filter {
+  .section-title {
     align-items: stretch;
     flex-direction: column;
   }
 
   .filter-select,
   .filter-input,
-  .toolbar-actions .btn,
-  .usage-filter .btn {
+  .toolbar-actions .btn {
     width: 100%;
   }
 }

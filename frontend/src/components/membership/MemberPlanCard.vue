@@ -51,7 +51,7 @@
         <svg class="mp-check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 6 9 17l-5-5" />
         </svg>
-        暂无附加权益
+        暂无赠券
       </li>
     </ul>
 
@@ -65,13 +65,13 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useCardLight } from '@/composables/useCardLight'
-import { EMBLEM, discountLabel, perDay, planExtras, tierOf, tierVars } from '@/domain/MembershipTier'
+import { EMBLEM, perDay, planExtras, tierOf, tierVars } from '@/domain/MembershipTier'
 import RollingNumber from './RollingNumber.vue'
 import TierEmblem from './TierEmblem.vue'
 import TierLight from './TierLight.vue'
 
 /**
- * 套餐卡：等级徽记 + 名称 + 一句话定位 + 价格 + 日均 + 权益（月券 + 下单折扣，全部来自 planExtras）。
+ * 套餐卡：等级徽记 + 名称 + 一句话定位 + 价格 + 日均 + 赠券。
  * 底色、正文、按钮全部取自本档的 --t-*：挚爱档深底浅字、相伴守护浅底深字，不跟随页面主题变化。
  * 材质：缎面金属底 → 光照（参数取本档 plan 档：overlay 对比 · screen 提亮 · conic 边缘光 · 噪点）。
  * 悬停时光照强度升到 1.08 倍，离开时同一插值回落；减少动态效果时不倾斜、不跟随。
@@ -100,8 +100,7 @@ const priceText = computed(() => {
 })
 const dayText = computed(() => {
   const day = perDay(props.plan)
-  if (day == null) return `折扣 ${discountLabel(props.plan?.discount_rate_wsh)}`
-  return `约 ¥${day.toFixed(2)} / 天 · ${discountLabel(props.plan?.discount_rate_wsh)}`
+  return day == null ? '' : `约 ¥${day.toFixed(2)} / 天`
 })
 
 const ctaText = computed(() => {

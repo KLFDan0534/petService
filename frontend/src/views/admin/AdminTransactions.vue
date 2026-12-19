@@ -76,7 +76,6 @@ const TYPE_LABELS = {
   recharge: '充值',
   admin_adjust: '余额调整',
   payment: '订单支付',
-  coupon_subsidy: '优惠补贴',
   withdrawal: '提现',
 }
 

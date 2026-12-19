@@ -88,7 +88,7 @@
       </div>
     </div>
 
-    <!-- 底部按钮全看订单状态：待付款给取消+付款，已支付只能等门店，待接收提示告知交接码，服务中看动态，已完成评价打赏，取消退款类只能重约 -->
+    <!-- 底部按钮全看订单状态：待付款给取消+付款，已支付只能等门店，待接收提示告知交接码，服务中看动态，已完成评价，取消退款类只能重约 -->
     <footer class="oc-actions">
       <template v-if="order.status_wsh === 'pending'">
         <button class="oc-btn oc-btn-danger" type="button" :disabled="processing" @click="$emit('cancel', order)">取消订单</button>
@@ -114,7 +114,6 @@
       <!-- 已完成：没评过的才显示"评价服务"，评过了就换成详情入口，避免重复评价 -->
       <template v-else-if="isCompleted">
         <button class="oc-btn oc-btn-quiet" type="button" @click="rebook">再次预约</button>
-        <button class="oc-btn" type="button" :disabled="processing" @click="$emit('tip', order)">打赏照护师</button>
         <button v-if="!order.has_feedback_wsh" class="oc-btn oc-btn-primary" type="button" :disabled="processing" @click="$emit('review', order)">评价服务</button>
         <button v-else class="oc-btn" type="button" @click="$emit('viewDetail', order)">订单详情</button>
       </template>
@@ -140,7 +139,7 @@ const props = defineProps({
   nowMs: { type: Number, default: () => Date.now() },
   processing: { type: Boolean, default: false },
 })
-defineEmits(['cancel', 'pay', 'review', 'tip', 'viewDetail'])
+defineEmits(['cancel', 'pay', 'review', 'viewDetail'])
 
 const router = useRouter()
 
@@ -186,7 +185,7 @@ function statusToneClass(tone) {
 const serviceName = computed(() => props.order.service_name_wsh || '宠物寄养服务')
 const petName = computed(() => props.order.pet_name_wsh || `宠物 #${props.order.pet_id_wsh ?? '-'}`)
 const merchantName = computed(() => props.order.merchant_name_wsh || `商家 #${props.order.merchant_id_wsh ?? '-'}`)
-const amount = computed(() => Number(props.order.final_amount_wsh || props.order.total_amount_wsh || props.order.settlement_amount_wsh || 0))
+const amount = computed(() => Number(props.order.final_amount_wsh ?? props.order.total_amount_wsh ?? props.order.settlement_amount_wsh ?? 0))
 const discount = computed(() => Number(props.order.discount_wsh ?? 0))
 const billing = computed(() => billingText(props.order))
 const nights = computed(() => nightsBetween(props.order.start_date_wsh, props.order.end_date_wsh))

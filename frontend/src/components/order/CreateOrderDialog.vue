@@ -96,7 +96,7 @@
       <label v-if="isNightUnit">
         离店日期（自动推导）
         <input class="form-control" :value="nightCheckoutDate || '--'" disabled data-testid="checkout-date">
-        <span class="field-hint">离店日 14:00 标准离店，14:30 前免费；提前送达只加收费用、不顺延离店</span>
+        <span class="field-hint">请在门店营业时间内送达和接走宠物，寄养按夜计费</span>
       </label>
 
       <!-- 非 slot 模式才需要单独选接回时间 -->
@@ -169,20 +169,10 @@
     <div class="estimate" v-else>
       <!-- total 为 0 视为「尚无有效报价」，而非真的 0 元订单 -->
       <template v-if="estimatedAmount.total && estimatedAmount.total !== '0.00'">
-        <div>本次预付：￥{{ estimatedAmount.final }}</div>
+        <div>本次应付：￥{{ estimatedAmount.final }}</div>
         <div style="font-weight:400;font-size:13px;margin-top:4px">
           原价 ￥{{ estimatedAmount.total }}
-          <span v-if="Number(estimatedAmount.discount) > 0" style="color:var(--color-danger);margin-left:8px">优惠 ￥{{ estimatedAmount.discount }}</span>
           <span v-if="Number(estimatedAmount.couponDiscount) > 0" style="color:var(--color-danger);margin-left:8px">券减 ￥{{ estimatedAmount.couponDiscount }}</span>
-          <span v-if="Number(estimatedAmount.membershipDiscount) > 0" style="color:var(--color-danger);margin-left:8px">会员减 ￥{{ estimatedAmount.membershipDiscount }}</span>
-        </div>
-        <!-- 晚接费仅预估，不进本次预付 -->
-        <div v-if="isNightUnit" class="estimate-note" data-testid="overtime-estimate">
-          预计晚接费：￥{{ estimatedAmount.overtime }}（{{ estimatedAmount.overtimeHours }} 小时）
-          —— 仅预估，实际接走时按真实时间结算，不在本次预付内
-        </div>
-        <div v-if="Number(estimatedAmount.platformSubsidy) > 0" class="estimate-note">
-          优惠券由平台补贴，商家结算不受影响
         </div>
       </template>
       <template v-else>选择宠物与服务时间后显示价格</template>
@@ -386,9 +376,7 @@ const pickupSlotOptions = computed(() => {
 
 // 计算属性 —— 金额展示
 const ZERO_ESTIMATE = {
-  total: '0.00', discount: '0.00', couponDiscount: '0.00',
-  membershipDiscount: '0.00', platformSubsidy: '0.00', final: '0.00',
-  overtime: '0.00', overtimeHours: 0,
+  total: '0.00', couponDiscount: '0.00', final: '0.00',
 }
 
 function fmtAmount(value) {
@@ -401,14 +389,8 @@ const estimatedAmount = computed(() => {
   if (!row) return ZERO_ESTIMATE
   return {
     total: fmtAmount(row.total_amount_wsh),
-    discount: fmtAmount(row.long_stay_discount_wsh),
     couponDiscount: fmtAmount(row.coupon_discount_wsh),
-    membershipDiscount: fmtAmount(row.membership_discount_wsh),
-    platformSubsidy: fmtAmount(row.platform_subsidy_wsh),
     final: fmtAmount(row.final_amount_wsh),
-    // 预计晚接费：仅展示，不参与本次预付
-    overtime: fmtAmount(row.estimated_overtime_amount_wsh),
-    overtimeHours: Number(row.estimated_overtime_hours_wsh || 0),
   }
 })
 
@@ -565,11 +547,10 @@ watch([slotQuantity, slotMaxQuantity], () => {
 
 // 优惠券
 
-/** 券门槛基数 = 基础价 − 长住折扣（与后端一致） */
 function couponBaseAmount() {
   const row = quoteState.single
   if (!row) return 0
-  return Math.max(0, Number(row.total_amount_wsh || 0) - Number(row.long_stay_discount_wsh || 0))
+  return Math.max(0, Number(row.total_amount_wsh || 0))
 }
 
 const selectedMerchant = computed(() =>
@@ -621,11 +602,6 @@ async function refreshCoupons(force = false) {
 }
 
 function couponText(coupon) {
-  if (coupon.type_wsh === 'percent') {
-    const rate = Number(coupon.discount_rate_wsh || 0)
-    const max = Number(coupon.max_discount_amount_wsh || 0)
-    return `${(rate * 10).toFixed(1)}折${max > 0 ? `，最高减￥${max.toFixed(2)}` : ''}`
-  }
   const amount = Number(coupon.discount_amount_template_wsh || 0)
   return `满￥${Number(coupon.threshold_amount_wsh || 0).toFixed(2)}减￥${amount.toFixed(2)}`
 }
@@ -932,6 +908,7 @@ async function submitSingleOrder() {
     }
     const payload = {
       ...buildSharedPayload(),
+      expected_final_amount_wsh: quoteState.single?.final_amount_wsh,
       pet_id_wsh: Number(form.pet_id_wsh),
       service_id_wsh: serviceId.value ? Number(serviceId.value) : null,
       ...timeFields,
@@ -1202,7 +1179,6 @@ function buildServiceDates(deliveryTime, pickupTime) {
   font-weight: 700;
   color: var(--color-primary);
 }
-.estimate-note { color: var(--color-muted-foreground); font-size: 13px; font-weight: 400; margin-top: 4px; }
 
 .service-info-card {
   margin-top: 16px;

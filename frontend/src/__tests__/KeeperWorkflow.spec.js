@@ -195,6 +195,8 @@ describe('照护师工作台', () => {
         status_wsh: 1,
         merchant_name_wsh: '门店',
         name_wsh: '张阿姨',
+        completed_orders_wsh: 18,
+        completed_amount_wsh: '900.50',
       },
     })
     mocks.scrollPoolOrders.mockResolvedValue({
@@ -271,6 +273,7 @@ describe('照护师工作台', () => {
 
     await goTo(wrapper, '我的订单')
 
+    expect(wrapper.text()).toContain('累计完成 18 单 · 订单实付 ¥900.50')
     expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('我的订单')
     expect(wrapper.find('[data-subtab="active"]').exists()).toBe(true)
     expect(wrapper.find('[data-subtab="pool"]').exists()).toBe(false)
@@ -412,8 +415,8 @@ describe('照护师工作台', () => {
     expect(addToast).toHaveBeenCalledWith('已开始护理', 'success')
   })
 
-  it('确认接走：0 费用时提示订单已完成', async () => {
-    mocks.completeOrder.mockResolvedValue({ code: 200, data: { completed_wsh: true } })
+  it('确认接走成功后刷新订单统计', async () => {
+    mocks.completeOrder.mockResolvedValue({ code: 200, data: {} })
     const { wrapper, addToast } = mountPage()
     await flushPromises()
     await goTo(wrapper, '我的订单')
@@ -423,13 +426,11 @@ describe('照护师工作台', () => {
 
     expect(mocks.completeOrder).toHaveBeenCalledWith({ order_no_wsh: 'ORD-1' })
     expect(addToast).toHaveBeenCalledWith('已确认接走，订单已完成', 'success')
+    expect(mocks.getMyKeeperInfo).toHaveBeenCalledTimes(2)
   })
 
-  it('确认接走：有超时费时提示待主人补费金额', async () => {
-    mocks.completeOrder.mockResolvedValue({
-      code: 200,
-      data: { completed_wsh: false, overtime_amount_wsh: 35.5 },
-    })
+  it('接走码错误时保留订单并提示错误', async () => {
+    mocks.completeOrder.mockResolvedValue({ code: 400, message: '接走码错误' })
     const { wrapper, addToast } = mountPage()
     await flushPromises()
     await goTo(wrapper, '我的订单')
@@ -437,7 +438,8 @@ describe('照护师工作台', () => {
     await wrapper.get('.t-checkout').trigger('click')
     await flushPromises()
 
-    expect(addToast).toHaveBeenCalledWith('已确认接走，待主人补费 ¥35.50', 'warning')
+    expect(addToast).toHaveBeenCalledWith('接走码错误', 'error')
+    expect(mocks.getMyKeeperInfo).toHaveBeenCalledTimes(1)
   })
 
   // ── 状态分类 ──

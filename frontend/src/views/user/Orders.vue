@@ -166,9 +166,8 @@
               :now-ms="nowMs"
               :processing="processingOrderId === o.id_wsh"
               @cancel="showCancel = o"
-              @pay="method => handlePay(o, method)"
+              @pay="handlePay(o)"
               @review="openReview(o)"
-              @tip="showTip = o"
               @viewDetail="handleViewDetail(o)"
             />
           </div>
@@ -192,7 +191,6 @@
       </section>
     </div>
 
-    <TipDialog :visible="!!showTip" :order="showTip" @close="showTip = null" @tipped="onTipped" />
     <ReviewDialog :visible="!!showReview" :order="showReview" :done-types="reviewedDims" @close="showReview = null" @reviewed="onReviewed" />
     <CancelOrderDialog
       :visible="!!showCancel"
@@ -210,14 +208,11 @@ import { useRouter } from 'vue-router'
 import { ArrowDown, Close, Refresh, Search, Sort } from '@element-plus/icons-vue'
 import { useAppStore } from '@/stores/app'
 import OrderCard from '@/components/order/OrderCard.vue'
-import TipDialog from '@/components/order/TipDialog.vue'
 import ReviewDialog from '@/components/order/ReviewDialog.vue'
 import CancelOrderDialog from '@/components/order/CancelOrderDialog.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { scrollMyOrders, getMyOrderStats, cancelOrder as apiCancelOrder } from '@/api/order'
 import { getServiceDetail } from '@/api/service'
-import { createPayment, executePayment } from '@/api/payment'
-import { createTip } from '@/api/wallet'
 import { createRating, getMyRatingsByOrder } from '@/api/rating'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, hasExpiredPaymentTimeout } from '@/utils/orderPaymentTimeout'
 import { formatDateTime } from '@/utils/format'
@@ -241,7 +236,6 @@ const pageSize = ref(20)
 const pageSizes = [20, 50, 100]
 // 服务端按全量算出的各状态计数：标签数字不能在前端算，否则只覆盖已加载的一页
 const statusCounts = ref({})
-const showTip = ref(null)
 const showReview = ref(null)
 const showCancel = ref(null)
 const reviewedDims = ref([])
@@ -497,25 +491,8 @@ function handleViewDetail(order) {
   router.push({ name: 'OrderDetail', params: { id: order.id_wsh } })
 }
 
-async function handlePay(order, method = 'balance') {
-  if (!order?.id_wsh || processingOrderId.value) return
-  processingOrderId.value = order.id_wsh
-  try {
-    const createRes = await createPayment({ order_id_wsh: order.id_wsh, method_wsh: method })
-    if (createRes.code !== 200 || !createRes.data?.pay_no_wsh) {
-      appStore.addToast(createRes.message || '支付单创建失败', 'error')
-      await loadOrders()
-      return
-    }
-    const payRes = await executePayment({ pay_no_wsh: createRes.data.pay_no_wsh })
-    if (payRes.code === 200) appStore.addToast('支付成功', 'success')
-    await loadOrders()
-  } catch (e) {
-    appStore.addToast(e?.message || '支付失败', 'error')
-    await loadOrders()
-  } finally {
-    processingOrderId.value = null
-  }
+function handlePay(order) {
+  router.push({ name: 'Payments', query: { orderId: order.id_wsh } })
 }
 
 async function handleCancel(order) {
@@ -532,17 +509,6 @@ async function handleCancel(order) {
     processingOrderId.value = null
     showCancel.value = null
   }
-}
-
-async function onTipped(orderId, amount, message) {
-  try {
-    const res = await createTip({ order_id_wsh: orderId, amount_wsh: Number(amount), message_wsh: message })
-    if (res.code === 200) {
-      appStore.addToast('打赏成功', 'success')
-      showTip.value = null
-      await loadOrders()
-    }
-  } catch (e) { appStore.addToast('打赏失败', 'error') }
 }
 
 async function onReviewed({ orderId, targetType, targetId, score, content }) {
@@ -598,7 +564,7 @@ function time(value) {
   return Number.isNaN(stamp) ? 0 : stamp
 }
 function orderAmount(order) {
-  return Number(order.final_amount_wsh || order.total_amount_wsh || order.settlement_amount_wsh || 0) || 0
+  return Number(order.final_amount_wsh ?? order.total_amount_wsh ?? order.settlement_amount_wsh ?? 0) || 0
 }
 </script>
 

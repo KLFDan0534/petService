@@ -18,7 +18,7 @@
             <span>会员</span>
           </div>
           <h1 class="ms-title">会员中心</h1>
-          <p class="ms-sub">开通会员后全部照护服务按折扣价结算。折扣在下单结算时自动生效，到期不自动续费。</p>
+          <p class="ms-sub">每次开通或续费成功后，满减券一次发到「我的优惠券」。每笔订单限用一张。</p>
         </div>
         <button type="button" class="ms-ghost-btn" @click="scrollTo('ms-orders')">
           会员订单<span v-if="pendingOrders.length" class="ms-ghost-count tabular">· {{ pendingOrders.length }}</span>
@@ -33,8 +33,8 @@
         </div>
       </dl>
 
-      <!-- ═══ 01 · 当前权益 ═══ -->
-      <section class="ms-section" aria-label="当前权益">
+      <!-- ═══ 01 · 会员状态 ═══ -->
+      <section class="ms-section" aria-label="会员状态">
         <header class="ms-sec-head" data-reveal>
           <div class="ms-head-copy">
             <p class="ms-eyebrow ms-sec-eyebrow">
@@ -42,7 +42,7 @@
               <span class="ms-line" aria-hidden="true" />
               <span>当前方案</span>
             </p>
-            <h2 class="ms-sec-title">当前权益</h2>
+            <h2 class="ms-sec-title">会员状态</h2>
             <p class="ms-sec-desc">会员到期后不会自动续费，需要时再手动开通。</p>
           </div>
         </header>
@@ -96,7 +96,7 @@
                 <p v-else class="ms-validity-note">起止时间不完整，暂不显示进度。</p>
               </template>
               <p v-else class="ms-validity-note">
-                开通后这里会显示本期剩余天数、起止日期与折扣力度。到期后不自动扣费。
+                开通后这里会显示本期剩余天数与起止日期。到期后不自动扣费。
               </p>
             </div>
 
@@ -124,7 +124,7 @@
               <span>方案</span>
             </p>
             <h2 class="ms-sec-title">选择套餐</h2>
-            <p class="ms-sec-desc">折扣适用于全部照护服务，节假日不涨价。点一张卡可以先预览这一档的身份卡。</p>
+            <p class="ms-sec-desc">赠券自支付日起最长有效 30 天，实际到期时间以券面为准。</p>
           </div>
           <span class="ms-sec-tag">{{ loading ? '--' : plans.length }} 个可选套餐</span>
         </header>
@@ -196,13 +196,7 @@
                   </td>
                 </tr>
                 <tr>
-                  <th scope="row">服务折扣</th>
-                  <td v-for="plan in orderedPlans" :key="plan.id_wsh" :class="{ 'is-selected': selectedId === plan.id_wsh }">
-                    {{ discountLabel(plan.discount_rate_wsh) }}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">附加权益</th>
+                  <th scope="row">每次赠券</th>
                   <td v-for="plan in orderedPlans" :key="plan.id_wsh" :class="{ 'is-selected': selectedId === plan.id_wsh }">
                     {{ extrasText(plan) }}
                   </td>
@@ -263,41 +257,13 @@
         </div>
       </section>
 
-      <!-- ═══ 04 · 权益流水 ═══ -->
-      <section class="ms-section" aria-label="权益流水">
-        <header class="ms-sec-head" data-reveal>
-          <div class="ms-head-copy">
-            <p class="ms-eyebrow ms-sec-eyebrow">
-              <span class="ms-idx">04</span>
-              <span class="ms-line" aria-hidden="true" />
-              <span>流水</span>
-            </p>
-            <h2 class="ms-sec-title">权益使用记录</h2>
-            <p class="ms-sec-desc">每一次抵扣都会留一条记录，金额与订单可逐笔核对。</p>
-          </div>
-          <span class="ms-sec-tag tabular">累计省下 {{ money(savedTotal) }}</span>
-        </header>
-
-        <ul v-if="usages.length" class="ms-usages" data-reveal>
-          <li v-for="usage in usages" :key="usage.id_wsh">
-            <span class="ms-usage-dot" aria-hidden="true" />
-            <span class="ms-usage-text">{{ usageText(usage) }}</span>
-            <span class="ms-usage-at tabular">{{ fmtDate(usage.used_at_wsh || usage.created_at_wsh) }}</span>
-            <span class="ms-usage-saved tabular">省 {{ money(usage.amount_wsh) }}</span>
-            <span class="ms-usage-status" :class="`is-${usage.usage_status_wsh}`">{{ usageStatusText(usage.usage_status_wsh) }}</span>
-          </li>
-        </ul>
-        <p v-else class="ms-empty-inline">
-          {{ active ? '本期还没有产生抵扣记录。' : '开通会员后，每一次折扣抵扣都会记录在这里。' }}
-        </p>
-      </section>
     </div>
 
     <!-- ═══ 开通弹层：确认 → 处理中 → 成功 ═══ -->
     <AppDialog
       :visible="dialogOpen"
-      :title="dialogStage === 'done' ? '开通成功' : `${isRenewing ? '续费' : '开通'}${dialogPlan?.name_wsh || '会员'}`"
-      :description="dialogStage === 'done' ? '会员已生效，折扣会在下单结算时自动生效。' : '确认后从钱包余额扣款，支付成功立即生效。'"
+      :title="dialogStage === 'done' ? (isRenewing ? '续费成功' : '开通成功') : `${isRenewing ? '续费' : '开通'}${dialogPlan?.name_wsh || '会员'}`"
+      :description="dialogStage === 'done' ? '会员已生效，赠券已发到「我的优惠券」。' : '确认后从钱包余额扣款，支付成功立即生效。'"
       size="md"
       @close="closeDialog"
     >
@@ -321,8 +287,8 @@
             <dd class="tabular">{{ dialogPlan.duration_days_wsh ?? '—' }} 天</dd>
           </div>
           <div>
-            <dt>服务折扣</dt>
-            <dd>{{ discountLabel(dialogPlan.discount_rate_wsh) }}</dd>
+            <dt>本次赠券</dt>
+            <dd>{{ extrasText(dialogPlan) }}</dd>
           </div>
           <div>
             <dt>生效时间</dt>
@@ -332,7 +298,7 @@
 
         <p v-if="dialogError" class="ms-dialog-error">{{ dialogError }}</p>
         <p v-else class="ms-dialog-note">
-          {{ isRenewing ? '同一套餐续费，有效期在当前到期日上顺延。' : '到期不会自动续费，需要时再手动开通。' }}
+          {{ isRenewing ? '续费后，有效期在当前到期日上顺延。' : '到期不会自动续费，需要时再手动开通。' }}
         </p>
 
         <div v-if="dialogStage === 'paying'" class="ms-dialog-bar" aria-hidden="true">
@@ -383,7 +349,6 @@ import MemberPlanCard from '@/components/membership/MemberPlanCard.vue'
 import RollingNumber from '@/components/membership/RollingNumber.vue'
 import TierEmblem from '@/components/membership/TierEmblem.vue'
 import {
-  discountLabel,
   fmtDate,
   fmtDateTime,
   getValidity,
@@ -398,7 +363,6 @@ import {
   cancelMembershipOrder,
   createMembershipOrder,
   getActiveMemberPlans,
-  getMembershipUsages,
   getMyMembership,
   getMyMembershipOrders,
   payMembershipOrder,
@@ -410,7 +374,6 @@ const loading = ref(true)
 const membership = ref(null)
 const plans = ref([])
 const orders = ref([])
-const usages = ref([])
 const selectedId = ref(null)
 const sweep = ref(0)
 
@@ -442,9 +405,6 @@ const previewPlan = computed(() => {
 const pendingOrders = computed(() => orders.value.filter(order => order.status_wsh === 'pending'))
 const pendingPlanIds = computed(() => pendingOrders.value.map(order => order.plan_id_wsh))
 const historyOrders = computed(() => orders.value.filter(order => order.status_wsh !== 'pending'))
-const savedTotal = computed(() => usages.value
-  .filter(usage => usage.usage_status_wsh !== 'released')
-  .reduce((sum, usage) => sum + Number(usage.amount_wsh || 0), 0))
 
 /** 主推档：已开通的一档；未开通时为挚爱（level 3）。桌面端占约 46%，另两档各约 27% */
 const featuredId = computed(() => currentPlan.value?.id_wsh
@@ -472,24 +432,22 @@ const facts = computed(() => {
   if (loading.value) {
     return [
       { key: 'tier', label: '当前身份', value: '--', delay: 0 },
-      { key: 'discount', label: '服务折扣', value: '--', delay: 60 },
+      { key: 'start', label: '开通日期', value: '--', delay: 60 },
       { key: 'days', label: '剩余天数', value: '--', delay: 120 },
-      { key: 'saved', label: '累计省下', value: '--', delay: 180 },
+      { key: 'end', label: '到期日期', value: '--', delay: 180 },
     ]
   }
   return [
     { key: 'tier', label: '当前身份', value: active.value ? (currentPlan.value?.name_wsh || membership.value?.plan_name_wsh || '会员') : '未开通', delay: 0 },
-    { key: 'discount', label: '服务折扣', value: active.value ? discountLabel(membership.value?.discount_rate_wsh) : '—', delay: 60 },
+    { key: 'start', label: '开通日期', value: fmtDate(membership.value?.started_at_wsh), delay: 60 },
     { key: 'days', label: '剩余天数', value: String(active.value ? (validity.value.remainingDays ?? 0) : 0), delay: 120 },
-    { key: 'saved', label: '累计省下', value: money(savedTotal.value), delay: 180 },
+    { key: 'end', label: '到期日期', value: fmtDate(membership.value?.expires_at_wsh), delay: 180 },
   ]
 })
 
 const dialogTier = computed(() => tierOf(dialogPlan.value?.level_wsh))
 const dialogTierStyle = computed(() => tierVars(dialogTier.value))
-const isRenewing = computed(() => Boolean(currentPlan.value)
-  && currentPlan.value.id_wsh === dialogPlan.value?.id_wsh
-  && active.value)
+const isRenewing = ref(false)
 
 /* ── 数据加载 ── */
 
@@ -528,18 +486,16 @@ function observeReveal() {
 async function loadAll() {
   loading.value = true
   try {
-    const [membershipRes, plansRes, ordersRes, usagesRes] = await Promise.all([
+    const [membershipRes, plansRes, ordersRes] = await Promise.all([
       getMyMembership(),
       getActiveMemberPlans(),
       getMyMembershipOrders(),
-      getMembershipUsages(),
     ])
     if (membershipRes.code === 200) membership.value = membershipRes.data || null
     else appStore.addToast(membershipRes.message || '会员状态加载失败', 'error')
     if (plansRes.code === 200) plans.value = Array.isArray(plansRes.data) ? plansRes.data : []
     else appStore.addToast(plansRes.message || '会员套餐加载失败', 'error')
     if (ordersRes.code === 200) orders.value = Array.isArray(ordersRes.data) ? ordersRes.data : []
-    if (usagesRes.code === 200) usages.value = Array.isArray(usagesRes.data) ? usagesRes.data : []
     selectedId.value = currentPlan.value?.id_wsh ?? null
   } catch (e) {
     appStore.addToast(e?.message || '会员数据加载失败', 'error')
@@ -550,14 +506,12 @@ async function loadAll() {
 
 /** 支付成功后只重取状态类数据，套餐列表不变，避免整页闪一次骨架 */
 async function reloadState() {
-  const [membershipRes, ordersRes, usagesRes] = await Promise.all([
+  const [membershipRes, ordersRes] = await Promise.all([
     getMyMembership(),
     getMyMembershipOrders(),
-    getMembershipUsages(),
   ])
   if (membershipRes.code === 200) membership.value = membershipRes.data || null
   if (ordersRes.code === 200) orders.value = Array.isArray(ordersRes.data) ? ordersRes.data : []
-  if (usagesRes.code === 200) usages.value = Array.isArray(usagesRes.data) ? usagesRes.data : []
 }
 
 async function loadOrders() {
@@ -574,6 +528,7 @@ function scrollTo(id) {
 function openPlan(plan) {
   if (!plan) return
   // 不切 selectedId：开通弹层打开时身份卡要保持当前档材质，切预览会让卡面跟着变浅、像消失
+  isRenewing.value = active.value
   dialogPlan.value = plan
   dialogStage.value = 'confirm'
   dialogError.value = ''
@@ -612,13 +567,21 @@ async function confirmPlan() {
       order = created.data
       await loadOrders()
     }
+    // 待支付订单按下单快照履约，套餐调整后不能直接按新页面的展示确认旧订单。
+    const snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
+    if (Number(order.amount_wsh) !== Number(plan.price_wsh)
+        || (snapshot.duration_days_wsh != null && snapshot.duration_days_wsh !== plan.duration_days_wsh)
+        || (snapshot.coupon_template_id_wsh != null && snapshot.coupon_template_id_wsh !== plan.coupon_template_id_wsh)
+        || (snapshot.coupon_count_wsh != null && snapshot.coupon_count_wsh !== plan.coupon_count_wsh)) {
+      throw new Error('待支付订单与当前套餐不同，请先取消旧订单，再刷新后重新下单。')
+    }
     const paid = await payMembershipOrder(order.order_no_wsh)
     if (paid.code !== 200) throw new Error(paid.message || '会员订单支付失败')
-    await reloadState()
+    dialogStage.value = 'done'
+    appStore.addToast(isRenewing.value ? '会员已续费' : '会员已开通', 'success')
+    await reloadState().catch(() => appStore.addToast('支付已完成，请刷新查看最新会员状态', 'warning'))
     selectedId.value = currentPlan.value?.id_wsh ?? plan.id_wsh
     sweep.value += 1
-    dialogStage.value = 'done'
-    appStore.addToast('会员已开通', 'success')
   } catch (e) {
     dialogStage.value = 'confirm'
     dialogError.value = e?.response?.data?.message || e?.message || '开通失败，请稍后重试'
@@ -634,7 +597,7 @@ async function payOrder(order) {
     const res = await payMembershipOrder(order.order_no_wsh)
     if (res.code === 200) {
       appStore.addToast('会员已开通', 'success')
-      await reloadState()
+      await reloadState().catch(() => appStore.addToast('支付已完成，请刷新查看最新会员状态', 'warning'))
       selectedId.value = currentPlan.value?.id_wsh ?? selectedId.value
       sweep.value += 1
     } else {
@@ -696,30 +659,6 @@ function extrasText(plan) {
   const extras = planExtras(plan)
   if (!extras.length) return '—'
   return extras.length === 1 ? extras[0] : `${extras.length} 项`
-}
-
-const USAGE_LABELS = {
-  discount: '下单折扣',
-  order_discount: '下单折扣',
-  coupon: '会员优惠券',
-  free_cancel: '免费取消',
-  priority: '优先接单',
-}
-
-/** 流水标题：类型文案优先（code 是业务流水号，不是给人看的标签） */
-function usageText(usage) {
-  const label = USAGE_LABELS[usage.benefit_type_wsh]
-    || USAGE_LABELS[usage.benefit_code_wsh]
-    || usage.benefit_code_wsh
-    || '权益抵扣'
-  const business = usage.business_type_wsh === 'order' && usage.business_id_wsh
-    ? ` · 订单 ${usage.business_id_wsh}`
-    : ''
-  return `${label}${business}`
-}
-
-function usageStatusText(status) {
-  return { locked: '已锁定', used: '已抵扣', released: '已释放' }[status] || status || '—'
 }
 
 function orderStatusText(status) {
@@ -956,27 +895,6 @@ function orderStatusText(status) {
 .ms-history-status.is-paid { background: color-mix(in srgb, #3f5347 12%, transparent); color: #3f5347; }
 .ms-history-status.is-pending { background: color-mix(in srgb, var(--ref-brand) 12%, transparent); color: var(--ref-brand); }
 
-/* 04 · 流水 */
-.ms-usages { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.ms-usages li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-control);
-  background: var(--ref-surface);
-  font-size: 13px;
-}
-.ms-usages li + li { margin-top: 8px; }
-.ms-usage-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ref-brand); }
-.ms-usage-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ref-ink); }
-.ms-usage-at { font-size: 11.5px; color: var(--ref-muted); }
-.ms-usage-saved { font-weight: 600; color: var(--ref-brand); }
-.ms-usage-status { padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; background: var(--ref-sand); color: var(--ref-ink-soft); }
-.ms-usage-status.is-used { background: color-mix(in srgb, #3f5347 12%, transparent); color: #3f5347; }
-.ms-usage-status.is-released { background: transparent; color: var(--ref-muted); border: 1px solid var(--ref-line); }
 .ms-empty-inline { margin: 16px 0 0; font-size: 13px; color: var(--ref-muted); }
 
 /* 按钮 */
@@ -1106,8 +1024,6 @@ function orderStatusText(status) {
   .ms-validity,
   .ms-pending,
   .ms-history { padding: 18px; }
-  .ms-usages li { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 4px; }
-  .ms-usage-at { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

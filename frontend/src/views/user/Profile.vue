@@ -73,7 +73,6 @@
                         v-if="memberTag"
                         :name="memberTag.name"
                         :level="memberTag.level"
-                        :discount-rate="memberTag.discountRate"
                       />
                       <span v-for="role in roleTags" :key="role" class="tag-pill tag-pill-sm">{{ roleLabel(role) }}</span>
                     </div>
@@ -107,7 +106,7 @@
             </section>
 
             <!-- ② 余额卡（紧凑高亮） -->
-            <section class="wp-balance wp-balance-sm" aria-label="账户余额">
+            <section id="wallet" class="wp-balance wp-balance-sm" aria-label="账户余额">
               <div>
                 <p class="wp-b-label">可用余额</p>
                 <p class="wp-b-amount wp-b-amount-sm">
@@ -135,6 +134,19 @@
                 </router-link>
               </div>
             </section>
+            <details class="withdraw-history" @toggle="toggleWithdrawalHistory">
+              <summary>提现记录</summary>
+              <p v-if="historyLoading">正在加载…</p>
+              <p v-else-if="historyError">提现记录加载失败，请重新展开。</p>
+              <p v-else-if="!withdrawals.length">暂无提现记录</p>
+              <ul v-else>
+                <li v-for="item in withdrawals" :key="item.id_wsh">
+                  <time>{{ String(item.created_at_wsh || '').replace('T', ' ').slice(0, 16) }}</time>
+                  <b>¥ {{ formatMoney(item.amount_wsh) }}</b>
+                  <span>{{ getStatusLabel(WithdrawalStatus, item.status_wsh) }}</span>
+                </li>
+              </ul>
+            </details>
           </div>
 
           <!-- ───────────── 右栏：我的服务 + 会员权益 ───────────── -->
@@ -212,7 +224,7 @@
                     <span class="rec-title">{{ action.label }}</span>
                     <span class="rec-desc">
                       {{ action.key === 'membership' && memberTag
-                        ? `${memberTag.name} · 下单 ${Math.round((memberTag.discountRate ?? 1) * 1000) / 100} 折`
+                        ? `${memberTag.name} · 会员有效期内`
                         : action.desc }}
                     </span>
                   </span>
@@ -306,7 +318,7 @@
     <div v-if="withdrawDialogOpen" class="dlg-overlay" @click.self="withdrawDialogOpen = false">
       <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="提现">
         <div class="dlg-head">
-          <h3 class="dlg-title">申请提现</h3>
+          <h3 class="dlg-title">模拟提现</h3>
           <button type="button" class="dlg-close" aria-label="关闭" @click="withdrawDialogOpen = false">✕</button>
         </div>
         <div class="dlg-body">
@@ -318,21 +330,17 @@
             <label class="dlg-label" for="dlg-withdraw-amount">提现金额 (¥)</label>
             <input id="dlg-withdraw-amount" v-model="withdrawAmount" type="number" step="0.01" class="dlg-input" placeholder="输入金额" :max="walletAvailable">
           </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-withdraw-account">收款账户</label>
-            <input id="dlg-withdraw-account" v-model="withdrawAccount" class="dlg-input" placeholder="支付宝 / 银行卡号">
-          </div>
-          <p class="dlg-note">提交后需经审核与打款，审核期间对应余额将被冻结。</p>
+          <p class="dlg-note">提交后立即扣减演示余额，不会真实到账。</p>
         </div>
         <div class="dlg-foot">
           <button type="button" class="dlg-cancel" @click="withdrawDialogOpen = false">取消</button>
           <button
             type="button"
             class="cta cta-primary"
-            :disabled="withdrawSubmitting || !withdrawAmount || !withdrawAccount"
+            :disabled="withdrawSubmitting || !withdrawAmount"
             @click="submitWithdraw"
           >
-            {{ withdrawSubmitting ? '提交中...' : '申请提现' }}
+            {{ withdrawSubmitting ? '提交中...' : '模拟提现' }}
           </button>
         </div>
       </div>
@@ -341,7 +349,7 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
@@ -359,12 +367,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { getCurrentUser, updateCurrentUser } from '@/api/auth'
 import { uploadFileToDirectory } from '@/api/file'
-import { getMyWallet, getMyTransactions, getMyWithdrawals, createWithdrawal, rechargeWallet, getMyTips } from '@/api/wallet'
+import { getStatusLabel, WithdrawalStatus } from '@/constants/statusMaps'
+import { getMyWallet, getMyWithdrawals, createWithdrawal, rechargeWallet } from '@/api/wallet'
 import { getUserStatistics } from '@/api/statistics'
 import { getOrders } from '@/api/order'
 import { getMyMembership } from '@/api/membership'
 import { getPage as getFavoritePage } from '@/services/favoriteService'
-import { TransactionStatus, WithdrawalStatus, enrichWithStatus } from '@/constants/statusMaps'
 import MemberPill from '@/components/membership/MemberPill.vue'
 import { isActiveMembership, memberName } from '@/domain/MembershipTier'
 
@@ -391,29 +399,9 @@ function statusLabel(status) {
   return ORDER_STATUS_LABEL[String(status ?? '')] || status || '未知状态'
 }
 
-/* presentation helpers */
-const TYPE_MAP = {
-  recharge: '充值', admin_adjust: '管理员调整', order_pay: '订单支付',
-  order_refund: '退款', withdrawal: '提现', membership: '会员', tip: '打赏',
-  membership_payment: '会员支付', payment: '订单支付',
-  coupon_subsidy: '优惠券补贴', reject_subsidy: '补贴退回', subsidy_refund: '补贴退回',
-}
-function typeLabel(t) { return TYPE_MAP[t.type_wsh] || t.business_type_wsh || t.type_wsh }
-function withdrawalBadge(status) {
-  const map = {
-    pending: { label: '待审核', tone: 'action' }, approved: { label: '已通过', tone: 'queued' },
-    completed: { label: '已打款', tone: 'active' }, rejected: { label: '已驳回', tone: 'closed' },
-    cancelled: { label: '已取消', tone: 'closed' },
-  }
-  return map[String(status ?? '')] || { label: status || '未知状态', tone: 'closed' }
-}
-
 function formatMoney(value) {
   const n = Number(value || 0)
   return Number.isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '0.00'
-}
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '-'
 }
 function orderAmount(order) {
   return Number(order.final_amount_wsh || order.total_amount_wsh || 0) || 0
@@ -438,21 +426,10 @@ const profile = reactive({
 })
 const stats = ref({ pets_wsh: 0, active_orders_wsh: 0, completed_orders_wsh: 0, total_spent_wsh: 0 })
 const wallet = ref({})
-const transactions = ref([])
-const withdrawals = ref([])
-const tips = ref([])
 const orders = ref([])
 const membership = ref(null)
 /* 收藏总数：只给「我的收藏」入口卡做计数，取不到就显示 0 */
 const favoriteTotal = ref(0)
-
-/* ledger */
-const ledgerTab = ref('transactions')
-const ledgerTabs = [
-  { key: 'transactions', label: '交易记录' },
-  { key: 'withdrawals', label: '提现记录' },
-  { key: 'tips', label: '打赏记录' },
-]
 
 /* dialogs */
 const editDialogOpen = ref(false)
@@ -465,8 +442,11 @@ const rechargeAmount = ref('')
 const rechargeMethod = ref('wechat')
 const rechargeSubmitting = ref(false)
 const withdrawAmount = ref('')
-const withdrawAccount = ref('')
 const withdrawSubmitting = ref(false)
+const withdrawals = ref([])
+const historyLoading = ref(false)
+const historyError = ref(false)
+const historyOpen = ref(false)
 
 /* computed */
 const avatarUrl = computed(() => profile.avatar_wsh || authStore.user?.avatar_wsh || '')
@@ -495,7 +475,6 @@ const memberTag = computed(() => {
   return {
     name,
     level: membership.value?.level_wsh ?? 1,
-    discountRate: membership.value?.discount_rate_wsh,
   }
 })
 
@@ -516,15 +495,6 @@ const summary = computed(() => {
 
 const walletAvailable = computed(() =>
   Math.max(Number(wallet.value.balance_wsh || 0) - Number(wallet.value.frozen_amount_wsh || 0), 0)
-)
-
-const ledgerCounts = computed(() => ({
-  transactions: transactions.value.length,
-  withdrawals: withdrawals.value.length,
-  tips: tips.value.length,
-}))
-const ledgerTabLabel = computed(() =>
-  ledgerTabs.find(t => t.key === ledgerTab.value)?.label || ''
 )
 
 /* 我的服务：两张主卡（顺序即展示顺序：宠物在前、订单在后） */
@@ -551,7 +521,7 @@ const serviceEntries = computed(() => [
 
 /* 会员权益：只留会员中心与优惠券，顺序按重要度排，不再靠 filter+reverse 猜顺序 */
 const memberActions = [
-  { key: 'membership', label: '会员中心', desc: '套餐、权益与会员订单', to: '/membership', icon: Medal },
+  { key: 'membership', label: '会员中心', desc: '套餐、有效期与会员订单', to: '/membership', icon: Medal },
   { key: 'coupons', label: '我的优惠券', desc: '可领取与已拥有的券', to: '/coupons', icon: Ticket },
 ]
 
@@ -578,9 +548,6 @@ async function loadDashboard() {
 async function loadCommunity() {
   const tasks = [
     loadWallet(),
-    loadTransactions(),
-    loadWithdrawals(),
-    loadTips(),
     loadOrders(),
     loadMembership(),
     loadFavoriteTotal(),
@@ -616,24 +583,6 @@ async function loadWallet() {
     const res = await getMyWallet()
     if (res.code === 200 && res.data) wallet.value = res.data
   } catch (e) {}
-}
-async function loadTransactions() {
-  try {
-    const res = await getMyTransactions()
-    if (res.code === 200) transactions.value = normalizeList(res.data).map(t => enrichWithStatus(t, 'status_wsh', TransactionStatus))
-  } catch (e) { appStore.addToast('交易记录加载失败', 'error') }
-}
-async function loadWithdrawals() {
-  try {
-    const res = await getMyWithdrawals()
-    if (res.code === 200) withdrawals.value = normalizeList(res.data).map(w => enrichWithStatus(w, 'status_wsh', WithdrawalStatus))
-  } catch (e) { appStore.addToast('提现记录加载失败', 'error') }
-}
-async function loadTips() {
-  try {
-    const res = await getMyTips()
-    if (res.code === 200) tips.value = normalizeList(res.data)
-  } catch (e) { appStore.addToast('打赏记录加载失败', 'error') }
 }
 
 async function reloadAll() {
@@ -705,27 +654,44 @@ async function submitRecharge() {
       appStore.addToast('充值成功，余额已到账', 'success')
       rechargeDialogOpen.value = false
       loadWallet()
-      loadTransactions()
     } else { appStore.addToast(res.msg || '充值失败', 'error') }
   } catch (e) { appStore.addToast(e?.message || '充值失败', 'error') } finally { rechargeSubmitting.value = false }
 }
 
+function toggleWithdrawalHistory(event) {
+  historyOpen.value = event.target.open
+  if (historyOpen.value) void loadWithdrawalHistory()
+}
+
+async function loadWithdrawalHistory() {
+  historyLoading.value = true
+  historyError.value = false
+  try {
+    const result = await getMyWithdrawals()
+    if (result.code === 200) withdrawals.value = normalizeList(result.data)
+    else historyError.value = true
+  } catch {
+    historyError.value = true
+  } finally {
+    historyLoading.value = false
+  }
+}
+
 async function submitWithdraw() {
-  if (!withdrawAmount.value || !withdrawAccount.value) return
+  if (!withdrawAmount.value) return
   if (Number(withdrawAmount.value) > walletAvailable.value) {
     appStore.addToast('提现金额超出可用余额', 'error'); return
   }
   withdrawSubmitting.value = true
   try {
-    const res = await createWithdrawal({ amount_wsh: withdrawAmount.value, account_name_wsh: withdrawAccount.value, bank_name_wsh: '', bank_card_wsh: '' })
+    const res = await createWithdrawal({ amount_wsh: withdrawAmount.value })
     if (res.code === 200) {
-      appStore.addToast('提现申请已提交，审核期间金额将被冻结', 'success')
+      appStore.addToast('模拟提现已完成，不会真实到账', 'success')
       withdrawAmount.value = ''
-      withdrawAccount.value = ''
       withdrawDialogOpen.value = false
       await loadWallet()
-      await loadWithdrawals()
-    }
+      if (historyOpen.value) await loadWithdrawalHistory()
+    } else { appStore.addToast(res.message || '提现失败', 'error') }
   } catch (e) { appStore.addToast('提交失败', 'error') } finally { withdrawSubmitting.value = false }
 }
 
@@ -738,8 +704,12 @@ function syncUser(userData) {
   }
 }
 
-onMounted(() => {
-  void loadDashboard()
+onMounted(async () => {
+  await loadDashboard()
+  if (window.location.hash === '#wallet') {
+    await nextTick()
+    document.getElementById('wallet')?.scrollIntoView?.({ block: 'center' })
+  }
 })
 </script>
 
@@ -990,6 +960,11 @@ onMounted(() => {
 }
 .wp-b-sub-label { margin: 0; font-size: 10px; color: rgba(255, 255, 255, 0.45); }
 .wp-b-sub-val { margin: 6px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.withdraw-history { font-size: 13px; color: var(--ref-ink-soft); }
+.withdraw-history summary { cursor: pointer; padding: 8px 0; }
+.withdraw-history ul { margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.withdraw-history li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ref-line); font-variant-numeric: tabular-nums; }
+.withdraw-history time { color: var(--ref-muted); }
 .wp-b-actions { display: flex; gap: 10px; }
 .wp-btn {
   height: 40px; flex: 1; border-radius: var(--r-btn);
@@ -1001,56 +976,6 @@ onMounted(() => {
 .wp-btn-ghost { background: transparent; color: var(--cream-fixed); border: 1px solid rgba(255, 255, 255, 0.25); }
 .wp-btn-ghost:hover { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.1); }
 .wp-b-note { margin: 16px 0 0; font-size: 11px; line-height: 1.7; color: rgba(255, 255, 255, 0.45); }
-
-.wp-ledger { overflow: hidden; border: 1px solid var(--ref-line); border-radius: var(--r-card); background: var(--ref-surface); }
-.ledger-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 8px; border-bottom: 1px solid var(--ref-line); scrollbar-width: none; }
-.ledger-tabs::-webkit-scrollbar { display: none; }
-.ledger-tab {
-  position: relative; flex-shrink: 0; padding: 14px 14px 12px;
-  background: none; border: none; cursor: pointer;
-  font-size: 13.5px; letter-spacing: -0.01em; color: var(--ref-muted); transition: color 0.15s;
-}
-.ledger-tab:hover { color: var(--ref-ink-soft); }
-.ledger-tab.active { color: var(--ref-ink); }
-.ledger-count {
-  margin-left: 6px; font-size: 11px; color: var(--ref-muted); font-variant-numeric: tabular-nums;
-}
-.ledger-tab.active .ledger-count { color: var(--ref-brand); }
-.ledger-tab.active::after {
-  content: ''; position: absolute; inset-inline: 12px; bottom: -1px; height: 2px;
-  border-radius: 2px; background: var(--ref-brand);
-}
-.ledger-body { min-height: 220px; }
-.ledger-list { margin: 0; padding: 0; list-style: none; }
-.ledger-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 14px 20px; border-bottom: 1px solid var(--ref-line);
-}
-.ledger-row:last-child { border-bottom: 0; }
-.lr-main { min-width: 0; }
-.lr-title { margin: 0; font-size: 13.5px; letter-spacing: -0.01em; color: var(--ref-ink); }
-.lr-title b { font-variant-numeric: tabular-nums; }
-.lr-meta {
-  display: flex; align-items: center; gap: 6px; margin: 4px 0 0;
-  font-size: 11px; color: var(--ref-muted);
-}
-.lr-trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.lr-sep { color: var(--ref-line); }
-.lr-side { flex-shrink: 0; text-align: right; }
-.lr-side-row { display: flex; align-items: center; gap: 12px; }
-.lr-amount { margin: 0; font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.lr-in { color: var(--ref-moss, #3f5347); }
-.lr-out { color: var(--ref-ink); }
-.lr-balance { margin: 4px 0 0; font-size: 11px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
-.ledger-row-tip { display: block; }
-.lr-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.lr-tip-msg { margin: 6px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ref-muted); }
-.ledger-empty {
-  display: flex; align-items: center; justify-content: center;
-  min-height: 220px; font-size: 13px; color: var(--ref-muted);
-}
-.ledger-more { margin: 0; padding: 12px 20px; border-top: 1px solid var(--ref-line); font-size: 11px; color: var(--ref-muted); }
-.ledger-more b { color: var(--ref-ink-soft); font-variant-numeric: tabular-nums; }
 
 /* EMPTY / ERROR / SKELETON */
 .pr-error {
@@ -1162,7 +1087,6 @@ onMounted(() => {
   .ph-stay { padding: 12px 20px; }
   .svc-heroes { grid-template-columns: 1fr; }
   .svc-tiles { grid-template-columns: 1fr; }
-  .ledger-row { padding: 13px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ph-skeleton { animation: none; }

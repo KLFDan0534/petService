@@ -32,12 +32,6 @@ export async function grantCouponToAll(id, data) {
   return res.data
 }
 
-// 按条件圈一批人发券，比如只发给新注册的
-export async function grantCouponByCondition(id, data) {
-  const res = await request.post(`/api/coupons/templates/${id}/grant-condition`, data)
-  return res.data
-}
-
 // 用户自己点"领取"，领完进我的券包
 export async function claimCoupon(id) {
   const res = await request.post(`/api/coupons/templates/${id}/claim`, {})

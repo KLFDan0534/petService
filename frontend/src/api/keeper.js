@@ -51,11 +51,6 @@ export async function updateKeeperOnlineStatus(id, status) {
   return res.data
 }
 
-export async function uploadKeeperAvatar(data) {
-  const res = await request.post('/api/files/upload?directory=keepers', data)
-  return res.data
-}
-
 export async function getMyKeeperApplication() {
   const res = await request.get('/api/keepers/my-application')
   return res.data

@@ -30,10 +30,6 @@ vi.mock('@/api/payment', () => ({
   executePayment: vi.fn(),
 }))
 
-vi.mock('@/api/wallet', () => ({
-  createTip: vi.fn(),
-}))
-
 vi.mock('@/api/rating', () => ({
   createRating: vi.fn(),
   getMyRatingsByOrder: vi.fn(() => Promise.resolve({ code: 200, data: [] })),
@@ -48,7 +44,6 @@ function mountOrders() {
   return mount(Orders, {
     global: {
       stubs: {
-        TipDialog: true,
         ReviewDialog: true,
         OrderCard: true,
         'el-icon': { template: '<span class="el-icon-stub"><slot /></span>' },

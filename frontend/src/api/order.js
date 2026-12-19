@@ -73,22 +73,9 @@ export async function getMyKeeperOrders() {
   return res.data
 }
 
-// 待分配订单池：本商家名下已支付但还没有负责人的单，宠托师工作台「待抢单」用
-export async function getPoolOrders() {
-  const res = await request.get('/api/orders/pool')
-  return res.data
-}
-
 // 抢单：把池子里的单接到自己名下。body 传 { order_no_wsh }
 export async function claimOrder(data) {
   const res = await request.post('/api/orders/claim', data)
-  return res.data
-}
-
-// @deprecated 后端 /orders/merchant 是假分页（total 取 list.size，page/size 只回显）。
-// 商家订单列表请用 scrollMerchantOrders。
-export async function getMerchantOrders(page = 1, size = 100) {
-  const res = await request.get(`/orders/merchant?page=${page}&size=${size}`)
   return res.data
 }
 

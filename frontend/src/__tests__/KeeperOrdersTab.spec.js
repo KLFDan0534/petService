@@ -94,7 +94,6 @@ const inProgressOrder = {
   id_wsh: 3,
   order_no_wsh: 'ORD-STAY-3',
   status_wsh: 'in_progress',
-  checkout_confirmed_at_wsh: null,
 }
 
 describe('KeeperOrdersTab 确认接走', () => {
@@ -130,18 +129,4 @@ describe('KeeperOrdersTab 确认接走', () => {
     expect(emitted[0][0]).toEqual({ order_no_wsh: 'ORD-STAY-3', pickup_code_wsh: '0007' })
   })
 
-  it('接走已确认但待补费时不再弹码，直接提示待主人补费', () => {
-    const waiting = {
-      ...inProgressOrder,
-      checkout_confirmed_at_wsh: '2026-11-09T15:30:00',
-      overtime_hours_wsh: 2,
-      overtime_amount_wsh: 12.5,
-      overtime_pay_no_wsh: 'PAY-OT-1',
-      overtime_payment_status_wsh: 'pending',
-    }
-    const wrapper = mountTab({ subTab: 'active', activeOrders: [waiting] })
-    expect(wrapper.text()).toContain('待主人补费')
-    expect(wrapper.text()).toContain('12.50')
-    expect(wrapper.findAll('button').map(b => b.text())).not.toContain('确认接走')
-  })
 })

@@ -284,7 +284,7 @@ const form = reactive({
 
 /**
  * 寄养类服务（根分类 BOARDING）的计价方式由分类决定：
- * - 过夜寄养 → 必须按夜（night），提前送达只加收费用、不顺延离店
+ * - 过夜寄养 → 必须按夜（night），按预订夜数计费
  * - 日间寄养（BOARDING_DAYCARE）→ 必须按次（session），时长沿用商家配置
  */
 const forcedUnit = computed(() => {
@@ -334,7 +334,7 @@ const durationError = computed(() => {
 
 const durationHint = computed(() => {
   const unit = form.unit_wsh
-  if (unit === 'night') return '一夜 24 小时为计费基数；实际住不满也按预订夜数收，晚接另计'
+  if (unit === 'night') return '按预订夜数计费，每夜按 24 小时计算。'
   if (unit === 'hour') return '必须是 60 的整数倍，范围 60..1440 分钟'
   return '范围 15..1440 分钟'
 })

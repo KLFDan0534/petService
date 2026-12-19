@@ -53,27 +53,8 @@ export async function getMyMembership() {
   return res.data
 }
 
-// 算一下这单会员能便宜多少，结算页下单前先问一次
-export async function quoteMembershipOrderDiscount(amount) {
-  const res = await request.get('/api/membership/benefits/order/quote', {
-    params: { amount_wsh: amount },
-  })
-  return res.data
-}
-
-// 我的权益用了几次，比如洗护折扣还剩多少回
-export async function getMembershipUsages() {
-  const res = await request.get('/api/membership/usages')
-  return res.data
-}
-
 export async function getAdminMembershipUsers(params) {
   const res = await request.get('/api/membership/admin/users', { params })
-  return res.data
-}
-
-export async function getAdminMembershipUsages(params) {
-  const res = await request.get('/api/membership/admin/usages', { params })
   return res.data
 }
 

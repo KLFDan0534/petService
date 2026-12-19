@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({
   keeperCalls: [],
   detailCalls: [],
   coupons: [],
-  couponQuotes: [],
 }))
 
 const merchant = { id_wsh: 10, name_wsh: 'M1', address_wsh: '测试路1号', latitude_wsh: 31.24, longitude_wsh: 121.48 }
@@ -60,8 +59,6 @@ vi.mock('@/api/order', () => ({
         total_amount_wsh: '88.00',
         long_stay_discount_wsh: '0.00',
         coupon_discount_wsh: '0.00',
-        membership_discount_wsh: '0.00',
-        platform_subsidy_wsh: '0.00',
         discount_wsh: '0.00',
         final_amount_wsh: '88.00',
         start_date_wsh: payload?.start_date_wsh || null,
@@ -74,13 +71,6 @@ vi.mock('@/api/order', () => ({
 }))
 vi.mock('@/api/coupon', () => ({
   getAvailableCoupons: vi.fn(() => Promise.resolve({ code: 200, data: state.coupons })),
-  quoteCoupon: vi.fn((data) => {
-    state.couponQuotes.push({ userCouponId: data.user_coupon_id_wsh })
-    return Promise.resolve({ code: 200, data: null })
-  }),
-}))
-vi.mock('@/api/membership', () => ({
-  quoteMembershipOrderDiscount: vi.fn(() => Promise.resolve({ code: 200, data: null })),
 }))
 vi.mock('@/utils/profileRequirements', () => ({
   ensureProfileRequirement: vi.fn(() => Promise.resolve(true)),
@@ -182,7 +172,6 @@ describe('CreateOrderDialog booking', () => {
     state.keeperCalls.length = 0
     state.detailCalls.length = 0
     state.coupons = []
-    state.couponQuotes.length = 0
     vi.clearAllMocks()
   })
 
@@ -228,9 +217,9 @@ describe('CreateOrderDialog booking', () => {
   it('F-BKG-015: auto-selects the first available coupon returned by backend and quotes it', async () => {
     state.servicePrice = 88
     state.serviceUnit = 'night'
-    // 自动勾选只按后端可用券列表顺序，前端不估算优惠金额；列表首张为券1（八折券）
+    // 自动勾选只按后端可用券列表顺序，前端不估算优惠金额；列表首张为券1（满百减二十）
     state.coupons = [
-      { id_wsh: 201, name_wsh: '八折券', type_wsh: 'percent', discount_rate_wsh: 0.8, max_discount_amount_wsh: 50, threshold_amount_wsh: 0 },
+      { id_wsh: 201, name_wsh: '满百减二十', type_wsh: 'amount', discount_amount_template_wsh: 20, threshold_amount_wsh: 100 },
       { id_wsh: 202, name_wsh: '满减券', type_wsh: 'amount', discount_amount_template_wsh: 10, threshold_amount_wsh: 50 },
     ]
     const wrapper = await mountDialog({ visible: true, initialServiceId: '5' })
@@ -251,7 +240,7 @@ describe('CreateOrderDialog booking', () => {
 
     const couponSelect = couponSelectOf(wrapper)
     expect(couponSelect.element.value).toBe('201')
-    expect(couponSelect.text()).toContain('八折券')
+    expect(couponSelect.text()).toContain('满百减二十')
     expect(couponSelect.text()).toContain('满减券')
     // 券的抵扣由后端预览计算：断言最后一次询价确实带上了自动选中的券
     const { previewOrder } = await import('@/api/order')
@@ -397,7 +386,6 @@ describe('CreateOrderDialog 预约窗口', () => {
     state.keeperCalls.length = 0
     state.detailCalls.length = 0
     state.coupons = []
-    state.couponQuotes.length = 0
     vi.clearAllMocks()
   })
 

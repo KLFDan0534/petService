@@ -27,10 +27,5 @@ export async function toggleFavorite(data) {
   return res.data
 }
 
-export async function getAdminFavorites(params = {}) {
-  const res = await request.get('/api/favorites/admin-list', { params })
-  return res.data
-}
-
 
 

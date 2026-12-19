@@ -227,7 +227,7 @@ const configMap = {
   phone: { en: 'Phone', title: '更改手机号', lede: '手机号将用于订单联系和账号安全通知，修改后请使用新号码登录。', submit: updatePhone },
   email: { en: 'Email', title: '更改邮箱', lede: '邮箱将用于账号通知和找回密码。', submit: updateEmail },
   realName: { en: 'Real name', title: '实名认证', lede: '实名信息单独提交，避免在个人资料页误改。', submit: updateRealName },
-  paymentPassword: { en: 'Payment password', title: '设置支付密码', lede: '支付密码仅用于你明确授权 Agent 自动支付时校验，请在支付前妥善保管。', submit: updatePaymentPassword },
+  paymentPassword: { en: 'Payment password', title: '设置支付密码', lede: '余额支付时需要输入 6 位支付密码。请妥善保管，不要在聊天中发送密码。', submit: updatePaymentPassword },
 }
 const config = computed(() => configMap[type.value] || configMap.phone)
 

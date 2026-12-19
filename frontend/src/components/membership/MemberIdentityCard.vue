@@ -34,7 +34,7 @@
         <Transition name="mi-fade" mode="out-in">
           <p :key="`${name}-voice`" class="mi-tagline">{{ tagline }}</p>
         </Transition>
-        <ul v-if="perks.length" class="mi-perks" aria-label="本档权益">
+        <ul v-if="perks.length" class="mi-perks" aria-label="套餐赠券">
           <li v-for="(perk, index) in perks" :key="perk" :style="{ animationDelay: `${60 + index * 40}ms` }">
             <span class="mi-perk-dot" aria-hidden="true" />
             {{ perk }}
@@ -88,7 +88,6 @@ import { computed, ref, watch } from 'vue'
 import { useCardLight } from '@/composables/useCardLight'
 import {
   EMBLEM,
-  discountLabel,
   fmtDate,
   getValidity,
   isActiveMembership,
@@ -138,13 +137,7 @@ const name = computed(() => {
 })
 
 const tagline = computed(() => tier.value.tagline
-  || '开通后全部照护服务按折扣价结算，到期不自动续费。')
-
-const discount = computed(() => discountLabel(
-  previewing.value
-    ? props.preview?.discount_rate_wsh
-    : active.value ? (props.membership?.discount_rate_wsh ?? props.plan?.discount_rate_wsh) : null,
-))
+  || '开通或续费成功即赠满减券，到期不自动续费。')
 
 const shownPlan = computed(() => (previewing.value ? props.preview : active.value ? props.plan : null))
 const perks = computed(() => (shownPlan.value ? planExtras(shownPlan.value) : []))
@@ -163,14 +156,12 @@ const facts = computed(() => {
       { key: 'price', label: '价格', value: `¥${Number(props.preview?.price_wsh || 0).toLocaleString('zh-CN')}`, rolling: true },
       { key: 'days', label: '有效期', value: `${props.preview?.duration_days_wsh ?? '—'} 天`, rolling: true },
       { key: 'daily', label: '日均', value: daily != null ? `¥${daily.toFixed(2)}/天` : '—', rolling: true },
-      { key: 'discount', label: '折扣', value: discount.value, rolling: false },
     ]
   }
   if (!active.value) return []
   return [
     { key: 'no', label: '会员号', value: `MS-${String(props.membership?.id_wsh ?? 0).padStart(6, '0')}`, rolling: false },
     { key: 'expires', label: '有效期至', value: fmtDate(validity.value.expiresAt), rolling: false },
-    { key: 'discount', label: '折扣', value: discount.value, rolling: false },
   ]
 })
 

@@ -3,7 +3,7 @@
     <div class="coupon-toolbar">
       <div>
         <h2>优惠券管理</h2>
-        <p>平台券由平台承担优惠成本，商家结算不被扣减。</p>
+        <p>每笔订单限用一张满减券。会员赠券仅在开通或续费成功后发放。</p>
       </div>
       <button class="btn btn-primary btn-sm" type="button" :disabled="submitting" @click="showCreate = true">新建优惠券</button>
     </div>
@@ -28,7 +28,7 @@
           <tr v-for="item in templates" :key="item.id_wsh">
             <td>{{ item.id_wsh }}</td>
             <td>{{ item.name_wsh }}</td>
-            <td>{{ item.type_wsh === 'percent' ? '折扣券' : '满减券' }}</td>
+            <td>{{ item.scope_type_wsh === 'membership' ? '会员赠券' : item.scope_type_wsh === 'merchant' ? '商家满减券' : '平台满减券' }}</td>
             <td>¥{{ money(item.threshold_amount_wsh) }}</td>
             <td>{{ discountText(item) }}</td>
             <td>{{ stockText(item) }}</td>
@@ -40,7 +40,7 @@
             </td>
             <td>
               <div class="row-actions">
-                <button class="btn btn-sm btn-outline" type="button" :disabled="submitting" @click="openGrant(item)">发放</button>
+                <button v-if="item.scope_type_wsh !== 'membership'" class="btn btn-sm btn-outline" type="button" :disabled="submitting" @click="openGrant(item)">发放</button>
                 <button
                   class="btn btn-sm"
                   :class="item.status_wsh === 1 ? 'btn-danger' : 'btn-success'"
@@ -72,33 +72,18 @@
             <input v-model.trim="createForm.name_wsh" class="form-control" maxlength="100" placeholder="例如：平台新人券">
           </label>
           <label>
-            类型
-            <select v-model="createForm.type_wsh" class="form-control">
-              <option value="amount">满减券</option>
-              <option value="percent">折扣券</option>
-            </select>
+            使用门槛
+            <input v-model.number="createForm.threshold_amount_wsh" class="form-control" min="0.01" step="0.01" type="number">
           </label>
           <label>
-            使用门槛
-            <input v-model.number="createForm.threshold_amount_wsh" class="form-control" min="0" step="0.01" type="number">
-          </label>
-          <label v-if="createForm.type_wsh === 'amount'">
             减免金额
             <input v-model.number="createForm.discount_amount_wsh" class="form-control" min="0.01" step="0.01" type="number">
-          </label>
-          <label v-else>
-            折扣率
-            <input v-model.number="createForm.discount_rate_wsh" class="form-control" max="0.99" min="0.01" step="0.01" type="number">
-          </label>
-          <label>
-            最大减免
-            <input v-model.number="createForm.max_discount_amount_wsh" class="form-control" min="0" step="0.01" type="number" placeholder="折扣券可填">
           </label>
           <label>
             总库存
             <input v-model.number="createForm.total_quantity_wsh" class="form-control" min="0" step="1" type="number" placeholder="0 或空为不限">
           </label>
-          <label>
+          <label v-if="createForm.scope_type_wsh !== 'membership'">
             每人限领
             <input v-model.number="createForm.per_user_limit_wsh" class="form-control" min="1" step="1" type="number">
           </label>
@@ -115,6 +100,7 @@
             <select v-model="createForm.scope_type_wsh" class="form-control">
               <option value="platform">全平台</option>
               <option value="merchant">指定商家</option>
+              <option value="membership">会员赠券（全平台使用）</option>
             </select>
           </label>
           <label v-if="createForm.scope_type_wsh === 'merchant'">
@@ -156,13 +142,6 @@
             @click="grantMode = 'all'"
           >
             全部正常用户
-          </button>
-          <button
-            type="button"
-            :class="['grant-mode-tab', grantMode === 'condition' ? 'active' : '']"
-            @click="grantMode = 'condition'"
-          >
-            条件发放
           </button>
         </div>
 
@@ -209,49 +188,6 @@
             </div>
           </template>
 
-          <template v-else-if="grantMode === 'condition'">
-            <div class="grant-condition-note">
-              已填写且大于 0 的数值条件、已选择的时间范围、指定用户列表之间为“满足任一项即发放”；0 或留空不限制，负数不发放。
-            </div>
-            <div class="condition-grid">
-              <label class="form-field">
-                注册开始
-                <input v-model="grantForm.registered_from_wsh" class="form-control" type="datetime-local">
-              </label>
-              <label class="form-field">
-                注册结束
-                <input v-model="grantForm.registered_to_wsh" class="form-control" type="datetime-local">
-              </label>
-              <label class="form-field">
-                累计消费不少于
-                <input v-model.number="grantForm.min_total_spend_wsh" class="form-control" step="0.01" type="number" placeholder="0 或空不限制">
-              </label>
-              <label class="form-field">
-                完成订单不少于
-                <input v-model.number="grantForm.min_order_count_wsh" class="form-control" step="1" type="number" placeholder="0 或空不限制">
-              </label>
-              <label class="form-field">
-                宠物数不少于
-                <input v-model.number="grantForm.min_pet_count_wsh" class="form-control" step="1" type="number" placeholder="0 或空不限制">
-              </label>
-              <label class="form-field">
-                最近下单开始
-                <input v-model="grantForm.last_order_from_wsh" class="form-control" type="datetime-local">
-              </label>
-              <label class="form-field">
-                最近下单结束
-                <input v-model="grantForm.last_order_to_wsh" class="form-control" type="datetime-local">
-              </label>
-              <label class="form-field">
-                指定用户ID
-                <input v-model.trim="grantForm.include_user_ids_text" class="form-control" placeholder="逗号分隔，作为任一命中条件">
-              </label>
-              <label class="form-field">
-                排除用户ID
-                <input v-model.trim="grantForm.exclude_user_ids_text" class="form-control" placeholder="逗号分隔，始终不发">
-              </label>
-            </div>
-          </template>
 
           <div v-else class="grant-all-panel">
           将发给所有正常状态用户，仍受库存和每人限领限制。
@@ -268,15 +204,6 @@
           @click="submitGrantSelected"
         >
           {{ submitting ? '发放中...' : `发给已选用户(${selectedUsers.length})` }}
-        </button>
-        <button
-          v-else-if="grantMode === 'condition'"
-          class="btn btn-primary btn-sm"
-          type="button"
-          :disabled="submitting"
-          @click="submitGrantCondition"
-        >
-          {{ submitting ? '发放中...' : '按条件发放' }}
         </button>
         <button
           v-else
@@ -315,7 +242,6 @@ import { useAppStore } from '@/stores/app'
 import {
   createCouponTemplate,
   getCouponTemplates,
-  grantCouponByCondition,
   grantCouponToAll,
   grantCouponToUser,
   updateCouponTemplateStatus,
@@ -329,7 +255,7 @@ const loading = ref(false)
 const submitting = ref(false)
 const showCreate = ref(false)
 const templates = ref([])
-// grantTarget 记着这次要发哪张券，grantMode 记着三种发放方式里选了哪种
+// grantTarget 记着这次要发哪张券，grantMode 记着两种发放方式里选了哪种
 const grantTarget = ref(null)
 const grantMode = ref('selected')
 const grantAllConfirming = ref(false)
@@ -492,13 +418,6 @@ async function submitGrantAll() {
   }))
 }
 
-// 按条件发放：条件先整理成后端要的格式，剩下的交给 submitGrant
-async function submitGrantCondition() {
-  if (!grantTarget.value) return
-  await submitGrant(() => grantCouponByCondition(grantTarget.value.id_wsh, buildGrantConditionPayload()))
-}
-
-// 三种发放方式共用这一段：先卡数量，再执行传进来的请求，成功后关弹窗刷新列表
 async function submitGrant(action) {
   if (submitting.value) return
   if (Number(grantForm.quantity_wsh || 0) <= 0) return appStore.addToast('数量必须大于0', 'warning')
@@ -519,29 +438,22 @@ async function submitGrant(action) {
   }
 }
 
-// 新建券的校验：名称、有效期先后、满减金额或折扣率、指定商家必须填商家 id
 function validateCreateForm() {
   if (!createForm.name_wsh) return '请填写优惠券名称'
   if (!createForm.valid_from_wsh || !createForm.valid_to_wsh) return '请选择有效期'
   if (new Date(createForm.valid_to_wsh) <= new Date(createForm.valid_from_wsh)) return '失效时间必须晚于生效时间'
-  if (createForm.type_wsh === 'amount' && Number(createForm.discount_amount_wsh || 0) <= 0) return '减免金额必须大于0'
-  if (createForm.type_wsh === 'percent') {
-    const rate = Number(createForm.discount_rate_wsh || 0)
-    if (rate <= 0 || rate >= 1) return '折扣率必须在0到1之间'
-  }
+  if (Number(createForm.discount_amount_wsh || 0) <= 0) return '减免金额必须大于0'
+  if (Number(createForm.threshold_amount_wsh) < Number(createForm.discount_amount_wsh)) return '使用门槛不能低于减免金额'
   if (createForm.scope_type_wsh === 'merchant' && !createForm.merchant_id_wsh) return '指定商家券需要填写商家ID'
   return ''
 }
 
-// 满减券和折扣券只填自己那个值，另一个传 null；库存留空表示不限量
 function buildCreatePayload() {
   return {
     name_wsh: createForm.name_wsh,
     type_wsh: createForm.type_wsh,
     threshold_amount_wsh: moneyNumber(createForm.threshold_amount_wsh),
-    discount_amount_wsh: createForm.type_wsh === 'amount' ? moneyNumber(createForm.discount_amount_wsh) : null,
-    discount_rate_wsh: createForm.type_wsh === 'percent' ? Number(createForm.discount_rate_wsh) : null,
-    max_discount_amount_wsh: createForm.max_discount_amount_wsh === '' ? null : moneyNumber(createForm.max_discount_amount_wsh),
+    discount_amount_wsh: moneyNumber(createForm.discount_amount_wsh),
     total_quantity_wsh: createForm.total_quantity_wsh === '' ? null : Number(createForm.total_quantity_wsh),
     per_user_limit_wsh: Number(createForm.per_user_limit_wsh || 1),
     valid_from_wsh: toApiDateTime(createForm.valid_from_wsh),
@@ -561,10 +473,8 @@ function defaultCreateForm() {
   return {
     name_wsh: '',
     type_wsh: 'amount',
-    threshold_amount_wsh: 0,
+    threshold_amount_wsh: 100,
     discount_amount_wsh: 10,
-    discount_rate_wsh: 0.9,
-    max_discount_amount_wsh: '',
     total_quantity_wsh: '',
     per_user_limit_wsh: 1,
     valid_from_wsh: toInputDateTime(now),
@@ -578,55 +488,10 @@ function defaultCreateForm() {
 function defaultGrantForm() {
   return {
     quantity_wsh: 1,
-    registered_from_wsh: '',
-    registered_to_wsh: '',
-    min_total_spend_wsh: '',
-    min_order_count_wsh: '',
-    min_pet_count_wsh: '',
-    last_order_from_wsh: '',
-    last_order_to_wsh: '',
-    include_user_ids_text: '',
-    exclude_user_ids_text: '',
   }
 }
 
-// 条件发放这堆条件先整理一遍：时间补上秒、空值转成 null、用户 id 文本拆成数组
-function buildGrantConditionPayload() {
-  return {
-    quantity_wsh: Number(grantForm.quantity_wsh || 1),
-    registered_from_wsh: toApiDateTime(grantForm.registered_from_wsh),
-    registered_to_wsh: toApiDateTime(grantForm.registered_to_wsh),
-    min_total_spend_wsh: emptyToNull(grantForm.min_total_spend_wsh),
-    min_order_count_wsh: emptyToNull(grantForm.min_order_count_wsh),
-    min_pet_count_wsh: emptyToNull(grantForm.min_pet_count_wsh),
-    last_order_from_wsh: toApiDateTime(grantForm.last_order_from_wsh),
-    last_order_to_wsh: toApiDateTime(grantForm.last_order_to_wsh),
-    include_user_ids_wsh: parseIdList(grantForm.include_user_ids_text),
-    exclude_user_ids_wsh: parseIdList(grantForm.exclude_user_ids_text),
-  }
-}
-
-// 逗号、空格、中文逗号都当分隔符，转不成数字或者小于等于 0 的直接丢掉
-function parseIdList(value) {
-  if (!value) return []
-  return String(value)
-    .split(/[,\s，]+/)
-    .map(item => Number(item))
-    .filter(item => Number.isFinite(item) && item > 0)
-}
-
-// 空值给 null 表示“这个条件不限制”，填了才转成数字
-function emptyToNull(value) {
-  return value === '' || value === null || value === undefined ? null : Number(value)
-}
-
-// 折扣券显示几折加最高减多少，满减券只显示减多少
 function discountText(item) {
-  if (item.type_wsh === 'percent') {
-    const rate = Number(item.discount_rate_wsh || 0)
-    const max = Number(item.max_discount_amount_wsh || 0)
-    return `${(rate * 10).toFixed(1)}折${max > 0 ? `，最高减¥${money(max)}` : ''}`
-  }
   return `减¥${money(item.discount_amount_wsh)}`
 }
 
@@ -744,16 +609,6 @@ function toInputDateTime(date) {
   display: grid;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto;
-}
-.condition-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-.grant-condition-note {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  line-height: 1.6;
 }
 .selected-users {
   display: flex;

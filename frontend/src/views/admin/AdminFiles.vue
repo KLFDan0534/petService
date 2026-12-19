@@ -17,11 +17,7 @@
       {label:'类型',key:'file_type_wsh'},
       {label:'大小',key:'size_label_wsh'},
       {label:'上传时间',key:'created_at_wsh'}
-    ]" :data="files">
-      <template #default="{ row }">
-        <button class="btn btn-sm btn-danger" @click="confirmDelete(row)">删除</button>
-      </template>
-    </DataTable>
+    ]" :data="files" />
 
     <div v-if="total > size" style="display:flex;justify-content:center;margin-top:16px;gap:8px;align-items:center">
       <button :disabled="currentPage <= 1" @click="changePage(currentPage - 1)" class="btn btn-sm">上一页</button>
@@ -29,30 +25,19 @@
       <button :disabled="currentPage >= pageCount" @click="changePage(currentPage + 1)" class="btn btn-sm">下一页</button>
     </div>
 
-    <AppDialog :visible="!!pendingDelete" :width="420" title="删除文件" @close="pendingDelete = null">
-      <p style="margin-top:12px;font-size:14px">确定要删除文件「{{ pendingDelete?.original_name_wsh || pendingDelete?.id_wsh }}」吗？此操作不可恢复。</p>
-      <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="pendingDelete = null">取消</button>
-        <button class="btn btn-danger btn-sm" type="button" @click="doDelete">确认删除</button>
-      </template>
-    </AppDialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
-import AppDialog from '@/components/common/AppDialog.vue'
-import { getAdminFiles, deleteFile } from '@/api/file'
+import { getAdminFiles } from '@/api/file'
 
-const appStore = useAppStore()
 const files = ref([])
 const currentPage = ref(1)
 const size = ref(20)
 const total = ref(0)
 const filters = reactive({ keyword: '' })
-const pendingDelete = ref(null)
 const pageCount = computed(() => Math.ceil(total.value / size.value) || 1)
 
 // 把字节数换成 KB / MB，没值就显示横杠
@@ -88,18 +73,6 @@ async function load() {
 function applyFilters() { currentPage.value = 1; load() }
 function resetFilters() { filters.keyword = ''; applyFilters() }
 function changePage(page) { currentPage.value = page; load() }
-
-function confirmDelete(row) { pendingDelete.value = row }
-
-// 删成功就关弹窗、重新拉列表，列表里的总数和页码跟着更新
-async function doDelete() {
-  try {
-    await deleteFile(pendingDelete.value.id_wsh)
-    appStore.addToast('已删除', 'success')
-    pendingDelete.value = null
-    await load()
-  } catch (e) { appStore.addToast('删除失败', 'error') }
-}
 
 onMounted(load)
 </script>

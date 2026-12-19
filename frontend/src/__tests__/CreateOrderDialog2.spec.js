@@ -5,8 +5,7 @@ import { getPets } from '@/api/pet'
 import { createOrder, previewOrder } from '@/api/order'
 import { getMerchants, getMerchant } from '@/api/merchant'
 import { getServiceDetail, getServiceAvailability } from '@/api/service'
-import { getAvailableCoupons, quoteCoupon } from '@/api/coupon'
-import { quoteMembershipOrderDiscount } from '@/api/membership'
+import { getAvailableCoupons } from '@/api/coupon'
 import { useAppStore } from '@/stores/app'
 
 vi.mock('vue-router', () => ({
@@ -27,10 +26,6 @@ vi.mock('@/api/order', () => ({
 }))
 vi.mock('@/api/coupon', () => ({
   getAvailableCoupons: vi.fn(),
-  quoteCoupon: vi.fn(),
-}))
-vi.mock('@/api/membership', () => ({
-  quoteMembershipOrderDiscount: vi.fn(),
 }))
 
 describe('CreateOrderDialog.vue', () => {
@@ -58,8 +53,6 @@ describe('CreateOrderDialog.vue', () => {
           total_amount_wsh: total,
           long_stay_discount_wsh: '0.00',
           coupon_discount_wsh: '0.00',
-          membership_discount_wsh: '0.00',
-          platform_subsidy_wsh: '0.00',
           discount_wsh: '0.00',
           final_amount_wsh: total,
           start_date_wsh: payload?.start_date_wsh || null,
@@ -69,8 +62,6 @@ describe('CreateOrderDialog.vue', () => {
         },
       }
     })
-    quoteCoupon.mockResolvedValue({ code: 200, data: null })
-    quoteMembershipOrderDiscount.mockResolvedValue({ code: 200, data: null })
   })
 
   it('maps a stable FUTURE_BOOKING_DISABLED error code to an actionable toast', async () => {

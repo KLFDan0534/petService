@@ -305,19 +305,6 @@ export function getValidity(membership, now = Date.now()) {
   }
 }
 
-/** 折扣率 → 折数（0.98 → 9.8）。非法值返回 null */
-export function discountTenths(rate) {
-  const n = Number(rate)
-  if (!Number.isFinite(n) || n <= 0 || n > 1) return null
-  return Math.round(n * 100) / 10
-}
-
-export function discountLabel(rate) {
-  const t = discountTenths(rate)
-  if (t == null) return '—'
-  return t >= 10 ? '无折扣' : `${t} 折`
-}
-
 /** 日均价格：price / days，用于横向比较，不是额外权益 */
 export function perDay(plan) {
   const price = Number(plan?.price_wsh)
@@ -345,47 +332,10 @@ export function fmtDateTime(value) {
   return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
 }
 
-/**
- * 套餐权益文案：每月券 + 下单折扣，全部来自两个配置字段。
- * 券只按数量描述（模板名要另一张表，这里不猜），下单折扣只在配置开启且折扣 < 1 时成立。
- * 券配置兼容两种历史结构：{"coupon_template_ids":[15,13]} 与 {"coupons":[{...}]}。
- */
 export function planExtras(plan) {
-  const out = []
-  const couponCount = monthlyCouponCount(plan)
-  if (couponCount > 0) out.push(`每月 ${couponCount} 张会员优惠券`)
-  const config = parseJsonObject(plan?.benefit_config_wsh)
-  const tenths = discountTenths(plan?.discount_rate_wsh)
-  if (config.order_discount === true && tenths != null && tenths < 10) {
-    out.push(`全站照护服务 ${discountLabel(plan?.discount_rate_wsh)}`)
-  }
-  return out
-}
-
-/** 每月发放的券数量：按 id 去重，也认对象数组 */
-function monthlyCouponCount(plan) {
-  const config = parseJsonObject(plan?.monthly_coupon_config_wsh)
-  if (Array.isArray(config.coupons)) {
-    return config.coupons.filter(item => item && typeof item === 'object').length
-  }
-  const ids = Array.isArray(config.coupon_template_ids) ? config.coupon_template_ids : []
-  const seen = new Set()
-  for (const raw of ids) {
-    const id = Number(raw)
-    if (Number.isInteger(id) && id > 0) seen.add(id)
-  }
-  return seen.size
-}
-
-/** 只接受 JSON 对象；空串、数组、格式错误一律当空对象，不抛错 */
-function parseJsonObject(raw) {
-  if (!raw) return {}
-  try {
-    const value = JSON.parse(raw)
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-  } catch (e) {
-    return {}
-  }
+  const count = Number(plan?.coupon_count_wsh)
+  if (![1, 2].includes(count) || !plan?.coupon_amount_wsh) return []
+  return [`${count} 张满 ${money(plan.coupon_threshold_wsh)} 减 ${money(plan.coupon_amount_wsh)} 券`]
 }
 
 function clamp(value) {

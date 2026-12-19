@@ -386,7 +386,7 @@ function isUnassigned(order) {
 
 /**
  * 已确认（已指派）且尚未开始服务的订单可以改派。
- * 看护者临时请假 / 排班冲突时，商家把订单转给另一位看护者，不必让用户退款重下。
+ * 看护者排班冲突时，商家把订单转给另一位看护者，不必让用户退款重下。
  */
 function isReassignable(order) {
   return orderStatus(order) === 'confirmed'

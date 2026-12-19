@@ -18,7 +18,7 @@
             <span>充值</span>
           </div>
           <h1 class="rc-title">余额充值</h1>
-          <p class="rc-sub">充值即时到账，可用于寄养下单、上门服务与打赏照护师。余额不会过期。</p>
+          <p class="rc-sub">充值即时到账，可用于寄养下单与上门服务。余额不会过期。</p>
         </div>
         <div class="rc-actions">
           <router-link to="/wallet" class="cta cta-outline">返回钱包</router-link>

@@ -2,11 +2,10 @@
   <div class="review-container">
     <div class="page-header">
       <h1 class="page-title">寄养员管理</h1>
-      <p class="page-subtitle">审核、考勤与休假安排</p>
+      <p class="page-subtitle">入驻审核与今日考勤</p>
     </div>
 
-    <!-- 考勤和休假面板放最上面，传的是全部寄养员，不是待审核那批 -->
-    <MerchantAttendanceLeavePanel :keepers="allKeepers" />
+    <MerchantAttendancePanel />
 
     <div class="review-card">
       <div v-if="loading" class="loading-state">
@@ -55,11 +54,9 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
-import MerchantAttendanceLeavePanel from '@/components/merchant/MerchantAttendanceLeavePanel.vue'
-import { getMyMerchant } from '@/api/merchant'
+import MerchantAttendancePanel from '@/components/merchant/MerchantAttendancePanel.vue'
 import {
   getMerchantPendingKeepers,
-  getKeepersByMerchant,
   merchantApproveKeeper,
   merchantRejectKeeper,
 } from '@/api/keeper'
@@ -67,15 +64,12 @@ import {
 const appStore = useAppStore()
 
 const loading = ref(true)
-// 待审核的和已经通过的寄养员分两份存，上面考勤面板要用通过的那份
 const keepers = ref([])
-const allKeepers = ref([])
 const operating = ref(null)   // 正在处理的那条 id
 
-// 进页面两份数据一起拉，谁先回来都无所谓
 onMounted(async () => {
   try {
-    await Promise.all([loadPendingKeepers(), loadAllKeepers()])
+    await loadPendingKeepers()
   } catch (e) {
     appStore.addToast('获取待审核列表失败', 'error')
   } finally {
@@ -89,16 +83,7 @@ async function loadPendingKeepers() {
   if (r.code === 200) keepers.value = r.data || []
 }
 
-// 已通过的寄养员要先知道自己属于哪家商家，所以得先取商家资料
-async function loadAllKeepers() {
-  const merchantRes = await getMyMerchant()
-  const merchantId = merchantRes?.data?.id_wsh
-  if (!merchantId) return
-  const r = await getKeepersByMerchant(merchantId)
-  if (r.code === 200) allKeepers.value = r.data || []
-}
-
-// 通过之后这条就从待审核里拿掉，再刷一遍已通过列表让人数跟上
+// 通过之后这条就从待审核里拿掉
 async function approve(id) {
   operating.value = id
   try {
@@ -106,7 +91,6 @@ async function approve(id) {
     if (r.code === 200) {
       // 先在本地删掉，列表立刻少一条，不用干等重新请求
       keepers.value = keepers.value.filter(k => k.id_wsh !== id)
-      await loadAllKeepers()
       appStore.addToast('已审核通过', 'success')
     } else {
       appStore.addToast(r.message || '操作失败', 'error')

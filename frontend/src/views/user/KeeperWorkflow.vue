@@ -100,7 +100,9 @@
             <header class="kw-block-head">
               <div>
                 <h2 id="kw-mine-title" class="kw-block-title">我的订单</h2>
-                <p class="kw-block-desc">接收、开始培养与确认接走都在订单卡片上完成。</p>
+                <p v-if="keeperInfo.completed_orders_wsh != null" class="kw-block-desc">
+                  累计完成 {{ keeperInfo.completed_orders_wsh }} 单 · 订单实付 ¥{{ Number(keeperInfo.completed_amount_wsh).toFixed(2) }}（不代表个人结算收入）
+                </p>
               </div>
             </header>
 
@@ -126,7 +128,6 @@
               subTab="active"
               :activeOrders="myOrders"
               :loading="orderLoading"
-              :completingId="completingId"
               :receiving="receiving"
               :startUploading="startUploading"
               :processingOrderNo="processingOrderNo"
@@ -380,7 +381,6 @@ const unreadByOrder = ref({})
 // 视图首屏最多预取 8 笔订单的摘要，避免一次性打满接口
 const SUMMARY_PREFETCH_LIMIT = 8
 const recordUploading = ref(false)
-const completingId = ref(null)
 const processingOrderNo = ref('')
 const receiving = ref(false)
 const startUploading = ref(false)
@@ -1018,7 +1018,7 @@ async function claimOrder(order) {
     // 失败时不再额外 toast：request 拦截器已经统一提示，重复弹会出现两条一样的错误
     await refreshOrders()
   } catch (e) {
-    // 400 的响应体里带着具体原因（排班已满 / 在休假 / 资质未过 / 已被接走），
+    // 400 的响应体里带着具体原因（排班已满 / 资质未过 / 已被接走），
     // 直接用 e.message 只会显示「Request failed with status code 400」，用户看不出为什么失败
     appStore.addToast(e?.response?.data?.message || e?.message || '抢单失败，请稍后重试', 'error')
     await refreshOrders()
@@ -1082,24 +1082,15 @@ async function handleStart(orderNo, file) {
   }
 }
 
-/**
- * 确认接走：提交独立接走码，服务端固定接走时刻并结算晚接费。
- * 0 费直接完成；有费返回补费单号，订单保持服务中，等主人余额支付后自动完成。
- */
+/** 主人出示独立接走码，核验成功后完成订单。 */
 async function handleCheckout(payload) {
   if (!payload?.order_no_wsh || processingOrderNo.value) return
   processingOrderNo.value = payload.order_no_wsh
-  completingId.value = payload.order_no_wsh
   try {
     const res = await completeOrder(payload)
     if (res.code === 200) {
-      const data = res.data || {}
-      if (data.completed_wsh) {
-        appStore.addToast('已确认接走，订单已完成', 'success')
-      } else {
-        const amount = Number(data.overtime_amount_wsh || 0)
-        appStore.addToast(`已确认接走，待主人补费 ¥${amount.toFixed(2)}`, 'warning')
-      }
+      appStore.addToast('已确认接走，订单已完成', 'success')
+      void loadKeeperInfo().catch(() => appStore.addToast('订单统计刷新失败', 'warning'))
       orderModalKey.value++
       await refreshOrders()
     } else {
@@ -1108,7 +1099,6 @@ async function handleCheckout(payload) {
   } catch (e) {
     appStore.addToast(e?.response?.data?.message || e?.message || '确认接走失败', 'error')
   } finally {
-    completingId.value = null
     processingOrderNo.value = ''
   }
 }

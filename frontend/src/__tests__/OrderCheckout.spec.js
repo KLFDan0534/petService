@@ -1,94 +1,87 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { setActivePinia, createPinia } from 'pinia'
+import { mount, flushPromises } from '@vue/test-utils'
+import Payments from '@/views/user/Payments.vue'
+import Agent from '@/views/user/Agent.vue'
 
 const api = vi.hoisted(() => ({
-  getOrderDetail: vi.fn(),
-  getOrderTimeline: vi.fn(),
-  getDailyStatus: vi.fn(),
-  getOrderMessages: vi.fn(),
-  markOrderConversationRead: vi.fn(),
-  getOrderReport: vi.fn(),
-  regenerateReport: vi.fn(),
-  createPayment: vi.fn(),
-  executePayment: vi.fn(),
-  cancelOrder: vi.fn(),
+  push: vi.fn(), addToast: vi.fn(), getPayments: vi.fn(), getPaymentByOrder: vi.fn(),
+  createPayment: vi.fn(), executePayment: vi.fn(), getOrderDetail: vi.fn(),
+  agentChatStream: vi.fn(), confirmBooking: vi.fn(), changeBookingCoupon: vi.fn(),
 }))
-
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: { orderId: '5' } }), useRouter: () => api }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => api }))
 vi.mock('@/api/orderDetail', () => api)
+vi.mock('@/api/payment', () => api)
+vi.mock('@/api/agent', () => api)
+const options = { global: { stubs: { RouterLink: true, EmptyState: true } } }
+const payment = { order_no_wsh: 'A5', amount_wsh: 30, method_wsh: 'balance', status_wsh: 'pending', pay_no_wsh: 'P5' }
 
-const { useOrderDetailStore } = await import('@/stores/orderDetail')
-
-function order(overrides = {}) {
-  return {
-    id_wsh: 5,
-    order_no_wsh: 'ORD-OT-5',
-    status_wsh: 'in_progress',
-    billing_unit_wsh: 'night',
-    quantity_wsh: 3,
-    overtime_hours_wsh: 2,
-    overtime_amount_wsh: 12.5,
-    overtime_pay_no_wsh: 'PAY-OT-5',
-    overtime_payment_status_wsh: 'pending',
-    checkout_confirmed_at_wsh: '2026-11-09T15:30:00',
-    ...overrides,
-  }
-}
-
-describe('订单详情 · 晚接补费支付', () => {
+describe('预约与本人付款', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
-    vi.clearAllMocks()
-    api.getOrderDetail.mockResolvedValue({ code: 200, data: order() })
+    vi.resetAllMocks()
+    api.getPayments.mockResolvedValue({ code: 200, data: [] })
+    api.getOrderDetail.mockResolvedValue({ code: 200, data: {
+      id_wsh: 5, order_no_wsh: 'A5', status_wsh: 'pending', final_amount_wsh: 30,
+    } })
+    api.createPayment.mockResolvedValue({ code: 200, data: payment })
   })
 
-  it('补费支付直接用后端补费单号，不调用 createPayment', async () => {
-    api.executePayment.mockResolvedValue({ code: 200 })
-    const store = useOrderDetailStore()
-    store.order = order()
-
-    const result = await store.payOvertime(5, 'PAY-OT-5')
-
-    expect(result.success).toBe(true)
-    // 补费单是 keeper 确认接走时创建的，前端不能再去 createPayment
-    expect(api.createPayment).not.toHaveBeenCalled()
-    expect(api.executePayment).toHaveBeenCalledTimes(1)
-    expect(api.executePayment).toHaveBeenCalledWith({ pay_no_wsh: 'PAY-OT-5' })
-    // 支付成功后重查订单，页面拿到新的状态与金额
-    expect(api.getOrderDetail).toHaveBeenCalled()
-  })
-
-  it('缺少补费单号时直接失败，不发任何支付请求', async () => {
-    const store = useOrderDetailStore()
-    store.order = order({ overtime_pay_no_wsh: null })
-
-    const result = await store.payOvertime(5, null)
-
-    expect(result.success).toBe(false)
+  it('打开订单不会扣款，输入完整密码并主动提交才支付，错误后清空', async () => {
+    const view = mount(Payments, options)
+    await flushPromises()
+    const password = view.get('input[type=password]')
+    await password.setValue('123')
+    await view.get('form').trigger('submit')
     expect(api.createPayment).not.toHaveBeenCalled()
     expect(api.executePayment).not.toHaveBeenCalled()
+    api.executePayment.mockResolvedValue({ code: 400, message: '支付密码错误' })
+    await password.setValue('012345')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.executePayment).toHaveBeenCalledWith({ pay_no_wsh: 'P5', payment_password_wsh: '012345' })
+    expect(password.element.value).toBe('')
+    expect(view.text()).toContain('支付密码错误')
   })
 
-  it('余额不足时返回后端错误信息，便于提示充值后重试同一笔', async () => {
-    api.executePayment.mockResolvedValue({ code: 400, message: '余额不足' })
-    const store = useOrderDetailStore()
-    store.order = order()
-
-    const result = await store.payOvertime(5, 'PAY-OT-5')
-
-    expect(result.success).toBe(false)
-    expect(result.message).toBe('余额不足')
+  it('支付单金额变化时禁止付款', async () => {
+    api.createPayment.mockResolvedValue({ code: 200, data: { ...payment, amount_wsh: 40 } })
+    const view = mount(Payments, options)
+    await flushPromises()
+    await view.get('input[type=password]').setValue('012345')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.executePayment).not.toHaveBeenCalled()
+    expect(view.text()).toContain('支付信息已变化')
   })
 
-  it('原预付支付仍走 createPayment + executePayment（未被补费路径改坏）', async () => {
-    api.createPayment.mockResolvedValue({ code: 200, data: { pay_no_wsh: 'PAY-ORDER-5' } })
-    api.executePayment.mockResolvedValue({ code: 200 })
-    const store = useOrderDetailStore()
-    store.order = order({ status_wsh: 'pending' })
-
-    const result = await store.pay(5, 'balance')
-
-    expect(result.success).toBe(true)
-    expect(api.createPayment).toHaveBeenCalledTimes(1)
-    expect(api.executePayment).toHaveBeenCalledWith({ pay_no_wsh: 'PAY-ORDER-5' })
+  it('换券只更新报价，确认只提交一次，随后跳转支付中心', async () => {
+    const card = { token_wsh: 'draft', pet_wsh: '小白', service_wsh: '洗澡', merchant_wsh: '小店', coupons_wsh: [{ id_wsh: 7, name_wsh: '满减' }],
+      quote_wsh: { total_amount_wsh: 30, final_amount_wsh: 30 } }
+    api.agentChatStream.mockImplementation(async (_, { onEvent }) => {
+      onEvent('booking', card)
+      onEvent('done', { reply_wsh: '请确认' })
+    })
+    api.changeBookingCoupon.mockResolvedValue({ ...card, token_wsh: 'new', coupon_id_wsh: 7,
+      quote_wsh: { total_amount_wsh: 30, final_amount_wsh: 25, coupon_discount_wsh: 5 } })
+    api.confirmBooking.mockResolvedValue(5)
+    const view = mount(Agent, options)
+    await view.get('textarea').setValue('预约洗澡')
+    await view.get('form.ag-input').trigger('submit')
+    await flushPromises()
+    await view.get('select').setValue('7')
+    await flushPromises()
+    expect(api.changeBookingCoupon).toHaveBeenCalledWith('draft', 7)
+    expect(view.text()).toContain('25.00')
+    expect(api.confirmBooking).not.toHaveBeenCalled()
+    await view.get('input[maxlength="50"]').setValue('陈先生')
+    await view.get('input[type=tel]').setValue('13800000000')
+    const form = view.get('form.ag-booking')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
+    await flushPromises()
+    expect(api.confirmBooking).toHaveBeenCalledTimes(1)
+    expect(api.confirmBooking).toHaveBeenCalledWith('new', '陈先生', '13800000000')
+    expect(api.push).toHaveBeenCalledWith({ name: 'Payments', query: { orderId: 5 } })
+    expect(api.executePayment).not.toHaveBeenCalled()
+    expect(api.createPayment).not.toHaveBeenCalled()
   })
 })

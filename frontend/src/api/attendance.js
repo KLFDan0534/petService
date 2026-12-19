@@ -30,39 +30,7 @@ export async function getMerchantTodayAttendance() {
   return res.data
 }
 
-export async function getMerchantLeaves() {
-  const res = await request.get('/api/keeper-leaves/merchant')
-  return res.data
-}
-
-// 商家替员工补录一条请假，员工没手机时用得上
-export async function createMerchantLeave(data) {
-  const res = await request.post('/api/keeper-leaves/merchant', data)
-  return res.data
-}
-
-export async function deleteMerchantLeave(id) {
-  const res = await request.delete(`/api/keeper-leaves/merchant/${id}`)
-  return res.data
-}
-
 export async function getAdminAttendance(params = {}) {
   const res = await request.get('/api/keeper-attendance/admin-list', { params })
-  return res.data
-}
-
-export async function getAdminLeaves(params = {}) {
-  const res = await request.get('/api/keeper-leaves/admin-list', { params })
-  return res.data
-}
-
-// 批请假，批了这段时间就不算出勤
-export async function approveLeave(id, reason = '') {
-  const res = await request.post(`/api/keeper-leaves/${id}/approve`, { reason })
-  return res.data
-}
-
-export async function rejectLeave(id, reason = '') {
-  const res = await request.post(`/api/keeper-leaves/${id}/reject`, { reason })
   return res.data
 }

@@ -96,6 +96,7 @@ describe('优惠券和会员入口', () => {
     mocks.requestGet.mockImplementation((url) => {
       const responses = {
         '/users/me': currentUser,
+        '/api/withdrawals/me': [{ id_wsh: 8, amount_wsh: 35, status_wsh: 'completed' }],
         '/statistics/user': {},
         '/merchants/my': null,
         '/api/keepers/my-application': null,
@@ -153,6 +154,21 @@ describe('优惠券和会员入口', () => {
       expect.stringContaining('我的优惠券'),
     ])
     expect(benefitLinks.map(link => link.props('to'))).toEqual(benefitTos)
+  })
+
+  it('钱包锚点提供模拟提现入口，展开记录时才加载本人提现', async () => {
+    const wrapper = mount(Profile, {
+      global: { plugins: [createAuthenticatedPinia()], stubs: { RouterLink: RouterLinkStub } },
+    })
+    await flushPromises()
+    expect(wrapper.get('#wallet').text()).toContain('提现')
+    expect(mocks.requestGet).not.toHaveBeenCalledWith('/api/withdrawals/me')
+    const history = wrapper.get('details.withdraw-history')
+    history.element.open = true
+    await history.trigger('toggle')
+    await flushPromises()
+    expect(history.text()).toContain('¥ 35')
+    expect(history.text()).toContain('已完成')
   })
 
   it('订单与收藏在个人中心有主入口（顶部导航已移除）', async () => {

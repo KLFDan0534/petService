@@ -234,13 +234,7 @@ export const constantRoutes = [
     component: () => import('@/views/user/ProfileAccountEdit.vue'),
     meta: { layout: 'user', requiresAuth: true, roles: ACCOUNT_AREA_ROLES, accountType: 'paymentPassword' },
   },
-  // ── 文件 / 售后 / 互动 ──
-  {
-    path: '/files',
-    name: 'Files',
-    component: () => import('@/views/user/Files.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
-  },
+  // ── 售后 / 互动 ──
   {
     path: '/refunds',
     name: 'Refunds',
@@ -304,23 +298,11 @@ export const constantRoutes = [
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
 
-  // ── 信用与营收 ──
-  {
-    path: '/credit-reputation',
-    name: 'CreditReputation',
-    component: () => import('@/views/user/CreditReputation.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
-  },
+  // ── 异常处理 ──
   {
     path: '/anomaly',
     name: 'Anomaly',
     component: () => import('@/views/user/Anomaly.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
-  },
-  {
-    path: '/revenue',
-    name: 'RevenueCenter',
-    component: () => import('@/views/user/RevenueCenter.vue'),
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
 
@@ -347,8 +329,6 @@ export const constantRoutes = [
 
 // ═══════════════ 动态路由分组（登录成功后按角色注入）═══════════════
 
-// 用户区路由：已全部并入上方 constantRoutes，保留导出仅为兼容旧引用
-export const userRoutes = []
 
 // ── 商家端路由（商家 / 管理员可见）──
 export const merchantRoutes = [
@@ -449,12 +429,6 @@ export const adminRoutes = [
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
-    path: '/admin/statistics',
-    name: 'AdminStatistics',
-    component: () => import('@/views/admin/AdminStatistics.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
     path: '/admin/users',
     name: 'AdminUsers',
     component: () => import('@/views/admin/AdminUsers.vue'),
@@ -533,12 +507,6 @@ export const adminRoutes = [
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
-    path: '/admin/withdrawals',
-    name: 'AdminWithdrawals',
-    component: () => import('@/views/admin/AdminWithdrawals.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
     path: '/admin/tickets',
     name: 'AdminTickets',
     component: () => import('@/views/admin/AdminTickets.vue'),
@@ -581,12 +549,6 @@ export const adminRoutes = [
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
-    path: '/admin/recycle-bin',
-    name: 'AdminRecycleBin',
-    component: () => import('@/views/admin/AdminRecycleBin.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
     path: '/admin/transactions',
     name: 'AdminTransactions',
     component: () => import('@/views/admin/AdminTransactions.vue'),
@@ -611,12 +573,6 @@ export const adminRoutes = [
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
-    path: '/admin/tips',
-    name: 'AdminTips',
-    component: () => import('@/views/admin/AdminTips.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
     path: '/admin/files',
     name: 'AdminFiles',
     component: () => import('@/views/admin/AdminFiles.vue'),
@@ -629,21 +585,9 @@ export const adminRoutes = [
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
-    path: '/admin/favorites',
-    name: 'AdminFavorites',
-    component: () => import('@/views/admin/AdminFavorites.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
     path: '/admin/attendance',
     name: 'AdminAttendance',
     component: () => import('@/views/admin/AdminAttendance.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
-    path: '/admin/leaves',
-    name: 'AdminLeaves',
-    component: () => import('@/views/admin/AdminLeaves.vue'),
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
 ]

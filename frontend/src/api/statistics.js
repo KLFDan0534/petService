@@ -16,11 +16,3 @@ export async function getAdminStatistics() {
   const res = await request.get('/api/statistics/admin')
   return res.data
 }
-
-// 信誉分相关的统计，params 里传起止时间按区间查
-export async function getReputationStatistics(params) {
-  const res = await request.get('/api/statistics/reputation', { params })
-  return res.data
-}
-
-

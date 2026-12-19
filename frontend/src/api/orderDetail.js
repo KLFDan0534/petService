@@ -54,18 +54,6 @@ export async function regenerateReport(data) {
   return res.data
 }
 
-// 发起支付，后端返回拉起支付要用的参数
-export async function createPayment(data) {
-  const res = await request.post('/api/payments/create', data)
-  return res.data
-}
-
-// 用户付完钱回传结果，后端核对后订单才算付了
-export async function executePayment(data) {
-  const res = await request.post('/api/payments/pay', data)
-  return res.data
-}
-
 export async function cancelOrder(data) {
   const res = await request.post('/api/orders/cancel', data)
   return res.data

@@ -5,7 +5,7 @@
     :style="pillStyle"
     to="/membership"
     :aria-label="`${name}，查看会员中心`"
-    :title="`${name} · 服务折扣 ${discount}`"
+    :title="`${name} · 查看会员中心`"
   >
     <TierEmblem :tier="tier" :size="14" hoverable class="mpill-emblem" />
     <span class="mpill-name">{{ name }}</span>
@@ -15,7 +15,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { discountLabel, tierOf, tierVars } from '@/domain/MembershipTier'
+import { tierOf, tierVars } from '@/domain/MembershipTier'
 import TierEmblem from './TierEmblem.vue'
 
 /**
@@ -26,11 +26,9 @@ import TierEmblem from './TierEmblem.vue'
 const props = defineProps({
   name: { type: String, required: true },
   level: { type: [Number, String], default: 1 },
-  discountRate: { type: [Number, String], default: null },
 })
 
 const tier = computed(() => tierOf(props.level))
-const discount = computed(() => discountLabel(props.discountRate))
 const pillStyle = computed(() => tierVars(tier.value))
 </script>
 

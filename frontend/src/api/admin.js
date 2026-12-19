@@ -38,26 +38,3 @@ export async function getOperationLogs(params) {
   const res = await request.get('/api/operation-logs', { params })
   return res.data
 }
-
-// 看回收站里有哪几张表能翻，先选表再查数据
-export async function getRecycleBinTables() {
-  const res = await request.get('/api/recycle-bin/tables')
-  return res.data
-}
-
-export async function getRecycleBin(params) {
-  const res = await request.get('/api/recycle-bin', { params })
-  return res.data
-}
-
-// 把删掉的那条数据恢复回来，误删就靠这个救
-export async function restoreFromRecycleBin(table, id) {
-  const res = await request.post(`/api/recycle-bin/restore?table=${table}&id=${id}`, {})
-  return res.data
-}
-
-// 彻底清掉，这一步做完就再也恢复不了了
-export async function permanentDeleteFromRecycleBin(table, id) {
-  const res = await request.post(`/api/recycle-bin/delete?table=${table}&id=${id}`, {})
-  return res.data
-}

@@ -142,13 +142,6 @@ export const FavoriteTargetTypeMap = {
   service: { label: '服务', badge: 'badge-success' },
 }
 
-// 请假单审批到哪一步；下面两组是消息读没读、后台工单分类
-export const LeaveApprovalStatus = {
-  pending: { label: '待审批', badge: 'badge-warning' },
-  approved: { label: '已通过', badge: 'badge-success' },
-  rejected: { label: '已拒绝', badge: 'badge-danger' },
-}
-
 export const ReadStatus = {
   0: { label: '未读', badge: 'badge-warning' },
   1: { label: '已读', badge: 'badge-success' },

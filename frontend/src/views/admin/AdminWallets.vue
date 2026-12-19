@@ -77,7 +77,7 @@
             </label>
             <label class="form-grid__wide">
               备注
-              <textarea v-model="adjustForm.remark_wsh" class="form-control" rows="3" placeholder="例如：线下充值、人工修正、活动补贴"></textarea>
+              <textarea v-model="adjustForm.remark_wsh" class="form-control" rows="3" placeholder="例如：线下充值、人工修正"></textarea>
             </label>
           </div>
         </form>

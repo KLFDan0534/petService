@@ -45,13 +45,7 @@
             <span v-else-if="order.status_wsh === 'pending'" class="order-waiting-note">待付款，暂不能接单</span>
             <button v-if="order.status_wsh === 'confirmed'" class="btn btn-primary btn-sm" @click="openReceiveModal(order)">确认接收</button>
             <button v-if="order.status_wsh === 'received'" class="btn btn-primary btn-sm" @click="openStartModal(order)">开始培养</button>
-            <template v-if="order.status_wsh === 'in_progress'">
-              <!-- 接走已确认但还没付补费：不重复弹码，等主人支付 -->
-              <span v-if="order.checkout_confirmed_at_wsh" class="order-waiting-note">
-                待主人补费 {{ overtimeText(order) }}
-              </span>
-              <button v-else class="btn btn-success btn-sm" :disabled="completingId === order.id_wsh || processingOrderNo === order.order_no_wsh" @click="openCheckoutModal(order)">确认接走</button>
-            </template>
+            <button v-if="order.status_wsh === 'in_progress'" class="btn btn-success btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="openCheckoutModal(order)">确认接走</button>
             <!-- 订单上下文的次要操作（发动态 / 聊天）由页面按订单注入，组件本身不关心 -->
             <slot name="order-extra" :order="order" />
           </template>
@@ -109,7 +103,7 @@
           placeholder="输入主人出示的4位接走码"
         >
         <p class="modal-hint">
-          接走时间与晚接费由服务端在此刻冻结；如需补费，主人支付后订单才完成。
+          请在宠物交还主人后确认，接走码核验通过后订单即完成。
         </p>
         <p v-if="checkoutError" class="modal-hint" style="color:#c62828">{{ checkoutError }}</p>
       </div>
@@ -136,7 +130,6 @@ const props = defineProps({
   poolOrders: { type: Array, default: () => [] },
   activeOrders: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
-  completingId: { type: [Number, String], default: null },
   subTab: { type: String, default: 'pool' },
   receiving: { type: Boolean, default: false },
   startUploading: { type: Boolean, default: false },
@@ -178,7 +171,7 @@ const checkoutOrder = ref(null)
 const checkoutError = ref('')
 const checkoutForm = reactive({ pickup_code_wsh: '' })
 const completing = computed(() => checkoutOrder.value != null
-  && props.completingId === checkoutOrder.value.id_wsh)
+  && props.processingOrderNo === checkoutOrder.value.order_no_wsh)
 const receiveForm = reactive({
   handover_code_wsh: '',
   received_address_wsh: '',
@@ -227,13 +220,6 @@ async function locateForReceive() {
 function closeReceiveModal() {
   receivingOrder.value = null
   receiveForm.handover_code_wsh = ''
-}
-
-/** 待补费提示文案：金额全部来自后端，前端只做展示 */
-function overtimeText(order) {
-  const amount = Number(order?.overtime_amount_wsh || 0)
-  const hours = Number(order?.overtime_hours_wsh || 0)
-  return hours > 0 ? `¥${amount.toFixed(2)}（${hours} 小时）` : `¥${amount.toFixed(2)}`
 }
 
 function openCheckoutModal(order) {

@@ -77,16 +77,6 @@
           <p class="od-handover-hint">接走宠物时把这 4 位数字告知看护者，由对方输入确认；送达码不能用于接走。</p>
         </div>
 
-        <!-- 接走结算：时刻由服务端冻结，金额由后端计算，前端只展示 -->
-        <div v-if="order.checkout_confirmed_at_wsh" class="od-handover" data-testid="overtime-summary">
-          <span class="od-handover-label">接走结算</span>
-          <span class="od-handover-code">¥{{ overtimeAmount }}</span>
-          <p class="od-handover-hint">
-            接走时间 {{ dateTime(order.checkout_confirmed_at_wsh) }}；晚接 {{ order.overtime_hours_wsh || 0 }} 小时，补费 ¥{{ overtimeAmount }}
-            <template v-if="overtimePending">（待支付，支付后订单完成）</template>
-          </p>
-        </div>
-
         <!-- 01 订单进度 -->
         <section class="od-section">
           <div class="od-sec-head"><h2 class="od-sec-title">订单进度 <span class="od-sec-en">进度</span></h2></div>
@@ -223,9 +213,7 @@
           <div class="od-card od-card-cream">
             <div class="od-actions">
               <template v-if="order.status_wsh === 'pending'">
-                <button class="od-btn od-btn-primary" type="button" :disabled="busy === 'pay'" @click="payOpen = true">
-                  {{ busy === 'pay' ? '处理中…' : '立即支付' }}
-                </button>
+                <router-link class="od-btn od-btn-primary" :to="{ name: 'Payments', query: { orderId: order.id_wsh } }">去支付</router-link>
                 <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'cancel'" @click="cancelOpen = true">取消订单</button>
               </template>
               <template v-else-if="order.status_wsh === 'confirmed'">
@@ -236,20 +224,10 @@
                 <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'refund'" @click="openRefund">申请退款</button>
               </template>
               <template v-else-if="order.status_wsh === 'in_progress'">
-                <!-- 补费只能由主人余额支付：金额与支付单号都来自后端 -->
-                <button
-                  v-if="overtimePending"
-                  class="od-btn od-btn-primary"
-                  data-testid="pay-overtime"
-                  type="button"
-                  :disabled="busy === 'overtime'"
-                  @click="doPayOvertime"
-                >{{ busy === 'overtime' ? '处理中…' : `支付晚接补费 ¥${overtimeAmount}` }}</button>
-                <span v-else-if="order.checkout_confirmed_at_wsh" class="od-wait-note">接走已确认，补费已结清，正在完成订单</span>
-                <span v-else class="od-wait-note">服务中 · 接走时由看护者输入接走码，实际晚接费用当场结算</span>
+                <span class="od-wait-note">服务中 · 接走时由看护者输入接走码</span>
               </template>
               <template v-else-if="order.status_wsh === 'completed' && !order.has_feedback_wsh">
-                <router-link to="/orders" class="od-btn od-btn-outline">去评价与打赏</router-link>
+                <router-link to="/orders" class="od-btn od-btn-outline">去评价</router-link>
               </template>
 
               <button class="od-btn od-btn-quiet" type="button" @click="refreshOrder">
@@ -261,31 +239,10 @@
                 <span class="od-act-shield" aria-hidden="true">△</span>发起投诉
               </button>
             </div>
-            <p class="od-actions-note">评价与打赏在订单中心内完成，避免同一操作出现两套入口。</p>
+            <p class="od-actions-note">评价在订单中心内完成，避免同一操作出现两套入口。</p>
           </div>
         </section>
       </template>
-    </div>
-
-    <!-- 支付方式弹层 -->
-    <div v-if="payOpen" class="od-modal" role="dialog" aria-modal="true" aria-label="选择支付方式">
-      <div class="od-modal-mask" @click="payOpen = false" />
-      <div class="od-modal-box">
-        <h3 class="od-modal-title">选择支付方式</h3>
-        <p class="od-modal-desc">本次需支付 <strong class="od-tabular">¥{{ formatMoney(finalAmount) }}</strong></p>
-        <ul class="od-methods">
-          <li v-for="method in PAY_METHODS" :key="method.value">
-            <button type="button" class="od-method" :disabled="busy === 'pay'" @click="choosePay(method.value)">
-              <span>
-                <span class="od-method-label">{{ method.label }}</span>
-                <span class="od-method-hint">{{ method.hint }}</span>
-              </span>
-              <span class="od-method-cta">选择</span>
-            </button>
-          </li>
-        </ul>
-        <button class="od-modal-close" type="button" aria-label="关闭" @click="payOpen = false">✕</button>
-      </div>
     </div>
 
     <!-- 取消确认 -->
@@ -387,12 +344,6 @@ import { billingText } from '@/domain/BookingUnit'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, isPaymentTimeoutExpired } from '@/utils/orderPaymentTimeout'
 import { formatMoney } from '@/utils/format'
 
-const PAY_METHODS = [
-  { value: 'balance', label: '余额支付', hint: '从钱包余额直接扣款' },
-  { value: 'wechat', label: '微信支付', hint: '跳转微信完成付款' },
-  { value: 'alipay', label: '支付宝', hint: '跳转支付宝完成付款' },
-]
-
 /**
  * 退款原因：这是商家唯一可依据的判断材料，所以必须由用户选，不能由前端写死。
  * 选项按「最常见 → 最少见」排列，最后一档要求补充说明。
@@ -411,7 +362,6 @@ const appStore = useAppStore()
 const store = useOrderDetailStore()
 
 const orderId = ref(Number(route.params.id))
-const payOpen = ref(false)
 const cancelOpen = ref(false)
 const refundOpen = ref(false)
 const refundReason = ref('')
@@ -423,10 +373,7 @@ let nextRefreshAt = 0
 
 const order = computed(() => store.order)
 
-/** 晚接补费是否待支付（由后端返回的补费单状态派生，不新增主订单状态） */
-const overtimePending = computed(() => Boolean(order.value?.overtime_pay_no_wsh)
-  && order.value?.overtime_payment_status_wsh === 'pending')
-const overtimeAmount = computed(() => Math.max(0, Number(order.value?.overtime_amount_wsh || 0)).toFixed(2))
+
 
 /* 状态 ╱ 进度 */
 const STATUS_META = {
@@ -456,7 +403,7 @@ function statusToneClass(tone) {
 }
 
 /* 展示字段 */
-const finalAmount = computed(() => Number(order.value?.final_amount_wsh || order.value?.total_amount_wsh || order.value?.settlement_amount_wsh || 0))
+const finalAmount = computed(() => Number(order.value?.final_amount_wsh ?? order.value?.total_amount_wsh ?? order.value?.settlement_amount_wsh ?? 0))
 const discount = computed(() => Number(order.value?.discount_wsh ?? 0))
 const cover = computed(() => parseImages(order.value?.service_images_wsh)[0] || order.value?.start_photo_wsh || '')
 const petInitial = computed(() => (order.value?.pet_name_wsh || '宠').charAt(0))
@@ -481,7 +428,6 @@ onMounted(() => {
       void store.fetchOrderDetail(orderId.value)
     }
   }, 1000)
-  // keeper 端确认接走后，主人切回页面即能看到补费入口（不新增轮询/SSE 框架）
   window.addEventListener('focus', refreshOrder)
 })
 onUnmounted(() => {
@@ -513,22 +459,6 @@ async function copyOrderNo() {
   window.setTimeout(() => { copied.value = false }, 1600)
 }
 
-async function choosePay(method) {
-  payOpen.value = false
-  if (busy.value) return
-  busy.value = 'pay'
-  try {
-    const result = await store.pay(orderId.value, method)
-    appStore.addToast(result.message || (result.success ? '支付成功' : '支付失败'), result.success ? 'success' : 'error')
-    await store.fetchOrderDetail(orderId.value)
-  } catch (error) {
-    appStore.addToast(error?.message || '支付失败', 'error')
-    await store.fetchOrderDetail(orderId.value)
-  } finally {
-    busy.value = ''
-  }
-}
-
 async function doCancel() {
   if (busy.value) return
   busy.value = 'cancel'
@@ -539,25 +469,6 @@ async function doCancel() {
     await store.fetchOrderDetail(orderId.value)
   } catch (error) {
     appStore.addToast(error?.message || '取消失败', 'error')
-  } finally {
-    busy.value = ''
-  }
-}
-
-async function doPayOvertime() {
-  if (busy.value) return
-  const payNo = order.value?.overtime_pay_no_wsh
-  busy.value = 'overtime'
-  try {
-    // 补费单已由 keeper 确认接走时创建：直接支付，不再 createPayment
-    const result = await store.payOvertime(orderId.value, payNo)
-    appStore.addToast(
-      result.success ? '补费支付成功，订单已完成' : (result.message || '支付失败，请充值后重试'),
-      result.success ? 'success' : 'error'
-    )
-  } catch (error) {
-    const message = error?.response?.data?.message || error?.message || '支付失败，请充值后重试'
-    appStore.addToast(message, 'error')
   } finally {
     busy.value = ''
   }
@@ -823,13 +734,6 @@ function dateTime(value) {
 .od-modal-detail { margin: 14px 0 0; font-size: 13px; line-height: 1.6; color: var(--ref-ink-soft); }
 .od-modal-close { position: absolute; top: 16px; right: 16px; width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--ref-muted); font-size: 14px; cursor: pointer; }
 .od-modal-close:hover { color: var(--ref-ink); background: var(--ref-sand); }
-.od-methods { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }
-.od-method { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; border: 1px solid var(--ref-line); border-radius: 14px; background: var(--ref-surface); padding: 15px 16px; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
-.od-method:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-brand) 50%, transparent); background: color-mix(in srgb, var(--ref-brand) 4%, var(--ref-surface)); }
-.od-method:disabled { opacity: 0.5; cursor: not-allowed; }
-.od-method-label { display: block; font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-method-hint { display: block; margin-top: 3px; font-size: 12px; color: var(--ref-muted); }
-.od-method-cta { font-size: 12px; color: var(--ref-brand-deep); flex-shrink: 0; }
 .od-modal-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 
 /* 退款弹窗：金额 → 去向 → 原因 → 补充说明 → 后果，一屏读得完 */

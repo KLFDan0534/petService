@@ -16,7 +16,7 @@
             <span>钱包</span>
           </div>
           <h1 class="wl-title">我的钱包</h1>
-          <p class="wl-sub">余额用于寄养下单、上门服务与打赏照护师。每一笔进出都留有记录，可随时核对。</p>
+          <p class="wl-sub">余额用于寄养下单、上门服务和会员购买。每一笔进出都留有记录，可随时核对。</p>
         </div>
         <div class="wl-actions">
           <button type="button" class="cta cta-outline" @click="loadWallet(); loadTxns()">刷新</button>
@@ -33,11 +33,11 @@
               <span class="wl-b-yen">¥</span>
               <span class="wl-b-num">{{ money(available) }}</span>
             </p>
-            <p class="wl-b-desc">可用余额可直接用于下单支付与打赏；冻结金额是进行中订单预留的款项，订单完成或取消后自动释放。</p>
+            <p class="wl-b-desc">可用余额可用于下单支付和购买会员。</p>
           </div>
           <div class="wl-b-actions">
             <router-link to="/recharge" class="cta cta-primary">充值</router-link>
-            <a href="/profile#wallet" class="cta cta-outline">提现与打赏记录</a>
+            <a href="/profile#wallet" class="cta cta-outline">提现与记录</a>
           </div>
         </div>
         <dl class="wl-b-sub">
@@ -103,7 +103,7 @@
         </div>
 
         <p class="wl-frozen-note">
-          冻结资金：指暂不可用的金额，例如提现申请在审核与打款完成前会冻结对应余额，打款完成后从冻结金额中扣减。
+          演示提现只扣减站内余额并生成流水，不会向银行或第三方账户打款。
         </p>
       </section>
     </div>
@@ -130,10 +130,7 @@ const TYPE_MAP = {
   membership: '会员',
   membership_payment: '会员支付',
   payment: '订单支付',
-  coupon_subsidy: '优惠券补贴',
-  reject_subsidy: '补贴退回',
-  subsidy_refund: '补贴退回',
-  tip: '打赏'
+  withdraw: '提现'
 }
 
 function typeLabel(t) {
