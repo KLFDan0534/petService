@@ -1,20 +1,19 @@
--- Seed Data
+SET @demo_password_hash = '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
-INSERT IGNORE INTO `role_wsh` (`id_wsh`, `name_wsh`, `code_wsh`, `description_wsh`) VALUES
-(1, '系统管理员', 'ADMIN', '系统管理员'),
-(2, '宠物主人', 'OWNER', '宠物主人'),
-(3, '上门喂养', 'KEEPER', '上门喂养/遛狗人员'),
-(4, '商家', 'MERCHANT', '商家/店铺'),
-(5, '客服', 'CUSTOMER_SERVICE', '客服人员');
+-- 仅限空的本地演示库。五类角色由 schema.sql 创建。
 
 INSERT IGNORE INTO `user_wsh` (`id_wsh`, `username_wsh`, `password_wsh`, `nickname_wsh`, `phone_wsh`, `email_wsh`, `address_wsh`, `latitude_wsh`, `longitude_wsh`, `status_wsh`) VALUES
-(1, 'admin', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Admin', '13800000001', 'admin@pet.com', 'Beijing', 39.9042, 116.4074, 1),
-(2, 'owner', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '宠物主人', '13800000002', 'owner@pet.com', 'Shanghai', 31.2304, 121.4737, 1),
-(3, 'merchant1', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '商家小王', '13800000003', 'merchant1@pet.com', 'Shanghai', 31.2304, 121.4737, 1),
-(4, 'keeper1', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '遛狗小李', '13800000004', 'keeper1@pet.com', 'Shanghai', 31.2304, 121.4737, 1);
+(1, 'admin', @demo_password_hash, 'Admin', '13800000001', 'admin@pet.com', 'Beijing', 39.9042, 116.4074, 1),
+(2, 'owner', @demo_password_hash, '宠物主人', '13800000002', 'owner@pet.com', 'Shanghai', 31.2304, 121.4737, 1),
+(3, 'merchant1', @demo_password_hash, '商家小王', '13800000003', 'merchant1@pet.com', 'Shanghai', 31.2304, 121.4737, 1),
+(4, 'keeper1', @demo_password_hash, '李阿姨', '13800000004', 'keeper1@pet.com', 'Shanghai', 31.2304, 121.4737, 1),
+(5, 'keeper2', @demo_password_hash, '张叔叔', NULL, NULL, 'Shanghai', 31.2304, 121.4737, 1),
+(6, 'keeper3', @demo_password_hash, '王姐', NULL, NULL, 'Shanghai', 31.2304, 121.4737, 1),
+(7, 'support1', @demo_password_hash, '演示客服', NULL, NULL, 'Shanghai', 31.2304, 121.4737, 1);
+SET @demo_password_hash = NULL;
 
 INSERT IGNORE INTO `user_role_wsh` (`user_id_wsh`, `role_id_wsh`) VALUES
-(1, 1), (2, 2), (3, 4), (4, 3);
+(1, 1), (2, 2), (3, 4), (4, 3), (5, 3), (6, 3), (7, 5);
 
 INSERT IGNORE INTO `category_wsh` (`id_wsh`, `name_wsh`, `parent_id_wsh`, `sort_order_wsh`) VALUES
 (1, '狗', 0, 1),
@@ -30,13 +29,23 @@ INSERT IGNORE INTO `pet_wsh` (`id_wsh`, `owner_id_wsh`, `name_wsh`, `type_wsh`, 
 (1, 2, '旺财', '狗', '金毛', 3, 28.50, 1, 1, 1, '温顺的金毛犬', '无', '喜欢散步和玩球'),
 (2, 2, '咪咪', '猫', '布偶', 2, 4.50, 0, 1, 1, '安静的小公主', '海鲜', '喜欢在高处休息');
 
-INSERT IGNORE INTO `merchant_wsh` (`id_wsh`, `user_id_wsh`, `name_wsh`, `phone_wsh`, `address_wsh`, `latitude_wsh`, `longitude_wsh`, `description_wsh`, `rating_wsh`, `status_wsh`) VALUES
-(1, 3, '阳光宠物中心', '021-12345678', '上海市浦东新区', 31.2304, 121.4737, '专业宠物寄养服务', 4.80, 1);
+INSERT IGNORE INTO `merchant_wsh` (`id_wsh`, `user_id_wsh`, `name_wsh`, `phone_wsh`, `address_wsh`, `latitude_wsh`, `longitude_wsh`, `description_wsh`, `rating_wsh`, `status_wsh`, `store_mode_wsh`, `store_status_wsh`) VALUES
+(1, 3, '阳光宠物中心', '021-12345678', '上海市浦东新区', 31.2304, 121.4737, '专业宠物寄养服务', 4.80, 1, 1, 1);
 
 INSERT IGNORE INTO `keeper_wsh` (`id_wsh`, `merchant_id_wsh`, `user_id_wsh`, `name_wsh`, `phone_wsh`, `experience_years_wsh`, `rating_wsh`, `completion_rate_wsh`, `complaint_rate_wsh`, `max_pets_wsh`, `current_pets_wsh`, `status_wsh`) VALUES
 (1, 1, 4, '李阿姨', '13800000004', 5, 4.90, 100.00, 0.00, 5, 1, 1),
-(2, 1, 4, '张叔叔', '13800000005', 3, 4.70, 98.50, 1.50, 4, 2, 1),
-(3, 1, 4, '王姐', '13800000006', 2, 4.50, 95.00, 2.00, 3, 3, 1);
+(2, 1, 5, '张叔叔', '13800000005', 3, 4.70, 98.50, 1.50, 4, 2, 1),
+(3, 1, 6, '王姐', '13800000006', 2, 4.50, 95.00, 2.00, 3, 3, 1);
+
+-- 资质供本地接单演示使用。考勤由看护者登录后实际打卡。
+INSERT IGNORE INTO qualification_wsh
+    (id_wsh, owner_type_wsh, owner_id_wsh, user_id_wsh, qual_type_wsh, title_wsh, status_wsh, reviewer_id_wsh)
+VALUES (1, 'keeper', 1, 4, 'other', '演示看护资质', 'approved', 1),
+       (2, 'keeper', 2, 5, 'other', '演示看护资质', 'approved', 1),
+       (3, 'keeper', 3, 6, 'other', '演示看护资质', 'approved', 1);
+
+INSERT IGNORE INTO merchant_customer_service_wsh (merchant_id_wsh, user_id_wsh, status_wsh, reviewer_id_wsh, reviewed_at_wsh)
+VALUES (1, 7, 'approved', 3, NOW());
 
 -- Service Categories
 INSERT IGNORE INTO `service_category_wsh` (`id_wsh`, `parent_id_wsh`, `name_wsh`, `code_wsh`, `sort_wsh`, `status_wsh`) VALUES
