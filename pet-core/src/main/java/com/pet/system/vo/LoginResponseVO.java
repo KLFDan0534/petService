@@ -10,7 +10,7 @@ import java.util.List;
  *
  * <p>展示用途：携带 JWT 令牌与当前用户基本信息/角色，供前端保存会话、渲染用户身份与菜单权限。
  * 由服务端组装（{@code UserServiceImpl#buildLoginResponse}，
- * pet-system/.../service/impl/UserServiceImpl.java:652-666），为只读响应对象，客户端传值不生效。
+ * pet-core/.../service/impl/UserServiceImpl.java:652-666），为只读响应对象，客户端传值不生效。
  *
  * <p>敏感提示：{@code access_token_wsh / refresh_token_wsh} 令牌明文下发属认证设计需要
  * （前端 auth.js:47-48 存 localStorage、request.js 注入 Bearer），禁止写入日志/埋点（P3，未改代码）。

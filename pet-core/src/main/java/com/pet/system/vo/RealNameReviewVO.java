@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  *
  * <p>展示用途：供管理员查看用户实名信息并审核（通过/驳回）。由服务端组装
  * （{@code RealNameReviewServiceImpl#toReviewVO}，
- * pet-system/.../service/impl/RealNameReviewServiceImpl.java:116-129）；控制器仅 ADMIN 可访问
+ * pet-core/.../service/impl/RealNameReviewServiceImpl.java:116-129）；控制器仅 ADMIN 可访问
  * （{@code RealNameReviewController.java:56-73}，{@code @PreAuthorize("hasRole('ADMIN')")}）。
  *
  * <p>敏感提示：{@code id_card_no_wsh} 经本类 getter 脱敏（前 6 后 4）后下发；

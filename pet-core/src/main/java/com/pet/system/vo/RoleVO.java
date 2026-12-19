@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 角色视图对象（面向管理端角色管理页：角色列表展示与「关联用户数」统计）。
  *
  * <p>展示用途：展示角色基本信息及关联用户数量。由 {@code RoleController#list} 组装
- * （pet-system/.../controller/RoleController.java:97-108），为只读响应对象，客户端传值不生效。
+ * （pet-core/.../controller/RoleController.java:97-108），为只读响应对象，客户端传值不生效。
  */
 @Getter
 @Setter

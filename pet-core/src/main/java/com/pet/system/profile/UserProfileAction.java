@@ -3,7 +3,7 @@ package com.pet.system.profile;
 /**
  * 【用户资料前置条件动作枚举】
  *
- * 定义位置：pet-system/src/main/java/com/pet/system/profile/UserProfileAction.java。
+ * 定义位置：pet-core/src/main/java/com/pet/system/profile/UserProfileAction.java。
  * 实现形式：enum（全项目仅 2 个 enum，另一个为 StatusCode），不落库，无 DB 存储类型与 CHECK 概念。
  * 合法值全集：ADD_PET / CREATE_ORDER / APPLY_MERCHANT / APPLY_KEEPER（共 4 个）。
  *

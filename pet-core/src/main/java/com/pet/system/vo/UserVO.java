@@ -12,7 +12,7 @@ import java.util.List;
  *
  * <p>展示用途：展示用户资料、实名信息、账号状态与角色。本类存在两套来源与口径（重要）：
  * <ul>
- *   <li>用户端：{@code UserServiceImpl#toUserVO}（pet-system/.../service/impl/UserServiceImpl.java:672-692），
+ *   <li>用户端：{@code UserServiceImpl#toUserVO}（pet-core/.../service/impl/UserServiceImpl.java:672-692），
  *       phone/email 经 {@code maskPhone/maskEmail} 脱敏（:678-679），roles 单独查；</li>
  *   <li>管理端：{@code User#toVO}（User.java:107-111）以 {@code BeanUtil.copyProperties} 全量拷贝，phone/email/id_card 均为明文。</li>
  * </ul>

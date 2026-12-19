@@ -9,7 +9,7 @@ import lombok.Setter;
  *
  * <p>展示用途：返回注册手机号、验证码与有效期，用于注册流程。由服务端组装
  * （{@code UserServiceImpl#requestRegisterCaptcha}，
- * pet-system/.../service/impl/UserServiceImpl.java:135-147），为只读响应对象。
+ * pet-core/.../service/impl/UserServiceImpl.java:135-147），为只读响应对象。
  *
  * <p>敏感提示（P0，未改代码）：{@code captcha_wsh} 为验证码明文。交叉验证 X-21 确认
  * 当前代码无任何环境分支，对所有环境一律明文下发（:144），前端 Register.vue:247-248 直接显示

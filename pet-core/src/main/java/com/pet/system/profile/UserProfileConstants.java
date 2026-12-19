@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * 【用户资料常量定义】
  *
- * 定义位置：pet-system/src/main/java/com/pet/system/profile/UserProfileConstants.java。
+ * 定义位置：pet-core/src/main/java/com/pet/system/profile/UserProfileConstants.java。
  * 实现形式：final class + public static final int（非 enum）。
  * DB 存储：user_wsh.real_name_status_wsh TINYINT DEFAULT 0
  * COMMENT '0-unverified 1-pending 2-verified 3-rejected'（schema.sql:19）；

@@ -146,11 +146,10 @@ _check.txt
 _probe.txt
 b.txt
 
-# pet-allinone 构建产物（保留 Dockerfile/脚本，忽略前端构建输出）
-pet-allinone/dist/
-
-# pet-web 构建产物（独立前端容器，同上）
-pet-web/dist/
+# 单容器打包使用的本地二进制与数据库快照
+/pet-middleware-one/build-context/
+/pet-middleware-one/app/
+/pet-middleware-one/seed/
 
 # 临时代码查找笔记
 代码关联/

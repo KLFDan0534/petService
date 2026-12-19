@@ -21,10 +21,6 @@
         </dependency>
         <dependency>
             <groupId>com.pet</groupId>
-            <artifactId>pet-system</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.pet</groupId>
             <artifactId>pet-business</artifactId>
         </dependency>
         <dependency>
