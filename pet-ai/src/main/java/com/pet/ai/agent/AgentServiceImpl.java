@@ -31,6 +31,7 @@ import java.util.Map;
  *   <li>{@code meta}  {"session_id_wsh":"..."} 首帧，下发会话 ID</li>
  *   <li>{@code tool}  {"name":"listMyPets"} 模型调用了一个工具（前端显示进度提示）</li>
  *   <li>{@code delta} {"text":"..."} 回答正文增量</li>
+ *   <li>{@code booking} 服务端报价与一次性确认凭证，仅在成功完成最后一轮后可选发送一次</li>
  *   <li>{@code done}  {"reply_wsh":"...","session_id_wsh":"..."} 回答完成（完整正文）</li>
  *   <li>{@code error} {"code":502,"message":"..."} 出错，随后流关闭</li>
  * </ul>
@@ -52,16 +53,22 @@ public class AgentServiceImpl implements AgentService {
     private final StreamingChatModel streamingChatModel;
     private final AiChatHistoryService historyService;
     private final AgentTools agentTools;
+    private final AgentBookingService bookings;
 
-    public AgentServiceImpl(StreamingChatModel streamingChatModel, AiChatHistoryService historyService, AgentTools agentTools) {
+    public AgentServiceImpl(StreamingChatModel streamingChatModel, AiChatHistoryService historyService, AgentTools agentTools,
+                            AgentBookingService bookings) {
         this.streamingChatModel = streamingChatModel;
         this.historyService = historyService;
         this.agentTools = agentTools;
+        this.bookings = bookings;
     }
 
     @Override
     public SseEmitter chat(Long userId, AgentChatRequestDTO request) {
         String message = request.getMessage_wsh().trim();
+        if (message.matches("(?s).*(?<![0-9])[0-9]{6}(?![0-9]).*")) {
+            throw new BusinessException(400, "请勿在聊天中发送六位密码或验证码");
+        }
         String sessionId = request.getSession_id_wsh() == null || request.getSession_id_wsh().isBlank()
                 ? AiChatHistoryService.newSessionId()
                 : request.getSession_id_wsh().trim();
@@ -71,10 +78,11 @@ public class AgentServiceImpl implements AgentService {
         ChatMemory chatMemory = getOrCreateMemory(userId, sessionId);
 
         // AiServices 生成代理：自动把 @Tool 方法转成工具清单，并自动跑完工具调用循环
+        var bookingTools = new AgentBookingTools(bookings);
         AgentAssistant assistant = AiServices.builder(AgentAssistant.class)
                 .streamingChatModel(streamingChatModel)
                 .chatMemory(chatMemory)
-                .tools(agentTools)
+                .tools(agentTools, bookingTools)
                 .build();
 
         SseEmitter emitter = new SseEmitter(0L);
@@ -90,6 +98,7 @@ public class AgentServiceImpl implements AgentService {
                     if (reply == null || reply.isBlank()) {
                         send(emitter, EVENT_ERROR, Map.of("code", 502, "message", "AI 未返回有效回复，请稍后重试"));
                     } else {
+                        if (bookingTools.preview() != null) send(emitter, "booking", bookingTools.preview());
                         send(emitter, EVENT_DONE, new AgentChatResponseDTO(reply, sessionId));
                         log.info("Agent 会话 {} 完成一轮对话，用户 {}", sessionId, userId);
                     }

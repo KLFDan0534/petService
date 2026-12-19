@@ -25,6 +25,22 @@
         </div>
       </header>
 
+      <form v-if="checkout" ref="checkoutForm" class="pm-card pm-checkout" @submit.prevent="submitPayment">
+        <h2 class="pm-card-title">余额支付 · ¥ {{ money(checkout.amount_wsh) }}</h2>
+        <p class="pm-sub">订单 {{ checkout.order_no_wsh }} {{ checkout.service_name_wsh }} {{ checkout.pet_name_wsh }}</p>
+        <label class="pm-field">
+          <span class="pm-label">支付密码</span>
+          <input v-model="password" type="password" inputmode="numeric" class="pm-input" autocomplete="off"
+                 maxlength="6" pattern="[0-9]{6}" required placeholder="请输入 6 位数字" :disabled="paying">
+        </label>
+        <p class="pm-field-hint">请在此处输入密码，勿发给助手。<router-link :to="{ name: 'ProfilePaymentPasswordEdit' }">设置支付密码</router-link></p>
+        <p v-if="paymentError" role="alert">{{ paymentError }}</p>
+        <div class="pm-card-foot">
+          <button type="button" class="cta cta-outline" :disabled="paying" @click="selectPayment(null)">取消</button>
+          <button class="cta cta-primary" type="submit" :disabled="paying || !validPassword">{{ paying ? '支付中…' : '确认支付' }}</button>
+        </div>
+      </form>
+
       <!-- ═══ 01 · 创建与查询 ═══ -->
       <section class="pm-section" aria-label="创建与查询">
         <header class="pm-sec-head">
@@ -93,7 +109,7 @@
                 <span :class="['badge', paymentStatusBadge(orderPayment.status_wsh)]">
                   {{ paymentStatusText(orderPayment.status_wsh) }}
                 </span>
-                <button v-if="canExecutePayment(orderPayment)" class="cta cta-primary" type="button" @click="payPayment(orderPayment)">去支付</button>
+                <button v-if="canExecutePayment(orderPayment)" class="cta cta-primary" type="button" @click="selectPayment(orderPayment)">去支付</button>
               </div>
             </div>
           </div>
@@ -131,7 +147,6 @@
               <p class="pm-row-title">
                 <template v-if="p.order_no_wsh">订单 <span class="tabular">{{ p.order_no_wsh }}</span></template>
                 <template v-else>{{ payMethodMap[p.method_wsh] || p.method_wsh }}</template>
-                <span class="badge" data-testid="payment-purpose">{{ purposeText(p.purpose_wsh) }}</span>
               </p>
               <p class="pm-row-meta">
                 <span>{{ payMethodMap[p.method_wsh] || p.method_wsh }}</span>
@@ -149,7 +164,7 @@
             <span :class="['badge', paymentStatusBadge(p.status_wsh)]">
               {{ paymentStatusText(p.status_wsh) }}
             </span>
-            <button v-if="canExecutePayment(p)" class="cta cta-primary" type="button" @click="payPayment(p)">去支付</button>
+            <button v-if="canExecutePayment(p)" class="cta cta-primary" type="button" @click="selectPayment(p)">去支付</button>
             <span v-else-if="p.status_wsh === 'pending'" class="pm-hint">{{ pendingPaymentHint(p) }}</span>
           </div>
         </div>
@@ -159,7 +174,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, nextTick, ref, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { getOrderDetail } from '@/api/orderDetail'
 import { getPayments, createPayment as apiCreatePayment, executePayment, getPaymentByOrder } from '@/api/payment'
 import { useAppStore } from '@/stores/app'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -179,17 +196,34 @@ const payMethodMap = {
   alipay: '支付宝',
 }
 
-// 同一订单可能有两笔支付：下单预付与晚接补费，页面必须标明用途
-const PAYMENT_PURPOSE = {
-  order: '预付',
-  night_overtime: '晚接补费',
-}
+const route = useRoute()
+const checkoutForm = ref(null)
+const checkout = ref(null)
+const password = ref('')
+const validPassword = computed(() => /^\d{6}$/.test(password.value))
+const paying = ref(false)
+const paymentError = ref('')
 
-function purposeText(purpose) {
-  return PAYMENT_PURPOSE[purpose] || PAYMENT_PURPOSE.order
-}
+onMounted(async () => {
+  loadPayments().catch(() => appStore.addToast('支付记录加载失败', 'error'))
+  const id = route.query.orderId
+  if (!/^\d+$/.test(id)) return
+  try {
+    const { data } = await getOrderDetail(id)
+    if (data?.status_wsh !== 'pending') return appStore.addToast('订单当前不可支付', 'info')
+    if (!checkout.value) selectPayment({ ...data, amount_wsh: data.final_amount_wsh })
+  } catch (error) {
+    appStore.addToast(error?.message || '订单加载失败', 'error')
+  }
+})
 
-onMounted(loadPayments)
+function selectPayment(payment) {
+  if (paying.value) return
+  password.value = ''
+  paymentError.value = ''
+  checkout.value = payment
+  if (payment) nextTick(() => checkoutForm.value?.querySelector('input')?.focus())
+}
 
 async function loadPayments() {
   loading.value = true
@@ -209,24 +243,37 @@ async function createPayment() {
       appStore.addToast('支付记录已创建', 'success')
       payments.value = [r.data, ...payments.value.filter(item => item.id_wsh !== r.data.id_wsh)]
       orderNo.value = ''
+      selectPayment(r.data)
     }
   } catch (e) {
     appStore.addToast(e?.message || '创建失败', 'error')
   }
 }
 
-async function payPayment(p) {
+async function submitPayment() {
+  const target = checkout.value
+  if (paying.value || !target || !validPassword.value) return
+  paying.value = true
+  paymentError.value = ''
   try {
-    const r = await executePayment({ pay_no_wsh: p.pay_no_wsh })
-    if (r.code === 200) {
-      appStore.addToast('支付成功', 'success')
-      await loadPayments()
+    const payment = target.pay_no_wsh ? target : (await apiCreatePayment({
+      order_id_wsh: target.id_wsh, method_wsh: 'balance',
+    })).data
+    if (!canExecutePayment(payment) || !payment.pay_no_wsh || payment.order_no_wsh !== target.order_no_wsh
+        || Number(payment.amount_wsh) !== Number(target.amount_wsh)) {
+      throw new Error('支付信息已变化，请重新核对订单')
     }
-  } catch (e) {
-    // 第一性：优先展示后端返回的业务消息（如"可用余额不足"），
-    // 回退到 axios 错误字符串，最后才是兜底文案。
-    const backendMsg = e?.response?.data?.message
-    appStore.addToast(backendMsg || e?.message || '支付失败', 'error')
+    const result = await executePayment({ pay_no_wsh: payment.pay_no_wsh, payment_password_wsh: password.value })
+    if (result.code !== 200) throw new Error(result.message || '支付失败')
+    checkout.value = null
+    orderPayment.value = null
+    appStore.addToast('支付成功', 'success')
+    loadPayments().catch(() => appStore.addToast('请刷新支付记录', 'info'))
+  } catch (error) {
+    paymentError.value = error?.response?.data?.message || error?.message || '支付失败'
+  } finally {
+    password.value = ''
+    paying.value = false
   }
 }
 
@@ -272,16 +319,19 @@ function paymentStatusBadge(status) {
 }
 
 function canExecutePayment(payment) {
-  return payment?.status_wsh === 'pending' && payment?.method_wsh === 'balance'
+  return payment?.status_wsh === 'pending' && payment.method_wsh === 'balance'
+    && (!payment.purpose_wsh || payment.purpose_wsh === 'order')
 }
 
 function pendingPaymentHint(payment) {
+  if (payment?.purpose_wsh && payment.purpose_wsh !== 'order') return '此记录不可支付'
   if (payment?.method_wsh === 'mock') return '模拟支付已停用'
   return '等待支付平台确认'
 }
 </script>
 
 <style scoped>
+.pm-checkout { margin-top: 24px; max-width: 540px; }
 .pm-page {
   width: 100%;
   padding: 6px 0 72px;

@@ -1,5 +1,6 @@
 package com.pet.ai.controller;
 
+import com.pet.ai.agent.AgentBookingService;
 import com.pet.ai.agent.AgentService;
 import com.pet.ai.dto.AgentChatRequestDTO;
 import com.pet.common.Result;
@@ -28,22 +29,39 @@ public class AgentController {
 
     private final AgentService agentService;
 
-    public AgentController(AgentService agentService) {
+    private final AgentBookingService bookings;
+
+    public AgentController(AgentService agentService, AgentBookingService bookings) {
+        this.bookings = bookings;
         this.agentService = agentService;
     }
 
     /**
      * 发送一条消息（SSE 流式）。首轮不传 session_id_wsh，服务端通过 meta 事件返回；续轮带上它延续上下文。
-     * <p>事件：meta → tool* → delta* → done / error。</p>
+     * <p>事件：meta → tool* → delta* → booking? → done / error。</p>
      * <p>建流前失败（参数校验、未登录、模型未配置、会话无权限）仍返回普通 JSON 错误响应。</p>
      */
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "智能体对话（流式）", description = "SSE 事件：meta 会话信息、tool 工具调用进度、delta 正文增量、done 完整回复、error 错误")
+    @Operation(summary = "智能体对话（流式）", description = "SSE 事件：meta 会话信息、tool 工具调用进度、delta 正文增量、booking 预约预览、done 完整回复、error 错误")
     public SseEmitter chat(
             @AuthenticationPrincipal JwtAuthenticationToken token,
             @Valid @RequestBody AgentChatRequestDTO request) {
         return agentService.chat(token.getUserId(), request);
+    }
+
+    @PostMapping("/booking/coupon")
+    @PreAuthorize("isAuthenticated()")
+    public Result<AgentBookingService.Preview> changeCoupon(@AuthenticationPrincipal JwtAuthenticationToken token,
+            @Valid @RequestBody AgentBookingService.ChangeCoupon body) {
+        return Result.success(bookings.changeCoupon(token.getUserId(), body));
+    }
+
+    @PostMapping("/booking/confirm")
+    @PreAuthorize("isAuthenticated()")
+    public Result<Long> confirm(@AuthenticationPrincipal JwtAuthenticationToken token,
+            @Valid @RequestBody AgentBookingService.Confirm body) {
+        return Result.success(bookings.confirm(token.getUserId(), body));
     }
 
     /** 清除某个会话的记忆。 */

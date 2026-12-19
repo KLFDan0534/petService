@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 // 智能体对话（流式）：POST /api/agent/chat 返回 text/event-stream，服务端依次推送
-// meta（会话ID）→ tool（工具调用进度）→ delta（正文增量）→ done（完整回复）/ error（错误）。
+// meta（会话ID）→ tool（工具调用进度）→ delta（正文增量）→ booking（可选预约预览）→ done（完整回复）/ error（错误）。
 // 用 fetch + ReadableStream 逐帧解析（axios 拿不到分片），每解析出一帧调用一次 onEvent(event, payload)。
 // 建流前失败（401/403/400 等）后端返回普通 JSON 信封，这里读出 message 抛 Error 给页面展示。
 export async function agentChatStream(data, { signal, onEvent } = {}) {
@@ -74,8 +74,14 @@ export async function agentChatStream(data, { signal, onEvent } = {}) {
   }
 }
 
-// 清除某个会话的上下文记忆
-export async function clearAgentSession(sessionId) {
-  const res = await request.delete(`/api/agent/sessions/${sessionId}`)
-  return res.data
+export async function changeBookingCoupon(token, couponId) {
+  const { data } = await request.post('/api/agent/booking/coupon', { token_wsh: token, coupon_id_wsh: couponId })
+  if (data.code !== 200) throw new Error(data.message || '无法更新报价')
+  return data.data
+}
+
+export async function confirmBooking(token, contact, phone) {
+  const { data } = await request.post('/api/agent/booking/confirm', { token_wsh: token, contact_wsh: contact, phone_wsh: phone })
+  if (data.code !== 200 || !data.data) throw new Error(data.message || '预约失败')
+  return data.data
 }

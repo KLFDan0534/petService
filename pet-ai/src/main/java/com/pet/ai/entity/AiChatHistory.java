@@ -43,7 +43,7 @@ public class AiChatHistory {
     private Long user_id_wsh;
 
     /**
-     * 会话ID（UUID），与 {@code agent_session_wsh.session_id_wsh} 同值，用于把问答归入同一会话。
+     * 会话ID（UUID），用于把问答归入同一会话。
      * 约束类型：HARD（DB varchar(64) NOT NULL，无默认值）。
      * 数据来源：服务端生成（对话首轮创建会话时分配）；客户端不应直接指定。
      */

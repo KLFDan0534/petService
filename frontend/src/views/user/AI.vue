@@ -16,7 +16,7 @@
             <span>智能助手</span>
           </div>
           <h1 class="ai-title">AI 助手</h1>
-          <p class="ai-sub">AI 在这里只做三件事：回答照护问题、按指令下单、查平台制度原文。涉及用药与疾病判断，始终以宠物医院意见为准。</p>
+          <p class="ai-sub">可以咨询照护和平台规则，也可以让助手帮你预约服务。涉及用药与疾病判断，始终以宠物医院意见为准。</p>
         </div>
         <div class="ai-actions">
           <router-link to="/ai/chat" class="cta cta-primary">开始对话</router-link>
@@ -202,7 +202,7 @@ const tools = [
     key: 'agent',
     en: 'Agent',
     title: '智能助手',
-    desc: '会自己调用工具的助手：查你的宠物、搜寄养服务、算价格、查订单，由 LangChain4j 的 AiServices 自动完成工具调用。',
+    desc: '查询宠物、服务和空档，选择优惠券，核对报价后确认预约。',
     to: '/ai/agent',
     primary: false,
     examples: ['我有哪些宠物？', '帮我算一下我家猫寄养 3 晚多少钱？', '查一下我最近的订单'],
@@ -211,7 +211,7 @@ const tools = [
 
 const limits = [
   { title: '不做诊断，不给用药建议', desc: '出现呕吐、持续不进食、精神萎靡等情况，会直接建议联系合作宠物医院。' },
-  { title: '不会替你付钱，除非你明确允许', desc: '智能下单默认只生成订单；开启自动支付需要单独输入支付密码，密码不会被保存。' },
+  { title: '付款由你本人完成', desc: '预约需你核对并确认，余额付款请在支付中心输入支付密码。不要把密码发给助手。' },
   { title: '答不上来就转人工', desc: '模型对问题没有把握时会标注并提供转接入口，而不是编一个看起来合理的答案。' },
 ]
 

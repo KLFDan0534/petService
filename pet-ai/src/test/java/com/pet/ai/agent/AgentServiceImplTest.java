@@ -197,7 +197,7 @@ class AgentServiceImplTest {
 
         AgentServiceImpl service = new AgentServiceImpl(
                 model, new FakeStore(),
-                new AgentTools(petService, serviceItemService, orderService));
+                new AgentTools(petService, serviceItemService, orderService), mock(AgentBookingService.class));
         AgentChatRequestDTO request = new AgentChatRequestDTO();
         request.setMessage_wsh("我有哪些宠物？");
 
@@ -261,7 +261,7 @@ class AgentServiceImplTest {
 
         AgentServiceImpl service = new AgentServiceImpl(
                 model, new FakeStore(),
-                new AgentTools(petService, serviceItemService, orderService));
+                new AgentTools(petService, serviceItemService, orderService), mock(AgentBookingService.class));
         AgentChatRequestDTO request = new AgentChatRequestDTO();
         request.setMessage_wsh("我有哪些宠物？最近有订单吗？");
 
@@ -308,7 +308,7 @@ class AgentServiceImplTest {
         model.enqueue(textResponse("你的宠物是咪咪"));
 
         AgentServiceImpl service = new AgentServiceImpl(model, new FakeStore(),
-                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)));
+                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)), mock(AgentBookingService.class));
         AgentChatRequestDTO request = new AgentChatRequestDTO();
         request.setMessage_wsh("我有哪些宠物？");
 
@@ -343,7 +343,7 @@ class AgentServiceImplTest {
         FakeStore store = new FakeStore();
         AgentServiceImpl service = new AgentServiceImpl(
                 model, store,
-                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)));
+                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)), mock(AgentBookingService.class));
 
         AgentChatRequestDTO first = new AgentChatRequestDTO();
         first.setMessage_wsh("第一轮问题");
@@ -376,7 +376,7 @@ class AgentServiceImplTest {
 
         AgentServiceImpl service = new AgentServiceImpl(
                 model, new FakeStore(),
-                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)));
+                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)), mock(AgentBookingService.class));
 
         String sessionId = null;
         for (int i = 0; i < 15; i++) {
@@ -409,7 +409,7 @@ class AgentServiceImplTest {
         FakeStore store = new FakeStore();
         AgentServiceImpl service = new AgentServiceImpl(
                 model, store,
-                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)));
+                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)), mock(AgentBookingService.class));
 
         AgentChatRequestDTO first = new AgentChatRequestDTO();
         first.setMessage_wsh("我的会话");
@@ -442,7 +442,7 @@ class AgentServiceImplTest {
         FakeStore store = new FakeStore();
         AgentServiceImpl service = new AgentServiceImpl(
                 model, store,
-                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)));
+                new AgentTools(petService, mock(ServiceItemService.class), mock(OrderService.class)), mock(AgentBookingService.class));
 
         AgentChatRequestDTO first = new AgentChatRequestDTO();
         first.setMessage_wsh("第一轮问题");
@@ -458,5 +458,33 @@ class AgentServiceImplTest {
         // 清空后历史被重置：发给模型的上下文只剩系统消息 + 当前这一条用户消息
         assertEquals(2, model.requests.get(1).messages().size());
         assertEquals("done", secondEvents.get(secondEvents.size() - 1).name());
+    }
+
+    @Test
+    void onlyLastPreviewIsSentToBrowserAndNoConfirmationTokenGoesToModel() {
+        var model = new ScriptedStreamingChatModel();
+        var booking = mock(AgentBookingService.class);
+        var first = new AgentBookingService.Preview(java.util.UUID.randomUUID(), "小白", "店", "寄养",
+                new com.pet.order.dto.OrderQuoteDTO(), List.of(), null);
+        var last = new AgentBookingService.Preview(java.util.UUID.randomUUID(), "小白", "店", "寄养",
+                new com.pet.order.dto.OrderQuoteDTO(), List.of(), null);
+        when(booking.preview(1L, 2L, 3L, java.time.LocalDateTime.parse("2027-01-02T14:00"), 1, null))
+                .thenReturn(first, last);
+        String args = "{\"petId\":2,\"serviceId\":3,\"start\":\"2027-01-02T14:00\",\"quantity\":1}";
+        model.enqueue(toolCallResponse("previewOrder", args));
+        model.enqueue(toolCallResponse("previewOrder", args));
+        model.enqueue(textResponse("请核对"));
+        var service = new AgentServiceImpl(model, new FakeStore(),
+                new AgentTools(mock(PetService.class), mock(ServiceItemService.class), mock(OrderService.class)), booking);
+        var request = new AgentChatRequestDTO();
+        request.setMessage_wsh("查询寄养");
+        var frames = events(service.chat(1L, request));
+        assertEquals(List.of(last), frames.stream().filter(e -> "booking".equals(e.name())).map(SseEvent::payload).toList());
+        assertEquals("done", frames.get(frames.size() - 1).name());
+        assertFalse(model.requests.toString().contains(first.token_wsh().toString()));
+        assertFalse(model.requests.toString().contains(last.token_wsh().toString()));
+        request.setMessage_wsh("密码 123456");
+        assertThrows(BusinessException.class, () -> service.chat(1L, request));
+        assertEquals(3, model.requests.size());
     }
 }

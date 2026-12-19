@@ -3,13 +3,9 @@ package com.pet.ai.agent;
 import com.pet.boarding.dto.ServiceItemDTO;
 import com.pet.boarding.dto.ServiceItemQueryDTO;
 import com.pet.boarding.dto.ServiceQueryResultVO;
-import com.pet.boarding.entity.ServiceItem;
 import com.pet.boarding.service.ServiceItemService;
 import com.pet.common.BookingUnit;
-import com.pet.common.BusinessException;
 import com.pet.order.dto.OrderDTO;
-import com.pet.order.dto.OrderPreviewRequestDTO;
-import com.pet.order.dto.OrderQuoteDTO;
 import com.pet.order.service.OrderService;
 import com.pet.pet.dto.PetDTO;
 import com.pet.pet.service.PetService;
@@ -37,20 +33,13 @@ public class AgentTools {
     private final ServiceItemService serviceItemService;
     private final OrderService orderService;
 
-    // 手动构造方法
-/*    public AgentTools(PetService petService, ServiceItemService serviceItemService, OrderService orderService) {
-        this.petService = petService;
-        this.serviceItemService = serviceItemService;
-        this.orderService = orderService;
-    }*/
-
     @Tool("查询当前登录用户自己的宠物列表，返回宠物ID、名字、类型、品种、年龄。用户提到「我的宠物」「我家猫/狗」时先调用。")
     public String listMyPets(@ToolMemoryId Long userId) {
         List<PetDTO> pets = petService.getPetsByOwner(userId);
         if (pets == null || pets.isEmpty()) {
             return "当前用户还没有登记宠物。";
         }
-        StringBuilder sb = new StringBuilder("当前用户的宠物：\n");
+        StringBuilder sb = new StringBuilder("今天是" + LocalDate.now() + "，当前用户的宠物：\n");
         for (PetDTO pet : pets) {
             sb.append("- petId=").append(pet.getId_wsh())
                     .append("，名字=").append(pet.getName_wsh())
@@ -88,57 +77,14 @@ public class AgentTools {
             sb.append("- serviceId=").append(item.getId_wsh())
                     .append("，名称=").append(item.getName_wsh())
                     .append("，价格=").append(item.getPrice_wsh()).append("元/").append(unitLabel(item.getUnit_wsh()))
-                    .append("，计费单位=").append(item.getUnit_wsh());
+                    .append("，计费单位=").append(item.getUnit_wsh())
+                    .append("，单次分钟数=").append(item.getDuration_minutes_wsh());
             if (item.getMerchant_name_wsh() != null) {
                 sb.append("，商家=").append(item.getMerchant_name_wsh());
             }
             sb.append('\n');
         }
         return sb.toString();
-    }
-
-    @Tool("按夜寄养的价格预览（只报价，不创建订单）。需要宠物ID、服务ID、入住日期和夜数，金额以后端报价为准。")
-    public String previewOrder(@ToolMemoryId Long userId,
-            @P("宠物ID，来自 listMyPets 的结果") long petId,
-            @P("按夜寄养服务的ID，来自 searchServices 的结果") long serviceId,
-            @P("入住日期，格式 yyyy-MM-dd") String checkinDate,
-            @P("寄养夜数，正整数") int nights) {
-        if (nights < 1) {
-            throw new BusinessException(400, "寄养夜数必须大于 0");
-        }
-        if (checkinDate == null) {
-            throw new BusinessException(400, "入住日期格式应为 yyyy-MM-dd");
-        }
-        LocalDate checkin;
-        try {
-            checkin = LocalDate.parse(checkinDate);
-        } catch (Exception e) {
-            throw new BusinessException(400, "入住日期格式应为 yyyy-MM-dd");
-        }
-
-        ServiceItem service = serviceItemService.getById(serviceId);
-        if (!BookingUnit.NIGHT.equals(BookingUnit.normalize(service.getUnit_wsh()))) {
-            return "服务「" + service.getName_wsh() + "」的计费单位是 " + service.getUnit_wsh()
-                    + "，目前报价工具只支持按夜（night）寄养服务。";
-        }
-
-        OrderPreviewRequestDTO request = new OrderPreviewRequestDTO();
-        request.setPet_id_wsh(petId);
-        request.setService_id_wsh(serviceId);
-        request.setBilling_unit_wsh(BookingUnit.NIGHT);
-        request.setStart_date_wsh(checkin);
-        request.setEnd_date_wsh(checkin.plusDays(nights));
-        request.setQuantity_wsh(nights);
-
-        OrderQuoteDTO quote = orderService.previewOrder(userId, request);
-        return "报价结果（仅预览，未创建订单）：\n"
-                + "- 服务：" + service.getName_wsh() + "\n"
-                + "- 入住日期：" + quote.getStart_date_wsh() + "，离店日期：" + quote.getEnd_date_wsh() + "\n"
-                + "- 夜数：" + quote.getQuantity_wsh() + "\n"
-                + "- 单价：" + quote.getUnit_price_wsh() + " 元/夜\n"
-                + "- 原价：" + quote.getTotal_amount_wsh() + " 元\n"
-                + "- 优惠：" + quote.getDiscount_wsh() + " 元\n"
-                + "- 预计实付：" + quote.getFinal_amount_wsh() + " 元";
     }
 
     @Tool("查询当前登录用户最近的订单，返回订单号、服务、宠物、日期、状态、实付金额。用户问「我的订单」「之前下过什么单」时调用。")

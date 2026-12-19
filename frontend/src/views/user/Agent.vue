@@ -11,11 +11,11 @@
 
       <header class="ag-head">
         <div>
-          <p class="ag-eyebrow">AGENT · AiServices + @Tool</p>
+          <p class="ag-eyebrow">宠物服务 · 预约</p>
           <h1 class="ag-title">智能助手</h1>
-          <p class="ag-sub">它会自己决定调用哪个工具：先查你的宠物，再搜服务、算价格，最后给出回答。工具调用循环由 LangChain4j 的 AiServices 自动完成。</p>
+          <p class="ag-sub">告诉我宠物、服务和时间，我会查询空档并报价。核对后再确认预约，请勿在聊天中发送密码或联系方式。</p>
         </div>
-        <button type="button" class="cta cta-outline" @click="newSession">新会话</button>
+        <button type="button" class="cta cta-outline" :disabled="busy" @click="newSession">新会话</button>
       </header>
 
       <section class="ag-chat" aria-label="对话">
@@ -43,17 +43,38 @@
           </div>
         </div>
 
+        <form v-if="booking" class="ag-booking" @submit.prevent="confirm">
+          <strong>核对预约 · {{ booking.pet_wsh }} · {{ booking.service_wsh }}</strong>
+          <span>{{ booking.merchant_wsh }} · {{ formatTime(quote.delivery_time_wsh) }} 至 {{ formatTime(quote.pickup_time_wsh) }}</span>
+          <span v-if="quote.billing_unit_wsh">单价 ¥{{ money(quote.unit_price_wsh) }}/{{ units[quote.billing_unit_wsh] }} · {{ quantityText }}</span>
+          <span>原价 ¥{{ money(quote.total_amount_wsh) }} · 优惠券抵扣 ¥{{ money(quote.coupon_discount_wsh) }}</span>
+          <label>优惠券
+            <select :value="booking.coupon_id_wsh ?? ''" :disabled="busy || !booking.coupons_wsh.length" @change="changeCoupon">
+              <option value="">{{ booking.coupons_wsh.length ? '不使用优惠券' : '暂无可用优惠券' }}</option>
+              <option v-for="item in booking.coupons_wsh" :key="item.id_wsh" :value="item.id_wsh">{{ item.name_wsh }} · 满 ¥{{ money(item.threshold_wsh) }} 减 ¥{{ money(item.amount_wsh) }}</option>
+            </select>
+          </label>
+          <div class="ag-contact">
+            <label>紧急联系人<input v-model.trim="contact" maxlength="50" required :disabled="busy"></label>
+            <label>联系电话<input v-model.trim="phone" type="tel" maxlength="20" placeholder="至少 6 位数字" required :disabled="busy"></label>
+          </div>
+          <span class="ag-status">报价 10 分钟内有效。联系人仅随订单提交，确认后前往支付中心，不会自动扣款。</span>
+          <button type="submit" class="cta cta-primary" :disabled="busy || !contact || !validPhone">
+            {{ busy ? '处理中…' : `确认预约 · 应付 ¥${money(quote.final_amount_wsh)}` }}
+          </button>
+        </form>
+        <p v-if="bookingError" role="alert">{{ bookingError }} <router-link to="/orders">查看我的订单</router-link></p>
         <form class="ag-input" @submit.prevent="send">
           <textarea
             v-model.trim="input"
             rows="2"
             maxlength="500"
             placeholder="例如：帮我算一下我家猫寄养 3 晚多少钱？"
-            :disabled="loading"
+            :disabled="loading || busy"
             @keydown.enter.exact.prevent="send"
           />
           <button v-if="loading" type="button" class="cta cta-outline" @click="stop">停止</button>
-          <button v-else type="submit" class="cta cta-primary" :disabled="!input">发送</button>
+          <button v-else type="submit" class="cta cta-primary" :disabled="!input || busy">发送</button>
         </form>
       </section>
     </div>
@@ -61,8 +82,60 @@
 </template>
 
 <script setup>
-import { nextTick, ref } from 'vue'
-import { agentChatStream } from '@/api/agent'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { agentChatStream, changeBookingCoupon, confirmBooking } from '@/api/agent'
+
+const router = useRouter()
+const booking = ref(null)
+const quote = computed(() => booking.value?.quote_wsh)
+const units = { night: '夜', session: '次', hour: '小时' }
+const quantityText = computed(() => {
+  const { billing_unit_wsh: unit, quantity_wsh: quantity, duration_minutes_wsh: minutes } = quote.value
+  return unit === 'hour' ? `共 ${quantity * minutes} 分钟` : `共 ${quantity} ${units[unit]}`
+})
+const contact = ref('')
+const phone = ref('')
+const validPhone = computed(() => /^[0-9+() -]{6,20}$/.test(phone.value) && phone.value.replace(/\D/g, '').length >= 6)
+const bookingError = ref('')
+const busy = ref(false)
+const money = amount => Number(amount || 0).toFixed(2)
+const formatTime = time => time?.replace('T', ' ').slice(0, 16)
+
+function resetBooking() {
+  booking.value = null
+  contact.value = phone.value = bookingError.value = ''
+}
+
+async function changeCoupon(event) {
+  if (busy.value || !booking.value) return
+  busy.value = true
+  try {
+    booking.value = await changeBookingCoupon(booking.value.token_wsh, Number(event.target.value) || null)
+  } catch (error) {
+    resetBooking()
+    bookingError.value = error?.response?.data?.message || error.message || '换券失败，请重新询价。'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function confirm() {
+  if (busy.value || !booking.value || !contact.value || !validPhone.value) return
+  busy.value = true
+  try {
+    const orderId = await confirmBooking(booking.value.token_wsh, contact.value, phone.value)
+    resetBooking()
+    await router.push({ name: 'Payments', query: { orderId } })
+  } catch (error) {
+    resetBooking()
+    bookingError.value = error?.response?.data?.message || '请先核对订单状态，未下单时再重新询价。'
+  } finally {
+    busy.value = false
+  }
+}
+
+onBeforeUnmount(stop)
 
 const suggestions = [
   '我有哪些宠物？',
@@ -75,6 +148,7 @@ const suggestions = [
 const toolLabels = {
   listMyPets: '正在查询你的宠物…',
   searchServices: '正在搜索平台服务…',
+  checkAvailability: '正在查询可预约时间…',
   previewOrder: '正在计算价格…',
   listMyOrders: '正在查询你的订单…',
 }
@@ -91,6 +165,7 @@ const nextId = () => ++seq
 
 function newSession() {
   stop()
+  resetBooking()
   sessionId.value = ''
   messages.value = []
   scrollToBottom()
@@ -107,7 +182,12 @@ function stop() {
 }
 
 async function send() {
-  if (!input.value || loading.value) return
+  if (!input.value || loading.value || busy.value) return
+  resetBooking()
+  if (/(?:^|\D)\d{6}(?!\d)/.test(input.value)) {
+    bookingError.value = '请勿在聊天中发送六位密码或验证码。'
+    return
+  }
   const text = input.value
   messages.value.push({ id: nextId(), role: 'user', content: text })
   messages.value.push({ id: nextId(), role: 'ai', content: '', toolStatus: '', streaming: true })
@@ -118,12 +198,14 @@ async function send() {
   controller = new AbortController()
   scrollToBottom()
   let finished = false
+  let preview = null
   try {
     await agentChatStream(
       { message_wsh: text, session_id_wsh: sessionId.value || undefined },
       {
         signal: controller.signal,
         onEvent(event, payload) {
+          if (controller?.signal.aborted) return
           if (event === 'meta') {
             if (payload.session_id_wsh) sessionId.value = payload.session_id_wsh
           } else if (event === 'tool') {
@@ -132,7 +214,10 @@ async function send() {
             aiMsg.content += payload.text || ''
             aiMsg.toolStatus = ''
             scrollToBottom()
+          } else if (event === 'booking') {
+            preview = payload
           } else if (event === 'done') {
+            booking.value = preview
             if (payload.session_id_wsh) sessionId.value = payload.session_id_wsh
             if (payload.reply_wsh) aiMsg.content = payload.reply_wsh
             finished = true
@@ -171,6 +256,11 @@ function scrollToBottom() {
 </script>
 
 <style scoped>
+.ag-booking { display: grid; gap: 12px; padding: 18px; background: var(--ref-surface); border: 1px solid var(--ref-line); border-radius: 14px; font-size: 14px; }
+.ag-booking label { display: grid; gap: 6px; min-width: 0; }
+.ag-contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.ag-booking input, .ag-booking select { width: 100%; min-width: 0; padding: 10px; background: var(--ref-canvas); color: inherit; border: 1px solid var(--ref-line); border-radius: 8px; }
+
 .ag-page {
   width: 100%;
   padding: 6px 0 72px;

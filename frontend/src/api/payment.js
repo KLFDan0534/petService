@@ -17,8 +17,8 @@ export async function createPayment(data) {
 }
 
 // 用户点"确认支付"后才调这个，钱是从这一步开始扣的
-export async function executePayment(data) {
-  const res = await request.post('/api/payments/pay', data)
+export async function executePayment({ pay_no_wsh, payment_password_wsh }) {
+  const res = await request.post('/api/payments/pay', { pay_no_wsh, payment_password_wsh })
   return res.data
 }
 
