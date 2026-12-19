@@ -9,6 +9,7 @@
 | `V20261110_001__pricing_unit_unify.sql` | V20261110_001 | 计价体系统一治理：补 6 个字段、去 `DEFAULT 'day'`/`'date_range'`、7 条白名单服务 `boarding → night` |
 | `V20261110_001__rollback.sql` | V20261110_001（回滚） | 逐段回滚；DDL 部分需人工审批，非安全自动回滚 |
 | `V20261110_001__execution-log.md` | V20261110_001 | 执行证据：备份、基线、逐段核验、迁移前后逐条 diff |
+| `V20261214_001__drop_legacy_knowledge_tables.sql` | V20261214_001 | 移除旧知识库文档表和向量表 |
 
 执行纪律（脚本头已声明）：MySQL DDL 隐式提交，**整个迁移不具备事务原子性**；必须逐段执行、逐段核验；执行前必须备份并验证备份可读取；历史订单表零 UPDATE。
 
@@ -19,7 +20,7 @@
 | `pet-admin/src/main/resources/db/schema.sql` | 唯一被 compose 挂载为 `01-schema.sql` 的建表脚本 |
 | `pet-admin/src/main/resources/db/seed.sql` | 种子数据（未挂载，`spring.sql.init.mode=never`，需手工执行） |
 | `pet-admin/src/main/resources/h2-schema.sql` | H2 测试库建表 |
-| `docs/database/complete_schema.sql` | 权威结构基线（52 表，已合并按夜迁移列） |
+| `docs/database/complete_schema.sql` | 权威结构基线（50 表，已合并按夜迁移列） |
 
 四份已在阶段 D 同步：均无 `DEFAULT 'day'`/`'date_range'`、COMMENT 为 `night/session/hour` 口径、seed 服务单位显式使用 `night/session` 并带 `duration_minutes_wsh`/`booking_mode_wsh`。
 

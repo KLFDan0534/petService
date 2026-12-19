@@ -55,7 +55,6 @@ echo   前端页面:  https://web.petservice.cc.cd
 echo   API 接口:  https://api.petservice.cc.cd/api/
 echo   RabbitMQ:  https://api.petservice.cc.cd/rabbitmq/
 echo   MinIO:     https://api.petservice.cc.cd/minio/
-echo   Chroma:    https://api.petservice.cc.cd/chroma/
 echo.
 echo   (本地开发前端) http://localhost:5173
 goto end

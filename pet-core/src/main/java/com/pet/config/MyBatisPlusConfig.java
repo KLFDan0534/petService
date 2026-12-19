@@ -10,9 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import java.time.LocalDateTime;
 
 /**
- * Configuration class for MyBatis-Plus.
- * Registers a pagination interceptor and a meta-object handler for
- * automatic population of created_at_wsh and updated_at_wsh fields.
+ * MyBatis-Plus 配置类。
+ * 注册分页拦截器，以及用于自动填充 created_at_wsh 和 updated_at_wsh 字段的元对象处理器。
  * @author: wsh
  * @date: 2026/06/24 11:05
  */
@@ -20,8 +19,8 @@ import java.time.LocalDateTime;
 public class MyBatisPlusConfig {
 
     /**
-     * Registers the MyBatis-Plus pagination interceptor.
-     * @return the configured MybatisPlusInterceptor instance
+     * 注册 MyBatis-Plus 分页拦截器。
+     * @return 配置好的 MybatisPlusInterceptor 实例
      * @author: wsh
      * @date: 2026/06/24 11:05
      */
@@ -33,9 +32,9 @@ public class MyBatisPlusConfig {
     }
 
     /**
-     * Registers a meta-object handler that auto-fills created_at_wsh
-     * and updated_at_wsh on insert, and updated_at_wsh on update.
-     * @return the MetaObjectHandler instance
+     * 注册元对象处理器：插入时自动填充 created_at_wsh 和 updated_at_wsh，
+     * 更新时自动填充 updated_at_wsh。
+     * @return MetaObjectHandler 实例
      * @author: wsh
      * @date: 2026/06/24 11:05
      */

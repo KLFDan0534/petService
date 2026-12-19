@@ -99,19 +99,6 @@ services:
     networks:
       - pet-network
 
-  chroma:
-    image: chromadb/chroma:latest
-    container_name: pet-chroma
-    environment:
-      IS_PERSISTENT: "TRUE"
-      PERSIST_DIRECTORY: /chroma-data
-    ports:
-      - "8000:8000"
-    volumes:
-      - chroma-data:/chroma-data
-    networks:
-      - pet-network
-
 volumes:
   mysql-data:
     name: petservice_mysql_manual_copy_20260708-135648
@@ -121,8 +108,6 @@ volumes:
     name: petservice_rabbitmq-data
   minio-data:
     name: petservice_minio-data
-  chroma-data:
-    name: petservice_chroma-data
 
 networks:
   pet-network:

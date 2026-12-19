@@ -9,7 +9,7 @@ import java.util.List;
  * AI 报告服务接口，提供宠物护理建议报告和寄养总结报告的生成、查询功能。
  * <p>
  * 报告通过 AI 模型（DeepSeek）根据宠物档案、护理动态和订单信息自动生成，
- * 同时保存到数据库和 Chroma 向量数据库中用于后续检索。
+ * 保存到 MySQL，供后续按订单或宠物查询。
  * 外部用户调用需鉴权，内部事件调用（订单完成）无需鉴权。
  */
 public interface AiReportService {
@@ -17,10 +17,9 @@ public interface AiReportService {
     /**
      * 按订单查询AI报告
      *
-     * 业务作用：根据订单ID查询关联的AI报告列表（护理建议或寄养总结），先查MySQL数据库，未命中时降级到Chroma向量库查询。
-     * 业务规则：仅宠物主、关联看护人、关联商家和ADMIN角色可查看；MySQL数据优先，Chroma为降级补充。
+     * 业务作用：根据订单ID查询关联的AI报告列表（护理建议或寄养总结），按创建时间倒序返回。
+     * 业务规则：仅宠物主、关联看护人、关联商家和ADMIN角色可查看。
      * 异常情况：orderId为null或不合法时抛出BusinessException(400)；订单不存在抛出404；无权限抛出403。
-     * 注意事项：Chroma查询结果按创建时间倒序排序；parseLongSafely处理可能的格式异常。
      *
      * @param userId  用户ID，用于鉴权
      * @param orderId 订单ID
@@ -31,8 +30,8 @@ public interface AiReportService {
     /**
      * 按宠物查询AI报告
      *
-     * 业务作用：根据宠物ID查询关联的AI报告列表，先查MySQL数据库，未命中时降级到Chroma向量库查询。
-     * 业务规则：仅宠物主本人和ADMIN可查看；MySQL > Chroma 降级策略。
+     * 业务作用：根据宠物ID查询关联的AI报告列表，按创建时间倒序返回。
+     * 业务规则：仅宠物主本人和ADMIN可查看。
      * 异常情况：petId不合法抛出BusinessException(400)；宠物不存在抛出404；非宠物主抛出403。
      * 注意事项：需要预先在petMapper中确认宠物主人。
      *
@@ -48,7 +47,7 @@ public interface AiReportService {
      * 业务作用：看护人或管理员直接提交报告内容创建AI报告，不经过AI模型生成流程，内容为用户/看护人手动编写。
      * 业务规则：需要写权限——ADMIN或关联订单/宠物有权限；不调用AI模型。
      * 异常情况：request为null或内容为空抛出BusinessException(400)；无写权限抛出403。
-     * 注意事项：Chroma存储失败不影响MySQL主记录；type字段由调用方传入。
+     * 注意事项：type字段由调用方传入。
      *
      * @param userId  用户ID，用于鉴权
      * @param request 创建请求DTO，包含报告内容和关联ID
@@ -103,4 +102,3 @@ public interface AiReportService {
      */
     AiReport generateBoardingReportInternal(Long petId, Long keeperId, Long orderId);
 }
-

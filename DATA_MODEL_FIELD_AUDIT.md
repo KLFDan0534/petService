@@ -8,7 +8,7 @@
 ## 一、全局数据模型概览
 
 ### 1.1 技术栈与字段约定
-- Java 17 + Spring Boot 3.2.5 + MyBatis-Plus + MySQL 8 + Redis + RabbitMQ + MinIO + ChromaDB；前端 Vue3 + Vite + Pinia。
+- Java 17 + Spring Boot 3.2.5 + MyBatis-Plus + MySQL 8 + Redis + RabbitMQ + MinIO；前端 Vue3 + Vite + Pinia。
 - 数据库字段 / 实体 / DTO / 前端传输字段统一 `_wsh` 后缀。
 - 8 个后端模块：`pet-admin`（管理端）、`pet-ai`、`pet-business`（核心业务）、`pet-common`、`pet-framework`、`pet-security`、`pet-system`、`pet-web`（无 Java 源码）；`pet-allinone` 无 Java 源码。
 - 状态体系以 `final class + public static final String` 常量为主，仅 `StatusCode`、`UserProfileAction` 为真 `enum`。全项目数据库**无任何 CHECK 约束**，枚举取值靠常量类 + Service `if` 判断。
@@ -59,7 +59,7 @@
 - 主键：50 个 `@TableId(type=IdType.AUTO)` 对应 DB `bigint AUTO_INCREMENT`；`AgentSession.session_id_wsh` 例外为 `IdType.INPUT`，由 `AiChatHistoryService.java:92-93` 生成去横线 UUID。
 - 唯一约束：`user_wsh.username`、`payment_wsh.pay_no`、`pet_order_wsh.order_no`、`wallet.user_id` 等（详见 01-entity.md:43-44）。
 - Bean Validation：DTO 中 86 处注解强制（HARD 23 + HARD&LOGICAL 15 于核心业务，外围 48）。
-- 外键：仅 1 个 `document_embedding_wsh.document_id_wsh → knowledge_document_wsh.id_wsh`。
+- 旧知识库外键随文档表与向量表一并移除。
 - 违反结果：注解校验由 `@Valid` 触发（缺失则失效，见 P1-X06）；DB 约束违反抛 SQL 异常；Service 白名单拒绝抛 `BusinessException`（默认 code=500，见 P1-X08）。
 
 ### 2.2 业务逻辑约束字段（LOGICAL）
@@ -93,7 +93,7 @@
 1. `application.yml` 的 Jackson 配置仅含 `date-format`、`time-zone`、`default-property-inclusion: non_null`，未显式设置 `FAIL_ON_UNKNOWN_PROPERTIES`。
 2. 全项目无 `WebMvcConfigurer` / `Jackson2ObjectMapperBuilderCustomizer` 全局定制器；DTO 上无 `@JsonIgnoreProperties`。
 3. Spring Boot 3.2.5 默认关闭 `FAIL_ON_UNKNOWN_PROPERTIES`，HTTP 请求多传字段被静默丢弃。
-4. 私有 `ObjectMapper`（`ChromaService.java:40`、`AgentSessionStoreImpl.java:33`）与 HTTP 请求链路隔离，其行为不代表全局策略。
+4. 私有 `ObjectMapper`（`AgentSessionStoreImpl.java:33`）与 HTTP 请求链路隔离，其行为不代表全局策略。
 
 ### 3.2 六种变更场景分类
 

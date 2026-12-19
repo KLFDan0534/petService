@@ -39,6 +39,18 @@ public class PetApplication {
      */
     private static void applyJvmProxyFromDotEnv() {
         Map<String, String> env = readDotEnv();
+
+        // 【显式开关】JVM_PROXY_ENABLED=false 时完全不设置代理，直接直连。
+        // 场景：AI 端点已换成可直连的国内/官方地址（如 api.deepseek.com），
+        // 此时若仍把 https.proxyHost 全局设为本机 Clash，Clash 未运行会导致
+        // 所有 JDK HttpClient（含 langchain4j）ConnectException。
+        // 注意：此开关优先级高于环境变量 HTTPS_PROXY，避免系统注入的代理干扰。
+        String proxyEnabled = firstNonBlank(env.get("JVM_PROXY_ENABLED"), System.getenv("JVM_PROXY_ENABLED"));
+        if (proxyEnabled != null && "false".equalsIgnoreCase(proxyEnabled.trim())) {
+            System.out.println("[PetApplication] JVM 全局代理已禁用 (JVM_PROXY_ENABLED=false)，AI/外网请求直连");
+            return;
+        }
+
         String httpsProxy = firstNonBlank(env.get("HTTPS_PROXY"), env.get("https_proxy"), System.getenv("HTTPS_PROXY"), System.getenv("https_proxy"));
         if (httpsProxy != null) {
             setProxyProps("https", httpsProxy);
@@ -49,7 +61,9 @@ public class PetApplication {
         }
         String noProxy = firstNonBlank(env.get("NO_PROXY"), env.get("no_proxy"), System.getenv("NO_PROXY"), System.getenv("no_proxy"));
         if (noProxy != null) {
-            System.setProperty("http.nonProxyHosts", noProxy.replace(',', '|'));
+            String pattern = noProxy.replace(',', '|');
+            System.setProperty("http.nonProxyHosts", pattern);
+            System.setProperty("https.nonProxyHosts", pattern); // 修复：HTTPS 也必须遵守 NO_PROXY
         }
     }
 

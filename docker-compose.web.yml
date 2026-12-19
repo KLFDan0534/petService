@@ -3,7 +3,7 @@ name: petservice-web
 # ============================================================
 # 独立的前端容器（从原 pet-service 一体化容器里提取出来的部分）
 #
-# 只跑 nginx：托管 frontend 构建产物 + 反代宿主机上的后端/MinIO/RabbitMQ/Chroma
+# 只跑 nginx：托管 frontend 构建产物 + 反代宿主机上的后端/MinIO/RabbitMQ
 # 与 docker-compose.yml（基础设施）使用不同的 compose 项目名和网络，
 # 因此可以完全独立地启动 / 停止，互不影响。
 #

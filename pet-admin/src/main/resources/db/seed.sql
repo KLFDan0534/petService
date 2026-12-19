@@ -98,7 +98,3 @@ INSERT IGNORE INTO `pet_order_wsh` (`id_wsh`, `order_no_wsh`, `owner_id_wsh`, `p
 (5, 'ORD_ADMIN_CONFIRMED',1, 3, 1, 1, 1, CURDATE() + 3, CURDATE() + 5, 'night', 2, 150.00, 1440, TIMESTAMP(CURDATE() + 3, '14:00:00'), TIMESTAMP(CURDATE() + 3, '14:00:00'), TIMESTAMP(CURDATE() + 3, '14:30:00'), TIMESTAMP(CURDATE() + 5, '14:30:00'), '8874', '1207', 0, 0.00, 300.00, 300.00, 'confirmed'),
 (6, 'ORD_ADMIN_INPROGRESS',1, 3, 1, 1, 1, CURDATE(),              CURDATE() + 3, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:30:00'), TIMESTAMP(CURDATE() + 3, '14:30:00'), '3390', '0452', 0, 0.00, 450.00, 450.00, 'in_progress'),
 (7, 'ORD_ADMIN_COMPLETED', 1, 3, 1, 1, 1, CURDATE() - 5, CURDATE() - 2, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE() - 5, '14:00:00'), TIMESTAMP(CURDATE() - 5, '14:00:00'), TIMESTAMP(CURDATE() - 5, '14:30:00'), TIMESTAMP(CURDATE() - 2, '14:30:00'), '6718', '7730', 0, 0.00, 450.00, 450.00, 'completed');
-
-INSERT IGNORE INTO `knowledge_document_wsh` (`id_wsh`, `title_wsh`, `content_wsh`, `category_wsh`, `source_type_wsh`) VALUES
-(6, '寄养协议', '标准寄养协议条款...', 'agreement', 'txt'),
-(7, '常见问题', 'Q: 需要带什么？A: 食物、碗、床、玩具、疫苗记录\nQ: 可以探望吗？A: 可以，需预约', 'rule', 'txt');

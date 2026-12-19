@@ -107,8 +107,6 @@ const routeName = computed(() => {
     'AdminReviews': '内容审核',
     'AdminNotices': '公告管理',
     'AdminBanner': '广告管理',
-    'AdminRag': '知识库管理',
-    'AdminAiConfig': 'AI 配置',
     'AdminOperationLogs': '操作日志',
     'AdminRecycleBin': '回收站',
     'AdminPayments': '支付记录',
@@ -182,8 +180,6 @@ const navGroups = [
     items: [
       { route: '/admin/notices', label: '公告管理' },
       { route: '/admin/banners', label: '广告管理' },
-      { route: '/admin/rag', label: '知识库管理' },
-      { route: '/admin/ai-config', label: 'AI 配置' },
       { route: '/admin/files', label: '文件资源' },
       { route: '/admin/notifications', label: '通知推送' },
     ]

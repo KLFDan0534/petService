@@ -19,7 +19,7 @@ public class RecycleBinServiceImpl implements RecycleBinService {
             "pet_wsh", "merchant_wsh", "keeper_wsh", "pet_service_wsh",
             "pet_order_wsh", "payment_wsh", "refund_wsh", "complaint_wsh",
             "chat_message_wsh", "favorite_wsh", "rating_wsh", "ai_report_wsh",
-            "knowledge_document_wsh", "document_embedding_wsh", "address_wsh",
+            "address_wsh",
             "notice_wsh", "care_record_wsh", "wallet_wsh", "wallet_transaction_wsh",
             "withdrawal_wsh", "ticket_wsh", "ticket_message_wsh", "content_review_wsh",
             "notification_wsh"

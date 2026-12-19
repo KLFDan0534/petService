@@ -23,8 +23,8 @@
         </div>
       </header>
 
-      <!-- ═══ 01 · 三种能力 ═══ -->
-      <section class="ai-section" aria-label="三种能力">
+      <!-- ═══ 01 · AI 助手入口 ═══ -->
+      <section class="ai-section" aria-label="AI 助手入口">
         <header class="ai-sec-head">
           <div class="ai-head-copy">
             <p class="ai-eyebrow ai-sec-eyebrow">
@@ -32,7 +32,7 @@
               <span class="ai-line" aria-hidden="true"></span>
               <span>能力</span>
             </p>
-            <h2 class="ai-sec-title">三种能力</h2>
+            <h2 class="ai-sec-title">AI 助手入口</h2>
             <p class="ai-sec-desc">按你要做的事选择入口。</p>
           </div>
         </header>
@@ -49,7 +49,6 @@
                 <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path v-if="tool.key === 'chat'" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                   <path v-else-if="tool.key === 'agent'" d="M12 8V4H8" /><rect v-else-if="tool.key === 'agent'" x="2" y="2" width="20" height="8" rx="2" /><rect v-else-if="tool.key === 'agent'" x="2" y="14" width="20" height="8" rx="2" /><path v-else-if="tool.key === 'agent'" d="M6 6h.01M6 18h.01" />
-                  <path v-else-if="tool.key === 'knowledge'" d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path v-else-if="tool.key === 'knowledge'" d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
                 </svg>
               </span>
               <span class="ai-tool-en" :class="{ 'on-dark': tool.primary }">{{ tool.en }}</span>
@@ -201,19 +200,12 @@ const tools = [
   },
   {
     key: 'agent',
-    en: 'Act',
-    title: '智能下单',
-    desc: '用一句话描述需求，助手会匹配门店与服务、校验档期并生成订单。是否自动支付由你决定。',
-    to: '/agent',
-    examples: ['帮布丁订 9 月 15 到 18 日的寄养', '下周三给芋圆约一次上门喂养'],
-  },
-  {
-    key: 'knowledge',
-    en: 'Look up',
-    title: '照护知识库',
-    desc: '平台的服务标准、取消规则与应激处置手册原文可查。答案来自制度文档本身，不是模型的印象。',
-    to: '/rag',
-    examples: ['提前一天取消能退多少？', '寄养的标准流程有哪几步？'],
+    en: 'Agent',
+    title: '智能助手',
+    desc: '会自己调用工具的助手：查你的宠物、搜寄养服务、算价格、查订单，由 LangChain4j 的 AiServices 自动完成工具调用。',
+    to: '/ai/agent',
+    primary: false,
+    examples: ['我有哪些宠物？', '帮我算一下我家猫寄养 3 晚多少钱？', '查一下我最近的订单'],
   },
 ]
 
@@ -415,10 +407,10 @@ async function generateReport(type) {
   opacity: 0.8;
 }
 
-/* 01 · 三种能力 */
+/* 01 · AI 助手入口 */
 .ai-tools {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
   margin-top: 20px;
 }

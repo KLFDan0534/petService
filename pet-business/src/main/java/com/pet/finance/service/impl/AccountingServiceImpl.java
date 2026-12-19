@@ -8,12 +8,14 @@ import com.pet.finance.mapper.TransactionMapper;
 import com.pet.finance.mapper.WalletMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+@Slf4j
 @Service
 public class AccountingServiceImpl implements AccountingService {
     private static final Long SYSTEM_USER_ID = 0L;
@@ -104,8 +106,11 @@ public class AccountingServiceImpl implements AccountingService {
         if (alreadyPosted(requestId)) return walletService.getByUserId(userId);
         Wallet before = walletService.getByUserId(userId);
 
-        if (before.getBalance_wsh().subtract(before.getFrozen_amount_wsh()).compareTo(money) < 0)
-            throw new BusinessException(400,"可用余额不足");
+        if (before.getBalance_wsh().subtract(before.getFrozen_amount_wsh()).compareTo(money) < 0) {
+            log.warn("用户 {} 可用余额不足：{}", userId, money);
+            throw new BusinessException(400, "可用余额不足");
+
+        }
 
         // 扣款失败时区分余额不足与其它异常
         if (walletMapper.deductBalance(userId, money) == 0) {

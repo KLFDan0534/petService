@@ -10,8 +10,7 @@ import lombok.Setter;
  * 用途：携带订单或宠物等定位信息，触发养护建议 / 寄养报告的生成。
  * 输入来源：客户端 JSON（{@code @RequestBody} DTO）。该端点未加 {@code @Valid}，故本类无校验注解时必填性完全取决于
  * Service 的鉴权逻辑；若将来加注解，其生效也取决于调用方是否加 {@code @Valid}。
- * 未知字段：HTTP Jackson 默认忽略（IGNORED），不进本 DTO、不落库；服务端私有 ObjectMapper（AgentSessionStoreImpl /
- * ChromaService）与之隔离，不适用于本请求体。
+ * 未知字段：HTTP Jackson 默认忽略（IGNORED），不进本 DTO、不落库。
  * 非法处理：越权访问 → 403，定位对象不存在 → 404；其余入参原样 STORED（无校验、无白名单）。
  * 注意：业务异常多经 {@code BusinessException(String)} 抛出，其默认 code=500 被全局处理器映射为 HTTP 500，属错误码误报。
  */

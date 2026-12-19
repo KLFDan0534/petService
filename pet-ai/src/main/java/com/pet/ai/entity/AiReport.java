@@ -12,7 +12,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * AI 报告实体，映射 {@code ai_report_wsh} 表，记录 AI 模型生成的护理建议和寄养总结报告。
  * <p>
  * 报告类型包括：care（护理建议）、final（寄养总结）。
- * 数据同时保存到 MySQL（主存储）和 Chroma 向量数据库（辅助检索）。
+ * 数据保存到 MySQL。
  * <p>
  * 注意：权威 DDL 的 type_wsh 列注释列出 daily/final/health（来源：01-entity.md §二 P2），
  * 与上面的 care/final 描述不一致；具体取值以业务代码为准，待确认。
@@ -63,7 +63,7 @@ public class AiReport {
     private Long keeper_id_wsh;
 
     /**
-     * 报告正文，由 AI 生成后落库并同步写入 Chroma 供检索。
+     * 报告正文，由 AI 生成后写入 MySQL。
      * 约束类型：FREE（DB text，无 CHECK，超长报 1406）。
      * 数据来源：服务端 AI 生成；客户端不应直接写入。
      */

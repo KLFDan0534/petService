@@ -4,10 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.pet.ai.dto.AiReportCreateRequestDTO;
 import com.pet.ai.entity.AiReport;
 import com.pet.ai.mapper.AiReportMapper;
-import com.pet.ai.service.LlmChatService;
 import com.pet.ai.service.AiReportService;
-import com.pet.ai.service.ChromaService;
-import com.pet.ai.service.ChromaService.ChromaGetResult;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -25,59 +22,47 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.List;
 
 /**
- * AI 报告服务实现类，集成 DeepSeek AI 模型和 Chroma 向量数据库。
+ * AI 报告服务实现类，使用 DeepSeek AI 模型生成报告。
  * <p>
  * 核心流程：
  * 1. 查询宠物、看护人、订单和护理动态数据
  * 2. 构建 AI 提示词（含宠物档案和护理记录上下文）
- * 3. 调用 LlmChatService 获取 AI 生成内容
+ * 3. 调用 LlmChatServiceImpl 获取 AI 生成内容
  * 4. AI 不可用时降级为模板填充
- * 5. 保存报告到 MySQL 和 Chroma 向量数据库
+ * 5. 保存报告到 MySQL
  * <p>
  * 关键业务规则：
  * - 报告访问鉴权：仅宠物主、关联看护人、关联商家和 ADMIN 可查看
  * - 报告类型：care（护理建议）、final（寄养总结）
- * - Chroma 存储失败不影响 MySQL 主记录
  */
 @Service
 @Slf4j
 public class AiReportServiceImpl implements AiReportService {
 
-    private static final String COLLECTION_NAME = "ai_reports";
-    /**
-     * Chroma v2 的 add 接口强制要求 embeddings 字段（实测缺字段直接 400 missing field `embeddings`），
-     * 而报告只按 metadata（order_id_wsh / pet_id_wsh）精确取回，从不做向量检索。
-     * 因此这里写入一个固定的 4 维零向量满足接口格式，全类共用同一实例，不参与任何相似度计算。
-     */
-    private static final float[] STORAGE_VECTOR = new float[4];
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final ChromaService chromaService;
     private final PetMapper petMapper;
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
     private final OrderMapper orderMapper;
     private final CareRecordMapper careRecordMapper;
-    private final LlmChatService aiChatService;
+    private final LlmChatServiceImpl aiChatService;
     private final AiReportMapper aiReportMapper;
     private final RoleMapper roleMapper;
 
-    private String collectionId;
-
     /**
-     * 业务作用：注入向量库、宠物、看护者、商家、订单、护理动态 Mapper 以及对话服务与报告 Mapper。
+     * 业务作用：注入宠物、看护者、商家、订单、护理动态 Mapper 以及对话服务与报告 Mapper。
      * 注意事项：直接注入多个 Mapper 用于跨模块取数，未走各模块 Service。
      */
-    public AiReportServiceImpl(ChromaService chromaService, PetMapper petMapper,
+    public AiReportServiceImpl(PetMapper petMapper,
                                 KeeperMapper keeperMapper, MerchantMapper merchantMapper, OrderMapper orderMapper,
                                 CareRecordMapper careRecordMapper,
-                                LlmChatService aiChatService,
+                                LlmChatServiceImpl aiChatService,
                                 AiReportMapper aiReportMapper,
                                 RoleMapper roleMapper) {
-        this.chromaService = chromaService;
         this.petMapper = petMapper;
         this.keeperMapper = keeperMapper;
         this.merchantMapper = merchantMapper;
@@ -89,72 +74,37 @@ public class AiReportServiceImpl implements AiReportService {
     }
 
     /**
-     * 业务作用：懒加载 Chroma 集合 ID，避免每次请求都远程创建或查询集合。
-     * 业务规则：集合名固定为 ai_reports。
-     * 异常情况：Chroma 不可用时异常向上抛出。
-     * 注意事项：字段非 volatile，并发首次调用可能重复创建，结果幂等可接受。
-     */
-    private String getCollectionId() {
-        // 首次调用才创建集合，之后复用缓存
-        if (collectionId == null) {
-            collectionId = chromaService.getOrCreateCollection(COLLECTION_NAME);
-        }
-        return collectionId;
-    }
-
-    /**
      * 按订单查询AI报告实现
      *
-     * 业务作用：根据订单ID查询AI报告列表，先查MySQL（AiReportMapper），未命中时降级到Chroma向量库按order_id_wsh元数据查询。
-     * 业务规则：MySQL数据优先；Chroma查询结果通过toAiReports()解析并按创建时间倒序。
+     * 业务作用：根据订单ID查询AI报告列表，按创建时间倒序返回。
      * 异常情况：requireOrderAccess内部可能抛出400/404/403异常。
-     * 注意事项：Chroma中order_id_wsh以字符串形式存储于metadata。
      */
     @Override
     public List<AiReport> getReportsByOrder(Long userId, Long orderId) {
         log.info("调用 getReportsByOrder()");
         // 先鉴权，再查数据
         requireOrderAccess(userId, orderId);
-        List<AiReport> reports = aiReportMapper.selectList(
+        return aiReportMapper.selectList(
                 new LambdaQueryWrapper<AiReport>()
                         .eq(AiReport::getOrder_id_wsh, safeId(orderId))
                         .orderByDesc(AiReport::getCreated_at_wsh));
-        // MySQL 命中就直接返回
-        if (!reports.isEmpty()) {
-            return reports;
-        }
-        // 没命中再降级查向量库
-        Map<String, Object> where = Map.of("order_id_wsh", String.valueOf(orderId));
-        ChromaGetResult result = chromaService.get(getCollectionId(), null, where,
-                List.of("documents", "metadatas"));
-        return toAiReports(result);
     }
 
     /**
      * 按宠物查询AI报告实现
      *
-     * 业务作用：根据宠物ID查询AI报告列表，优先MySQL，未命中时从Chroma按pet_id_wsh查询。
-     * 业务规则：仅宠物主可查看；MySQL > Chroma 降级。
+     * 业务作用：根据宠物ID查询AI报告列表，按创建时间倒序返回。
+     * 业务规则：仅宠物主与管理员可查看。
      * 异常情况：requirePetAccess抛出400/404/403。
-     * 注意事项：Chroma中pet_id_wsh以字符串形式存储。
      */
     @Override
     public List<AiReport> getReportsByPet(Long userId, Long petId) {
         log.info("调用 getReportsByPet()");
         requirePetAccess(userId, petId);
-        List<AiReport> reports = aiReportMapper.selectList(
+        return aiReportMapper.selectList(
                 new LambdaQueryWrapper<AiReport>()
                         .eq(AiReport::getPet_id_wsh, safeId(petId))
                         .orderByDesc(AiReport::getCreated_at_wsh));
-        // MySQL 命中就直接返回
-        if (!reports.isEmpty()) {
-            return reports;
-        }
-        // 没命中再降级查向量库
-        Map<String, Object> where = Map.of("pet_id_wsh", String.valueOf(petId));
-        ChromaGetResult result = chromaService.get(getCollectionId(), null, where,
-                List.of("documents", "metadatas"));
-        return toAiReports(result);
     }
 
     /**
@@ -163,7 +113,6 @@ public class AiReportServiceImpl implements AiReportService {
      * 业务作用：看护人/管理员直接提交报告内容，绕过AI模型，手动创建一条AI报告记录。
      * 业务规则：ADMIN或关联订单/宠物有写权限；不调用AI。
      * 异常情况：request为null或内容为空抛出400；无权限抛出403。
-     * 注意事项：Chroma存储失败不影响MySQL主记录，仅warn日志。
      */
     @Override
     public AiReport createReport(Long userId, AiReportCreateRequestDTO request) {
@@ -283,7 +232,7 @@ public class AiReportServiceImpl implements AiReportService {
     /**
      * 业务作用：真正执行寄养总结生成的内部方法，不做用户权限校验。
      * 业务规则：type 固定为 final；AI 内容优先，模板兜底。
-     * 异常情况：数据库异常向上抛出；Chroma 失败在 saveReport 内部被吞掉。
+     * 异常情况：数据库异常向上抛出。
      * 注意事项：方法名带 Unchecked 表示调用方必须已完成鉴权，内部不得再对外暴露。
      */
     private AiReport generateBoardingReportUnchecked(Long petId, Long keeperId, Long orderId, PetOrder order) {
@@ -319,126 +268,11 @@ public class AiReportServiceImpl implements AiReportService {
         return report;
     }
 
-    /**
-     * 业务作用：补齐创建时间后写入 MySQL，并尽力同步到 Chroma。
-     * 业务规则：Chroma 只是检索副本，写失败不影响主记录。
-     * 异常情况：MySQL 异常向上抛出；Chroma 异常被捕获并记 warn。
-     * 注意事项：因此 Chroma 与 MySQL 可能出现数据不一致，属预期降级。
-     */
     private void saveReport(AiReport report) {
-        // 没给时间就补当前时间
         if (report.getCreated_at_wsh() == null) {
             report.setCreated_at_wsh(LocalDateTime.now());
         }
         aiReportMapper.insert(report);
-        try {
-            // 向量库失败不影响主记录
-            storeInChroma(report);
-        } catch (Exception e) {
-            log.warn("AI报告 {} 写入Chroma失败，已保留数据库记录: {}", report.getId_wsh(), e.getMessage());
-        }
-    }
-
-    /**
-     * 业务作用：把报告内容与元数据写入 Chroma，供后续向量检索。
-     * 业务规则：ID 统一以字符串存入 metadata。
-     * 异常情况：调用失败异常向上抛，由 saveReport 捕获。
-     * 注意事项：向量仅为满足 Chroma add 的必填字段，报告一律按 metadata 精确取回，不做语义检索。
-     */
-    private String storeInChroma(AiReport report) {
-        // 没有主键时生成一个用于文档 ID
-        if (report.getId_wsh() == null || report.getId_wsh() <= 0) {
-            report.setId_wsh(generateId());
-        }
-        String docId = String.valueOf(report.getId_wsh());
-
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("id_wsh", docId);
-        metadata.put("order_id_wsh", String.valueOf(safeId(report.getOrder_id_wsh())));
-        metadata.put("pet_id_wsh", String.valueOf(safeId(report.getPet_id_wsh())));
-        metadata.put("keeper_id_wsh", String.valueOf(safeId(report.getKeeper_id_wsh())));
-        metadata.put("type_wsh", report.getType_wsh());
-        metadata.put("created_at_wsh", report.getCreated_at_wsh() != null
-                ? report.getCreated_at_wsh().format(DTF) : LocalDateTime.now().format(DTF));
-
-        chromaService.add(getCollectionId(),
-                List.of(docId),
-                List.of(STORAGE_VECTOR),
-                List.of(report.getContent_wsh()),
-                List.of(metadata));
-        log.info("AI报告 {} 已存储到Chroma", docId);
-        return docId;
-    }
-
-    /**
-     * 业务作用：把 Chroma 查询结果转换为 AiReport 列表并按创建时间倒序。
-     * 业务规则：ids 为空直接返回空列表；时间缺失的排最后。
-     * 异常情况：解析异常被逐条捕获，不中断整体转换。
-     * 注意事项：返回的实体不是数据库记录，没有持久化主键语义。
-     */
-    private List<AiReport> toAiReports(ChromaGetResult result) {
-        List<AiReport> reports = new ArrayList<>();
-        if (result.ids == null || result.ids.isEmpty()) return reports;
-
-        for (int i = 0; i < result.ids.size(); i++) {
-            AiReport report = new AiReport();
-            report.setId_wsh(parseLongSafely(result.ids.get(i)));
-            if (result.documents != null && i < result.documents.size()) {
-                report.setContent_wsh(result.documents.get(i));
-            }
-            if (result.metadatas != null && i < result.metadatas.size()) {
-                Map<String, Object> meta = result.metadatas.get(i);
-                report.setOrder_id_wsh(parseLongSafely(meta.get("order_id_wsh")));
-                report.setPet_id_wsh(parseLongSafely(meta.get("pet_id_wsh")));
-                report.setKeeper_id_wsh(parseLongSafely(meta.get("keeper_id_wsh")));
-                report.setType_wsh((String) meta.get("type_wsh"));
-                String createdAt = (String) meta.get("created_at_wsh");
-                if (createdAt != null) {
-                    try {
-                        report.setCreated_at_wsh(LocalDateTime.parse(createdAt, DTF));
-                    } catch (Exception e) {
-                        report.setCreated_at_wsh(LocalDateTime.now());
-                    }
-                }
-            }
-            reports.add(report);
-        }
-        // 按创建时间倒序，时间缺失的排最后
-        reports.sort((a, b) -> {
-            if (a.getCreated_at_wsh() == null && b.getCreated_at_wsh() == null) return 0;
-            if (a.getCreated_at_wsh() == null) return 1;
-            if (b.getCreated_at_wsh() == null) return -1;
-            return b.getCreated_at_wsh().compareTo(a.getCreated_at_wsh());
-        });
-        return reports;
-    }
-
-    /**
-     * 业务作用：为无法从数据库拿到主键的报告生成一个正数 ID。
-     * 业务规则：结果恒为正数。
-     * 注意事项：与数据库自增主键可能冲突，仅作为向量库文档标识使用。
-     */
-    private static Long generateId() {
-        long id = UUID.randomUUID().getLeastSignificantBits();
-        return id == Long.MIN_VALUE ? 1L : Math.abs(id); // 避免取绝对值溢出
-    }
-
-    /**
-     * 业务作用：把向量库元数据中的任意值解析为 Long，异常一律归零。
-     * 业务规则：不抛异常，保证转换过程不中断。
-     * 异常情况：NumberFormatException 被吞掉。
-     * 注意事项：返回 0 表示无效 ID，与真实 ID 0 无法区分。
-     */
-    private static Long parseLongSafely(Object rawValue) {
-        if (rawValue == null) return 0L;
-        String value = String.valueOf(rawValue);
-        // 无效值统一按 0 处理
-        if (value.isBlank() || "0".equals(value) || "null".equals(value)) return 0L;
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException e) {
-            return 0L;
-        }
     }
 
     /**

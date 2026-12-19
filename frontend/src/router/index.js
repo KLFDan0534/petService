@@ -338,16 +338,10 @@ export const constantRoutes = [
     meta: { layout: 'user', requiresAuth: true, roles: ACCOUNT_AREA_ROLES },
   },
   {
-    path: '/rag',
-    name: 'RAG',
-    component: () => import('@/views/user/RAG.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
-  },
-  {
-    path: '/agent',
-    name: 'Agent',
+    path: '/ai/agent',
+    name: 'AiAgent',
     component: () => import('@/views/user/Agent.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
+    meta: { layout: 'user', requiresAuth: true, roles: ACCOUNT_AREA_ROLES },
   },
 ]
 
@@ -602,18 +596,6 @@ export const adminRoutes = [
     path: '/admin/wallets',
     name: 'AdminWallets',
     component: () => import('@/views/admin/AdminWallets.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
-    path: '/admin/rag',
-    name: 'AdminRag',
-    component: () => import('@/views/admin/AdminRag.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
-    path: '/admin/ai-config',
-    name: 'AdminAiConfig',
-    component: () => import('@/views/admin/AdminAiConfig.vue'),
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {

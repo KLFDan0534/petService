@@ -1,0 +1,46 @@
+# ============================================================
+# 容器化部署专用配置（profile: docker）
+#
+# 激活方式（三选一）：
+#   1. 环境变量：SPRING_PROFILES_ACTIVE=docker
+#   2. 启动参数：--spring.profiles.active=docker
+#   3. 镜像 ENTRYPOINT 里写死
+#
+# 与 application.yml 的关系：
+#   本文件只覆盖「容器内如何访问依赖服务」这一类配置，
+#   其余（JWT、AI、业务参数、日志、Swagger 等）全部继承 application.yml。
+#
+# 核心原则：
+#   容器里的 localhost / 127.0.0.1 指向容器自己，不是宿主机。
+#   因此所有依赖服务必须用 Docker 网络内的容器名访问。
+#   下面用的都是 docker-compose.yml 里的 container_name，同网络内可直接解析。
+# ============================================================
+
+spring:
+  # ---------- MySQL ----------
+  # 容器内是原生 3306；宿主映射的 3308 在容器里不存在
+  datasource:
+    url: jdbc:mysql://pet-mysql:3306/pet_service?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&sessionVariables=character_set_client=utf8mb4,character_set_connection=utf8mb4,character_set_results=utf8mb4
+
+  # ---------- Redis 哨兵 ----------
+  # 哨兵节点必须走容器名；127.0.0.1:26379 在容器里会连到自己
+  # 注意：哨兵返回的主库地址由 redis.conf 的 replica-announce-ip 决定。
+  #       当前配置申报的是 host.docker.internal:637x，容器内可解析到 Docker 网关，
+  #       再经宿主机端口映射回到 Redis 容器（已实测可通，但多绕一跳）。
+  #       若想走最短路径，可把三个 redis.conf 的 replica-announce-ip 改为各自的
+  #       容器 IP（172.20.0.11/12/13），哨兵就会返回同网络内网 IP，直连不绕路。
+  data:
+    redis:
+      sentinel:
+        master: petMaster
+        nodes: pet-redis-sentinel1:26379,pet-redis-sentinel2:26380,pet-redis-sentinel3:26381
+
+  # ---------- RabbitMQ ----------
+  rabbitmq:
+    host: pet-rabbitmq
+    port: 5672
+
+# ---------- MinIO 对象存储 ----------
+# 容器内直连 9000，不用宿主映射的地址
+minio:
+  endpoint: http://pet-minio:9000

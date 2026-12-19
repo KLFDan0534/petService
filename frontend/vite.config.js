@@ -19,7 +19,7 @@ export default defineConfig({
     proxy: {
       // 开发时把 /api 转给本地后端，省得跨域
       '/api': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:8090',
         changeOrigin: true,
       },
       // MinIO 的图片也走代理，转发前把 /minio 前缀去掉

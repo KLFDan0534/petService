@@ -279,7 +279,7 @@ public class CouponServiceImpl implements CouponService {
     public UserCoupon claim(Long userId, Long templateId) {
         // 限领超限或库存不足都按领取失败处理
         if (!issueOne(templateId, userId, SOURCE_CLAIM)) {
-            throw new BusinessException(400, "Coupon claim limit reached");
+            throw new BusinessException(400, "优惠券领取次数已达上限");
         }
         return userCouponMapper.selectOne(
                 new LambdaQueryWrapper<UserCoupon>()
@@ -794,7 +794,7 @@ public class CouponServiceImpl implements CouponService {
         }
         // 原子累加库存，失败即视为库存不足
         if (templateMapper.increaseIssuedQuantity(templateId, 1) == 0) {
-            throw new BusinessException(400, "Coupon stock is not enough");
+            throw new BusinessException(400, "优惠卷库存不足");
         }
         UserCoupon coupon = new UserCoupon();
         coupon.setTemplate_id_wsh(templateId);
@@ -835,11 +835,11 @@ public class CouponServiceImpl implements CouponService {
      */
     private CouponTemplate requireTemplate(Long templateId) {
         if (templateId == null) {
-            throw new BusinessException(400, "Coupon template id cannot be empty");
+            throw new BusinessException(400, "优惠卷模板id为空");
         }
         CouponTemplate template = templateMapper.selectById(templateId);
         if (template == null) {
-            throw new BusinessException(404, "Coupon template does not exist");
+            throw new BusinessException(404, "该优惠劵模板不存在");
         }
         return template;
     }
@@ -855,13 +855,13 @@ public class CouponServiceImpl implements CouponService {
         LocalDateTime now = LocalDateTime.now();
         // 禁用、未生效、已过期分别拦截
         if (template.getStatus_wsh() == null || template.getStatus_wsh() != STATUS_ENABLED) {
-            throw new BusinessException(400, "Coupon template is disabled");
+            throw new BusinessException(400, "优惠卷模板已禁用");
         }
         if (template.getValid_from_wsh() != null && template.getValid_from_wsh().isAfter(now)) {
-            throw new BusinessException(400, "Coupon template is not active yet");
+            throw new BusinessException(400, "优惠卷模板未生效");
         }
         if (template.getValid_to_wsh() != null && template.getValid_to_wsh().isBefore(now)) {
-            throw new BusinessException(400, "Coupon template has expired");
+            throw new BusinessException(400, "优惠卷模板已过期");
         }
         return template;
     }
@@ -891,11 +891,11 @@ public class CouponServiceImpl implements CouponService {
      */
     private UserCoupon requireUserCoupon(Long userCouponId, Long userId) {
         if (userCouponId == null) {
-            throw new BusinessException(400, "User coupon id cannot be empty");
+            throw new BusinessException(400, "用户券id不能为空");
         }
         UserCoupon coupon = userCouponMapper.selectById(userCouponId);
         if (coupon == null || !Objects.equals(coupon.getUser_id_wsh(), userId)) {
-            throw new BusinessException(404, "Coupon does not exist");
+            throw new BusinessException(404, "用户券不存在");
         }
         return coupon;
     }
@@ -931,7 +931,7 @@ public class CouponServiceImpl implements CouponService {
             BigDecimal rate = normalizeRate(template.getDiscount_rate_wsh());
             discount = amount.multiply(BigDecimal.ONE.subtract(rate));
         } else {
-            throw new BusinessException(400, "Unsupported coupon type");
+            throw new BusinessException(400, "不支持的优惠卷类型");
         }
         BigDecimal maxDiscount = moneyOrNull(template.getMax_discount_amount_wsh());
         // 抵扣不超过配置的最大抵扣额
@@ -994,21 +994,21 @@ public class CouponServiceImpl implements CouponService {
      */
     private void validateTemplateRequest(CouponTemplateCreateRequestDTO request, String type) {
         if (request.getValid_from_wsh() == null || request.getValid_to_wsh() == null) {
-            throw new BusinessException(400, "Coupon validity cannot be empty");
+            throw new BusinessException(400, "优惠卷有效期不能为空");
         }
         if (!request.getValid_to_wsh().isAfter(request.getValid_from_wsh())) {
-            throw new BusinessException(400, "Coupon valid-to time must be after valid-from time");
+            throw new BusinessException(400, "优惠卷有效期结束时间必须晚于有效期开始时间 ");
         }
         if (TYPE_AMOUNT.equals(type)) {
             positiveMoney(request.getDiscount_amount_wsh());
         } else if (TYPE_PERCENT.equals(type)) {
             normalizeRate(request.getDiscount_rate_wsh());
         } else {
-            throw new BusinessException(400, "Unsupported coupon type");
+            throw new BusinessException(400, "不支持的优惠卷类型");
         }
         String scope = normalizeScope(request.getScope_type_wsh());
         if ("merchant".equals(scope) && request.getMerchant_id_wsh() == null) {
-            throw new BusinessException(400, "Merchant coupon requires merchant id");
+            throw new BusinessException(400, "商户券需要商户ID");
         }
     }
 
@@ -1064,7 +1064,7 @@ public class CouponServiceImpl implements CouponService {
     private String normalizeScope(String scope) {
         String value = scope == null || scope.isBlank() ? "platform" : scope.trim().toLowerCase();
         if (!List.of("platform", "merchant").contains(value)) {
-            throw new BusinessException(400, "Unsupported coupon scope");
+            throw new BusinessException(400, "不支持的优惠卷范围");
         }
         return value;
     }
@@ -1079,7 +1079,7 @@ public class CouponServiceImpl implements CouponService {
     private Integer normalizeStatus(Integer status) {
         int value = status == null ? STATUS_ENABLED : status;
         if (value != STATUS_ENABLED && value != STATUS_DISABLED) {
-            throw new BusinessException(400, "Unsupported coupon status");
+            throw new BusinessException(400, "不支持的优惠卷状态");
         }
         return value;
     }
@@ -1095,7 +1095,7 @@ public class CouponServiceImpl implements CouponService {
             return null;
         }
         if (value < 0) {
-            throw new BusinessException(400, "Quantity cannot be negative");
+            throw new BusinessException(400, "数量不能为负");
         }
         return value;
     }
@@ -1112,7 +1112,7 @@ public class CouponServiceImpl implements CouponService {
             return defaultValue;
         }
         if (value <= 0) {
-            throw new BusinessException(400, "Limit must be greater than zero");
+            throw new BusinessException(400, "限制必须大于零");
         }
         return value;
     }
@@ -1135,12 +1135,12 @@ public class CouponServiceImpl implements CouponService {
      */
     private BigDecimal normalizeRate(BigDecimal rate) {
         if (rate == null) {
-            throw new BusinessException(400, "Discount rate cannot be empty");
+            throw new BusinessException(400, "折扣率不能为空");
         }
         BigDecimal normalized = rate.setScale(2, RoundingMode.HALF_UP);
         // 折扣率必须在 0 与 1 之间且不含端点
         if (normalized.compareTo(BigDecimal.ZERO) <= 0 || normalized.compareTo(BigDecimal.ONE) >= 0) {
-            throw new BusinessException(400, "Discount rate must be between 0 and 1");
+            throw new BusinessException(400, "折扣率必须在0和1之间");
         }
         return normalized;
     }
@@ -1154,7 +1154,7 @@ public class CouponServiceImpl implements CouponService {
     private BigDecimal positiveMoney(BigDecimal value) {
         BigDecimal money = moneyOrNull(value);
         if (money == null || money.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessException(400, "Amount must be greater than zero");
+            throw new BusinessException(400, "金额必须大于零");
         }
         return money;
     }
@@ -1183,7 +1183,7 @@ public class CouponServiceImpl implements CouponService {
         BigDecimal money = value.setScale(2, RoundingMode.HALF_UP);
         // 负数金额统一在这里被拒绝
         if (money.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(400, "Amount cannot be negative");
+            throw new BusinessException(400, "金额不能为负");
         }
         return money;
     }
