@@ -4,6 +4,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -37,7 +39,7 @@ class RatingUniqueIndexMySqlConcurrencyTest {
             System.getenv().getOrDefault("MYSQL_CONC_USER", "root");
     private static final String MYSQL_PASSWORD =
             System.getenv().getOrDefault("MYSQL_CONC_PASSWORD", "1234");
-    private static final String DB = "rating_uk_concurrency_test";
+    private static final String DB = "rating_uk_concurrency_test_" + ProcessHandle.current().pid();
 
     private static String jdbcUrl(String db) {
         return "jdbc:mysql://" + MYSQL_HOST + ":" + MYSQL_PORT + "/" + db
@@ -52,7 +54,6 @@ class RatingUniqueIndexMySqlConcurrencyTest {
         try (Connection conn = DriverManager.getConnection(
                 jdbcUrl(""), MYSQL_USER, MYSQL_PASSWORD);
              Statement stmt = conn.createStatement()) {
-            stmt.execute("DROP DATABASE IF EXISTS " + DB);
             stmt.execute("CREATE DATABASE " + DB + " CHARACTER SET utf8mb4");
             mysqlAvailable = true;
         } catch (SQLException e) {
@@ -61,15 +62,12 @@ class RatingUniqueIndexMySqlConcurrencyTest {
         if (mysqlAvailable) {
             try (Connection conn = DriverManager.getConnection(jdbcUrl(DB), MYSQL_USER, MYSQL_PASSWORD);
                  Statement stmt = conn.createStatement()) {
-                stmt.execute("""
-                        CREATE TABLE rating_wsh (
-                            id_wsh BIGINT AUTO_INCREMENT PRIMARY KEY,
-                            order_id_wsh BIGINT,
-                            user_id_wsh BIGINT NOT NULL,
-                            target_type_wsh VARCHAR(20) NOT NULL,
-                            UNIQUE KEY uk_rating_order_user_type
-                                (order_id_wsh, user_id_wsh, target_type_wsh)
-                        )""");
+                // 直接使用安装脚本里的评分表，避免测试自己建索引而漏掉实际安装问题。
+                Path schema = Path.of("pet-admin/src/main/resources/db/schema.sql");
+                if (!Files.exists(schema)) schema = Path.of("..").resolve(schema);
+                String sql = Files.readString(schema);
+                int start = sql.indexOf("CREATE TABLE IF NOT EXISTS `rating_wsh`");
+                stmt.execute(sql.substring(start, sql.indexOf(';', start)));
             }
         }
     }
@@ -95,8 +93,8 @@ class RatingUniqueIndexMySqlConcurrencyTest {
             AtomicInteger success = new AtomicInteger();
             AtomicInteger conflict = new AtomicInteger();
 
-            Future<Integer> t1 = pool.submit(insertRatingTask("TXN-001", ready, go, success, conflict));
-            Future<Integer> t2 = pool.submit(insertRatingTask("TXN-002", ready, go, success, conflict));
+            Future<Integer> t1 = pool.submit(insertRatingTask(ready, go, success, conflict));
+            Future<Integer> t2 = pool.submit(insertRatingTask(ready, go, success, conflict));
             assertTrue(ready.await(15, TimeUnit.SECONDS), "both threads must be ready");
             go.countDown();
 
@@ -111,13 +109,13 @@ class RatingUniqueIndexMySqlConcurrencyTest {
     }
 
     private static java.util.concurrent.Callable<Integer> insertRatingTask(
-            String orderNo, CountDownLatch ready, CountDownLatch go,
+            CountDownLatch ready, CountDownLatch go,
             AtomicInteger success, AtomicInteger conflict) {
         return () -> {
             try (Connection conn = DriverManager.getConnection(jdbcUrl(DB), MYSQL_USER, MYSQL_PASSWORD)) {
                 conn.setAutoCommit(false);
                 try (PreparedStatement insert = conn.prepareStatement(
-                        "INSERT INTO rating_wsh (order_id_wsh, user_id_wsh, target_type_wsh) VALUES (?, ?, ?)")) {
+                        "INSERT INTO rating_wsh (order_id_wsh, user_id_wsh, target_type_wsh, target_id_wsh, score_wsh) VALUES (?, ?, ?, 1, 5)")) {
                     insert.setLong(1, 9001L);
                     insert.setLong(2, 9002L);
                     insert.setString(3, "keeper");

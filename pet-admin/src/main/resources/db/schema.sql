@@ -3,7 +3,6 @@
 CREATE DATABASE IF NOT EXISTS pet_service DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE pet_service;
 
--- User Table
 CREATE TABLE IF NOT EXISTS `user_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `username_wsh` VARCHAR(50) NOT NULL UNIQUE,
@@ -17,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `user_wsh` (
     `real_name_wsh` VARCHAR(50),
     `id_card_no_wsh` VARCHAR(32),
     `real_name_status_wsh` TINYINT DEFAULT 0 COMMENT '0-unverified 1-pending 2-verified 3-rejected',
+    `reject_reason_wsh` VARCHAR(500),
     `address_wsh` VARCHAR(255),
     `latitude_wsh` DECIMAL(10, 6),
     `longitude_wsh` DECIMAL(10, 6),
@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS `user_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Role Table
 CREATE TABLE IF NOT EXISTS `role_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `name_wsh` VARCHAR(50) NOT NULL UNIQUE,
@@ -36,7 +35,6 @@ CREATE TABLE IF NOT EXISTS `role_wsh` (
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- User Role Table
 CREATE TABLE IF NOT EXISTS `user_role_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL,
@@ -46,7 +44,6 @@ CREATE TABLE IF NOT EXISTS `user_role_wsh` (
     UNIQUE KEY `uk_user_role` (`user_id_wsh`, `role_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Category Table
 CREATE TABLE IF NOT EXISTS `category_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `name_wsh` VARCHAR(50) NOT NULL COMMENT '分类名称',
@@ -57,7 +54,6 @@ CREATE TABLE IF NOT EXISTS `category_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Pet Table
 CREATE TABLE IF NOT EXISTS `pet_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `owner_id_wsh` BIGINT NOT NULL,
@@ -78,7 +74,6 @@ CREATE TABLE IF NOT EXISTS `pet_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Merchant Table
 CREATE TABLE IF NOT EXISTS `merchant_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL,
@@ -92,14 +87,13 @@ CREATE TABLE IF NOT EXISTS `merchant_wsh` (
     `rating_wsh` DECIMAL(3, 2) DEFAULT 5.00,
     `status_wsh` TINYINT DEFAULT 0 COMMENT '0-pending 1-approved 2-rejected',
     `store_mode_wsh` TINYINT DEFAULT 0 COMMENT '0-auto 1-manual-open 2-manual-close',
-`store_status_wsh` TINYINT DEFAULT 0 COMMENT '0-closed 1-open',
+    `store_status_wsh` TINYINT DEFAULT 0 COMMENT '0-closed 1-open',
     `future_booking_enabled_wsh` TINYINT NOT NULL DEFAULT 1 COMMENT '0-disabled 1-enabled future booking',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Keeper Table
 CREATE TABLE IF NOT EXISTS `keeper_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `merchant_id_wsh` BIGINT NOT NULL,
@@ -121,7 +115,6 @@ CREATE TABLE IF NOT EXISTS `keeper_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Service Category Table
 CREATE TABLE IF NOT EXISTS `service_category_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `parent_id_wsh` BIGINT DEFAULT NULL COMMENT '父级分类ID，NULL为顶级分类',
@@ -135,7 +128,6 @@ CREATE TABLE IF NOT EXISTS `service_category_wsh` (
     INDEX `idx_parent_id` (`parent_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服务分类表';
 
--- Service Table
 CREATE TABLE IF NOT EXISTS `pet_service_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `merchant_id_wsh` BIGINT NOT NULL,
@@ -156,7 +148,6 @@ CREATE TABLE IF NOT EXISTS `pet_service_wsh` (
     INDEX `idx_merchant_id` (`merchant_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Order Table
 CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_no_wsh` VARCHAR(50) NOT NULL UNIQUE,
@@ -176,11 +167,6 @@ CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `coupon_id_wsh` BIGINT,
     `coupon_template_id_wsh` BIGINT,
     `coupon_discount_wsh` DECIMAL(10, 2) DEFAULT 0,
-    `membership_id_wsh` BIGINT,
-    `membership_plan_id_wsh` BIGINT,
-    `membership_discount_wsh` DECIMAL(10, 2) DEFAULT 0,
-    `membership_snapshot_wsh` TEXT,
-    `platform_subsidy_wsh` DECIMAL(10, 2) DEFAULT 0,
     `settlement_amount_wsh` DECIMAL(10, 2),
     `promotion_snapshot_wsh` TEXT,
     `final_amount_wsh` DECIMAL(10, 2) NOT NULL,
@@ -188,9 +174,6 @@ CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `handover_code_wsh` VARCHAR(4) COMMENT 'handover verification code',
     `pickup_code_wsh` VARCHAR(4) COMMENT '独立接走交接码，与送达码不同，字符串保留前导0',
     `checkout_confirmed_at_wsh` DATETIME NULL COMMENT '首次合法接走确认的服务端时间T，冻结后不修改',
-    `overtime_hours_wsh` INT NOT NULL DEFAULT 0 COMMENT '实际晚接小时数H（非预订夜数、非预约估算）',
-    `overtime_amount_wsh` DECIMAL(10, 2) NOT NULL DEFAULT 0 COMMENT '冻结的晚接补费金额',
-    `overtime_payment_id_wsh` BIGINT NULL COMMENT '唯一一笔晚接补费支付记录ID；0费时为NULL',
     `delivery_address_wsh` VARCHAR(500) COMMENT 'pet delivery/dropoff address',
     `delivery_latitude_wsh` DECIMAL(10, 7) COMMENT 'delivery latitude snapshot',
     `delivery_longitude_wsh` DECIMAL(10, 7) COMMENT 'delivery longitude snapshot',
@@ -223,7 +206,15 @@ CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `remark_wsh` TEXT,
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_order_pet_status` (`pet_id_wsh`, `status_wsh`),
+    INDEX `idx_order_owner_created` (`owner_id_wsh`, `created_at_wsh`),
+    INDEX `idx_order_merchant_created` (`merchant_id_wsh`, `created_at_wsh`),
+    INDEX `idx_order_keeper_created` (`keeper_id_wsh`, `created_at_wsh`),
+    INDEX `idx_order_status_created` (`status_wsh`, `created_at_wsh`),
+    INDEX `idx_order_status_updated` (`status_wsh`, `updated_at_wsh`),
+    INDEX `idx_order_pet_date` (`pet_id_wsh`, `start_date_wsh`, `end_date_wsh`),
+    INDEX `idx_order_keeper_date` (`keeper_id_wsh`, `start_date_wsh`, `end_date_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `order_snapshot_wsh` (
@@ -245,11 +236,9 @@ CREATE TABLE IF NOT EXISTS `order_snapshot_wsh` (
 CREATE TABLE IF NOT EXISTS `coupon_template_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `name_wsh` VARCHAR(100) NOT NULL,
-    `type_wsh` ENUM('amount','percent') NOT NULL COMMENT '券类型：amount=满减 percent=折扣',
+    `type_wsh` VARCHAR(20) NOT NULL DEFAULT 'amount' COMMENT '满减券',
     `threshold_amount_wsh` DECIMAL(10, 2) DEFAULT 0,
     `discount_amount_wsh` DECIMAL(10, 2) DEFAULT 0,
-    `discount_rate_wsh` DECIMAL(5, 2),
-    `max_discount_amount_wsh` DECIMAL(10, 2),
     `total_quantity_wsh` INT,
     `issued_quantity_wsh` INT DEFAULT 0,
     `per_user_limit_wsh` INT DEFAULT 1,
@@ -295,16 +284,14 @@ CREATE TABLE IF NOT EXISTS `coupon_usage_wsh` (
     `order_id_wsh` BIGINT NOT NULL,
     `order_no_wsh` VARCHAR(50) NOT NULL,
     `discount_amount_wsh` DECIMAL(10, 2) NOT NULL,
-    `funding_party_wsh` VARCHAR(20) DEFAULT 'platform',
     `status_wsh` VARCHAR(20) DEFAULT 'used',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_coupon_usage_user_coupon` (`user_coupon_id_wsh`),
+    UNIQUE KEY `uk_coupon_usage_user_coupon` (`user_coupon_id_wsh`, `order_id_wsh`),
     INDEX `idx_coupon_usage_order` (`order_id_wsh`),
     INDEX `idx_coupon_usage_user` (`user_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='优惠券核销记录';
 
--- Payment Table
 CREATE TABLE IF NOT EXISTS `payment_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT NOT NULL,
@@ -312,7 +299,7 @@ CREATE TABLE IF NOT EXISTS `payment_wsh` (
     `pay_no_wsh` VARCHAR(100),
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
     `method_wsh` VARCHAR(20) DEFAULT 'wechat' COMMENT 'wechat/alipay/balance',
-    `purpose_wsh` VARCHAR(32) NOT NULL DEFAULT 'order' COMMENT 'order=原预付；night_overtime=晚接补费',
+    `purpose_wsh` VARCHAR(32) NOT NULL DEFAULT 'order' COMMENT 'order=订单支付',
     `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/success/failed',
     `paid_at_wsh` DATETIME,
     `deleted_wsh` TINYINT DEFAULT 0,
@@ -321,13 +308,13 @@ CREATE TABLE IF NOT EXISTS `payment_wsh` (
     UNIQUE KEY `uk_payment_pay_no` (`pay_no_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Refund Table
 CREATE TABLE IF NOT EXISTS `refund_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT NOT NULL,
     `order_no_wsh` VARCHAR(50) NOT NULL,
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
     `reason_wsh` TEXT,
+    `reject_reason_wsh` VARCHAR(500),
     `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/approved/rejected/completed',
     `order_status_before_refund_wsh` VARCHAR(30),
     `deleted_wsh` TINYINT DEFAULT 0,
@@ -335,7 +322,6 @@ CREATE TABLE IF NOT EXISTS `refund_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Complaint Table
 CREATE TABLE IF NOT EXISTS `complaint_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT,
@@ -350,10 +336,11 @@ CREATE TABLE IF NOT EXISTS `complaint_wsh` (
     `result_wsh` TEXT,
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_complaint_owner_created` (`owner_id_wsh`, `created_at_wsh`),
+    INDEX `idx_complaint_merchant_created` (`merchant_id_wsh`, `created_at_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Chat Message Table
 CREATE TABLE IF NOT EXISTS `chat_message_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `from_user_id_wsh` BIGINT NOT NULL,
@@ -371,7 +358,6 @@ CREATE TABLE IF NOT EXISTS `chat_message_wsh` (
     INDEX `idx_chat_order_pair` (`order_id_wsh`, `from_user_id_wsh`, `to_user_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Favorite Table
 CREATE TABLE IF NOT EXISTS `favorite_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL,
@@ -382,7 +368,6 @@ CREATE TABLE IF NOT EXISTS `favorite_wsh` (
     UNIQUE KEY `uk_user_target` (`user_id_wsh`, `target_id_wsh`, `target_type_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Rating Table
 CREATE TABLE IF NOT EXISTS `rating_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT,
@@ -395,10 +380,10 @@ CREATE TABLE IF NOT EXISTS `rating_wsh` (
     `deleted_wsh` TINYINT DEFAULT 0,
     `reply_wsh` TEXT COMMENT '商家回复',
     `reply_at_wsh` DATETIME COMMENT '回复时间',
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uk_rating_order_user_type` (`order_id_wsh`, `user_id_wsh`, `target_type_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- AI Report Table
 CREATE TABLE IF NOT EXISTS `ai_report_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT NOT NULL,
@@ -410,15 +395,6 @@ CREATE TABLE IF NOT EXISTS `ai_report_wsh` (
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Init Roles
-INSERT IGNORE INTO `role_wsh` (`name_wsh`, `code_wsh`, `description_wsh`) VALUES
-('管理员', 'ADMIN', '系统管理员'),
-('宠物主', 'OWNER', '宠物主人'),
-('寄养员', 'KEEPER', '宠物寄养员'),
-('商家', 'MERCHANT', '商家'),
-('客服', 'CUSTOMER_SERVICE', '客服人员');
-
--- Address Table
 CREATE TABLE IF NOT EXISTS `address_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
@@ -435,12 +411,12 @@ CREATE TABLE IF NOT EXISTS `address_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址';
 
--- Notice / Banner Table
 CREATE TABLE IF NOT EXISTS `notice_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `title_wsh` VARCHAR(200) NOT NULL COMMENT '标题',
     `content_wsh` TEXT COMMENT '内容',
     `type_wsh` VARCHAR(20) DEFAULT 'notice' COMMENT '类型: notice-公告 banner-Banner',
+    `delivery_type_wsh` VARCHAR(50) COMMENT '投递方式(逗号分隔: popup/notification/broadcast)',
     `image_url_wsh` VARCHAR(500) COMMENT '图片URL',
     `link_url_wsh` VARCHAR(500) COMMENT '跳转链接',
     `sort_order_wsh` INT DEFAULT 0 COMMENT '排序',
@@ -460,7 +436,6 @@ CREATE TABLE IF NOT EXISTS `notice_read_wsh` (
     UNIQUE KEY `uk_notice_read_notice_user` (`notice_id_wsh`, `user_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告阅读记录';
 
--- Notification Table
 CREATE TABLE IF NOT EXISTS `notification_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '接收用户ID',
@@ -475,13 +450,14 @@ CREATE TABLE IF NOT EXISTS `notification_wsh` (
     INDEX `idx_notification_read` (`is_read_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知表';
 
--- File Upload Record Table
 CREATE TABLE IF NOT EXISTS `file_record_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `original_name_wsh` VARCHAR(255) COMMENT '原始文件名',
     `object_name_wsh` VARCHAR(500) NOT NULL COMMENT 'MinIO对象名',
     `size_wsh` BIGINT COMMENT '文件大小',
     `content_type_wsh` VARCHAR(100) COMMENT '文件类型',
+    `purpose_wsh` VARCHAR(50),
+    `merchant_id_wsh` BIGINT,
     `user_id_wsh` BIGINT COMMENT '上传用户ID',
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -508,7 +484,6 @@ CREATE TABLE IF NOT EXISTS `qualification_wsh` (
     INDEX `idx_qualification_user` (`user_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资质证明';
 
--- Care Record Table
 CREATE TABLE IF NOT EXISTS `care_record_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_id_wsh` BIGINT NOT NULL COMMENT '订单ID',
@@ -522,7 +497,6 @@ CREATE TABLE IF NOT EXISTS `care_record_wsh` (
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='寄养过程记录';
 
--- Finance: Wallet
 CREATE TABLE IF NOT EXISTS `wallet_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
@@ -535,38 +509,44 @@ CREATE TABLE IF NOT EXISTS `wallet_wsh` (
     UNIQUE KEY `uk_wallet_user` (`user_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户钱包';
 
--- Finance: Wallet Transaction
 CREATE TABLE IF NOT EXISTS `wallet_transaction_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `wallet_id_wsh` BIGINT COMMENT '钱包ID',
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `type_wsh` VARCHAR(32) DEFAULT 'income' COMMENT '流水类型: income/expense/withdraw/refund/payment/recharge/tip/membership_payment/admin_adjust/coupon_subsidy*/{reason}_subsidy（最长 keeper_invalid_subsidy=22，故留 32）',
+    `type_wsh` VARCHAR(32) DEFAULT 'income' COMMENT '流水类型，含充值、扣款、结算、退款与提现',
     `amount_wsh` DECIMAL(12,2) NOT NULL COMMENT '金额',
+    `balance_before_wsh` DECIMAL(12,2) COMMENT 'Balance before change',
     `balance_after_wsh` DECIMAL(12,2) COMMENT '变动后余额',
+    `frozen_before_wsh` DECIMAL(12,2) COMMENT 'Frozen amount before change',
+    `frozen_after_wsh` DECIMAL(12,2) COMMENT 'Frozen amount after change',
+    `direction_wsh` VARCHAR(20) COMMENT 'Ledger direction',
+    `status_wsh` VARCHAR(20) DEFAULT 'success' COMMENT 'Ledger status',
+    `business_type_wsh` VARCHAR(50) COMMENT 'Business type',
+    `business_id_wsh` VARCHAR(100) COMMENT 'Business id',
+    `request_id_wsh` VARCHAR(120) COMMENT 'Idempotency request id',
+    `operator_id_wsh` BIGINT COMMENT '操作人用户ID，仅管理员调账时记录',
     `order_id_wsh` BIGINT COMMENT '关联订单',
     `description_wsh` VARCHAR(500) COMMENT '描述',
     `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE INDEX `uk_wallet_tx_request` (`request_id_wsh`),
+    INDEX `idx_wallet_tx_user` (`user_id_wsh`),
+    INDEX `idx_wallet_tx_business` (`business_type_wsh`, `business_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='钱包流水';
 
--- Finance: Withdrawal
 CREATE TABLE IF NOT EXISTS `withdrawal_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
     `amount_wsh` DECIMAL(12,2) NOT NULL COMMENT '提现金额',
     `fee_wsh` DECIMAL(12,2) DEFAULT 0.00 COMMENT '手续费',
     `actual_amount_wsh` DECIMAL(12,2) COMMENT '实际到账',
-    `bank_name_wsh` VARCHAR(100) COMMENT '银行名称',
-    `bank_card_wsh` VARCHAR(100) COMMENT '银行卡号',
-    `account_name_wsh` VARCHAR(100) COMMENT '持卡人',
-    `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT '状态: pending-待审核 approved-已通过 rejected-已驳回 completed-已完成',
+    `status_wsh` VARCHAR(20) DEFAULT 'completed' COMMENT '站内演示提现',
     `remark_wsh` VARCHAR(500) COMMENT '备注',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='提现记录';
 
--- Ticket System
 CREATE TABLE IF NOT EXISTS `ticket_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `merchant_id_wsh` BIGINT COMMENT 'Merchant ID',
@@ -581,7 +561,10 @@ CREATE TABLE IF NOT EXISTS `ticket_wsh` (
     `assignee_id_wsh` BIGINT COMMENT '处理人ID',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_ticket_user_created` (`user_id_wsh`, `created_at_wsh`),
+    INDEX `idx_ticket_merchant_created` (`merchant_id_wsh`, `created_at_wsh`),
+    INDEX `idx_ticket_assignee_status` (`assignee_id_wsh`, `status_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客服工单';
 
 CREATE TABLE IF NOT EXISTS `merchant_customer_service_wsh` (
@@ -606,11 +589,13 @@ CREATE TABLE IF NOT EXISTS `ticket_message_wsh` (
     `ticket_id_wsh` BIGINT NOT NULL COMMENT '工单ID',
     `user_id_wsh` BIGINT NOT NULL COMMENT '发送人ID',
     `content_wsh` TEXT NOT NULL COMMENT '消息内容',
+    `file_url_wsh` VARCHAR(500) COMMENT '图片附件URL',
+    `is_read_wsh` TINYINT COMMENT '是否已读 0-否 1-是',
     `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_ticket_msg_ticket` (`ticket_id_wsh`, `created_at_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单消息';
 
--- Content Review Table
 CREATE TABLE IF NOT EXISTS `content_review_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `target_type_wsh` VARCHAR(50) NOT NULL COMMENT '目标类型: rating/complaint/chat/等',
@@ -625,18 +610,6 @@ CREATE TABLE IF NOT EXISTS `content_review_wsh` (
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='内容审核';
 
-CREATE TABLE IF NOT EXISTS `tip_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `order_id_wsh` BIGINT NOT NULL COMMENT '订单ID',
-    `from_user_id_wsh` BIGINT NOT NULL COMMENT '打赏用户',
-    `to_user_id_wsh` BIGINT NOT NULL COMMENT '接收用户',
-    `amount_wsh` DECIMAL(10, 2) NOT NULL COMMENT '打赏金额',
-    `message_wsh` VARCHAR(200) COMMENT '打赏留言',
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='打赏记录';
-
--- Membership: Plan
 CREATE TABLE IF NOT EXISTS `member_plan_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `code_wsh` VARCHAR(50) NOT NULL COMMENT '套餐编码',
@@ -644,9 +617,8 @@ CREATE TABLE IF NOT EXISTS `member_plan_wsh` (
     `level_wsh` INT NOT NULL DEFAULT 1 COMMENT '会员等级',
     `price_wsh` DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '套餐价格',
     `duration_days_wsh` INT NOT NULL COMMENT '有效天数',
-    `discount_rate_wsh` DECIMAL(5,2) DEFAULT 1.00 COMMENT '订单折扣率',
-    `monthly_coupon_config_wsh` TEXT COMMENT '月度券包配置JSON',
-    `benefit_config_wsh` TEXT COMMENT '权益配置JSON',
+    `coupon_template_id_wsh` BIGINT NOT NULL COMMENT '会员专用满减券模板',
+    `coupon_count_wsh` TINYINT NOT NULL DEFAULT 1 COMMENT '每次开通或续费赠送 1 或 2 张',
     `status_wsh` TINYINT DEFAULT 1 COMMENT '0-禁用 1-启用',
     `sort_order_wsh` INT DEFAULT 0 COMMENT '排序',
     `remark_wsh` VARCHAR(500) COMMENT '备注',
@@ -657,7 +629,6 @@ CREATE TABLE IF NOT EXISTS `member_plan_wsh` (
     INDEX `idx_member_plan_status` (`status_wsh`, `level_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员套餐';
 
--- Membership: Current user state
 CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
@@ -667,10 +638,8 @@ CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     `status_wsh` VARCHAR(20) DEFAULT 'inactive' COMMENT 'inactive/active/expired/cancelled',
     `started_at_wsh` DATETIME COMMENT '生效时间',
     `expires_at_wsh` DATETIME COMMENT '到期时间',
-    `auto_renew_wsh` TINYINT DEFAULT 0 COMMENT '是否自动续费',
     `source_wsh` VARCHAR(30) DEFAULT 'purchase' COMMENT '来源',
     `last_order_id_wsh` BIGINT COMMENT '最近会员订单ID',
-    `benefit_snapshot_wsh` TEXT COMMENT '当前权益快照JSON',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -679,7 +648,6 @@ CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     INDEX `idx_user_membership_plan` (`plan_id_wsh`, `status_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户当前会员状态';
 
--- Membership: Purchase and renewal order
 CREATE TABLE IF NOT EXISTS `membership_order_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `order_no_wsh` VARCHAR(50) NOT NULL COMMENT '会员订单号',
@@ -703,46 +671,6 @@ CREATE TABLE IF NOT EXISTS `membership_order_wsh` (
     INDEX `idx_membership_order_user_status` (`user_id_wsh`, `status_wsh`),
     INDEX `idx_membership_order_plan` (`plan_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员购买与续费订单';
-
--- Membership: Benefit usage ledger
-CREATE TABLE IF NOT EXISTS `membership_benefit_usage_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `membership_id_wsh` BIGINT COMMENT '用户会员ID',
-    `plan_id_wsh` BIGINT COMMENT '套餐ID',
-    `benefit_type_wsh` VARCHAR(30) NOT NULL COMMENT 'discount/coupon/free_service等',
-    `benefit_code_wsh` VARCHAR(50) COMMENT '权益编码',
-    `business_type_wsh` VARCHAR(50) COMMENT '业务类型',
-    `business_id_wsh` VARCHAR(100) COMMENT '业务ID',
-    `amount_wsh` DECIMAL(10,2) DEFAULT 0.00 COMMENT '权益金额',
-    `quantity_wsh` INT DEFAULT 1 COMMENT '使用数量',
-    `usage_status_wsh` VARCHAR(20) DEFAULT 'used' COMMENT 'locked/used/released',
-    `request_id_wsh` VARCHAR(120) COMMENT '幂等请求ID',
-    `usage_snapshot_wsh` TEXT COMMENT '使用快照JSON',
-    `used_at_wsh` DATETIME COMMENT '使用时间',
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_membership_usage_request` (`request_id_wsh`),
-    INDEX `idx_membership_usage_user_type` (`user_id_wsh`, `benefit_type_wsh`),
-    INDEX `idx_membership_usage_business` (`business_type_wsh`, `business_id_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员权益使用记录';
-
--- Membership: Lifecycle event log
-CREATE TABLE IF NOT EXISTS `membership_event_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `membership_id_wsh` BIGINT COMMENT '用户会员ID',
-    `membership_order_id_wsh` BIGINT COMMENT '会员订单ID',
-    `event_type_wsh` VARCHAR(50) NOT NULL COMMENT '事件类型',
-    `event_status_wsh` VARCHAR(20) DEFAULT 'success' COMMENT '事件状态',
-    `operator_id_wsh` BIGINT COMMENT '操作人',
-    `message_wsh` VARCHAR(500) COMMENT '事件说明',
-    `event_snapshot_wsh` TEXT COMMENT '事件快照JSON',
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_membership_event_user` (`user_id_wsh`, `created_at_wsh`),
-    INDEX `idx_membership_event_membership` (`membership_id_wsh`),
-    INDEX `idx_membership_event_order` (`membership_order_id_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员生命周期事件';
 
 CREATE TABLE IF NOT EXISTS `keeper_attendance_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -769,48 +697,6 @@ CREATE TABLE IF NOT EXISTS `keeper_attendance_wsh` (
     INDEX `idx_open_shift` (`keeper_id_wsh`, `check_out_at_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='keeper attendance';
 
-CREATE TABLE IF NOT EXISTS `keeper_leave_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `keeper_id_wsh` BIGINT NOT NULL,
-    `merchant_id_wsh` BIGINT NOT NULL,
-    `start_date_wsh` DATE NOT NULL,
-    `end_date_wsh` DATE NOT NULL,
-    `reason_wsh` VARCHAR(500),
-    `created_by_wsh` BIGINT,
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_keeper_range` (`keeper_id_wsh`, `start_date_wsh`, `end_date_wsh`),
-    INDEX `idx_merchant_range` (`merchant_id_wsh`, `start_date_wsh`, `end_date_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='keeper leave';
-
--- Finance ledger compatibility. Keep this block near the end so older table
--- definitions above are upgraded without introducing a separate heavy ledger.
--- 注意：MySQL 8.0 不支持 ADD COLUMN IF NOT EXISTS（MariaDB 语法），此处使用标准写法。
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `balance_before_wsh` DECIMAL(12,2) COMMENT 'Balance before change' AFTER `amount_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `frozen_before_wsh` DECIMAL(12,2) COMMENT 'Frozen amount before change' AFTER `balance_after_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `frozen_after_wsh` DECIMAL(12,2) COMMENT 'Frozen amount after change' AFTER `frozen_before_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `direction_wsh` VARCHAR(20) COMMENT 'Ledger direction' AFTER `frozen_after_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `status_wsh` VARCHAR(20) DEFAULT 'success' COMMENT 'Ledger status' AFTER `direction_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `business_type_wsh` VARCHAR(50) COMMENT 'Business type' AFTER `status_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `business_id_wsh` VARCHAR(100) COMMENT 'Business id' AFTER `business_type_wsh`;
-ALTER TABLE wallet_transaction_wsh ADD COLUMN `request_id_wsh` VARCHAR(120) COMMENT 'Idempotency request id' AFTER `business_id_wsh`;
--- refund_wsh.order_status_before_refund_wsh 已在建表语句中定义，这里不再重复 ADD（重复会中断空库初始化）
-
-ALTER TABLE wallet_transaction_wsh ADD UNIQUE INDEX `uk_wallet_tx_request` (`request_id_wsh`);
-ALTER TABLE wallet_transaction_wsh ADD INDEX `idx_wallet_tx_user` (`user_id_wsh`);
-ALTER TABLE wallet_transaction_wsh ADD INDEX `idx_wallet_tx_business` (`business_type_wsh`, `business_id_wsh`);
-
--- ============================================================================
--- 2026-10-09 对齐补丁：与真实运行库（本地 docker pet_service）结构保持一致
--- 背景：部分功能表与实体字段此前未同步进本脚本，导致数据库缺表缺列，
---       对应接口运行时抛 Unknown column / Table doesn't exist，返回 500。
--- 本次按真实库补齐：5 张功能表 + 5 处缺失列。
--- 注意：本脚本仅在数据库首次初始化时执行（docker-entrypoint-initdb.d），
---       对已存在的库请手工执行本段。
--- ============================================================================
-
--- ---------- 1) 补齐此前遗漏的功能表 ----------
 CREATE TABLE IF NOT EXISTS `operation_log_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT COMMENT '用户ID',
@@ -871,44 +757,6 @@ CREATE TABLE IF NOT EXISTS `ai_chat_history_wsh` (
     INDEX `idx_aichat_user_session` (`user_id_wsh`, `session_id_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI 聊天记录';
 
--- 智能下单多轮会话状态：一行一个会话，state_json_wsh 存完整结构化状态（意图/方案/状态/日志）
--- 空会话不入库：首条消息处理成功后才会插入本表
-CREATE TABLE IF NOT EXISTS `agent_session_wsh` (
-    `session_id_wsh` VARCHAR(64) NOT NULL COMMENT '会话ID（复用 ai_chat_history_wsh.session_id_wsh）',
-    `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `title_wsh` VARCHAR(200) COMMENT '会话标题（首条用户输入截断）',
-    `state_json_wsh` TEXT COMMENT '结构化会话状态 JSON',
-    `status_wsh` VARCHAR(20) NOT NULL DEFAULT 'COLLECTING' COMMENT 'COLLECTING/AWAIT_CONFIRM/CONFIRMED',
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (`session_id_wsh`),
-    INDEX `idx_agent_session_user` (`user_id_wsh`, `updated_at_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能下单会话状态';
-
--- ---------- 2) 补齐此前遗漏的列 ----------
-ALTER TABLE `notice_wsh` ADD COLUMN `delivery_type_wsh` VARCHAR(50) COMMENT '投递方式(逗号分隔: popup/notification/broadcast)' AFTER `type_wsh`;
-ALTER TABLE `keeper_leave_wsh` ADD COLUMN `status_wsh` VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT '审批状态 pending/approved/rejected' AFTER `reason_wsh`;
-ALTER TABLE `ticket_message_wsh` ADD COLUMN `file_url_wsh` VARCHAR(500) COMMENT '图片附件URL' AFTER `content_wsh`;
-ALTER TABLE `ticket_message_wsh` ADD COLUMN `is_read_wsh` TINYINT COMMENT '是否已读 0-否 1-是' AFTER `file_url_wsh`;
-ALTER TABLE `wallet_transaction_wsh` ADD COLUMN `operator_id_wsh` BIGINT COMMENT '操作人用户ID，仅管理员调账时记录' AFTER `request_id_wsh`;
-
--- ===========================================================================
--- 迁移台账 + v6 商品媒体表基线
---
--- 为什么必须放在初始化脚本里：
---   ProductMediaMigrationReadiness 在 MySQL 环境下断言
---   「migration_ledger_wsh 记录了 v6_service_product_media」且「pet_service_media_wsh 存在」，
---   任一不满足即抛 IllegalStateException 阻止启动（有意的 fail-fast）。
---   本文件是 compose 挂载的唯一初始化脚本，它必须自带这两个对象的最终结构，
---   否则全新环境初始化后后端必然启动失败。
---
--- 幂等性：
---   CREATE TABLE IF NOT EXISTS + INSERT IGNORE，重复执行不会报错、不会覆盖已有台账记录。
---   注意 MySQL 的 docker-entrypoint-initdb.d 只在数据目录为空时执行，
---   因此本段对已存在的数据库不会产生任何影响。
--- ===========================================================================
-
--- 数据库迁移台账：一行一个已应用的迁移版本
 CREATE TABLE IF NOT EXISTS `migration_ledger_wsh` (
     `version_wsh` VARCHAR(100) NOT NULL COMMENT '迁移版本号',
     `applied_at_wsh` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '应用时间',
@@ -916,7 +764,6 @@ CREATE TABLE IF NOT EXISTS `migration_ledger_wsh` (
     PRIMARY KEY (`version_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据库迁移台账';
 
--- 服务产品图片表（v6 迁移的结构结果）
 CREATE TABLE IF NOT EXISTS `pet_service_media_wsh` (
     `id_wsh` BIGINT NOT NULL AUTO_INCREMENT COMMENT '图片ID',
     `service_id_wsh` BIGINT NOT NULL COMMENT '服务产品ID(pet_service_wsh.id_wsh)',
@@ -931,16 +778,6 @@ CREATE TABLE IF NOT EXISTS `pet_service_media_wsh` (
     KEY `idx_media_file` (`file_id_wsh`) COMMENT '文件索引'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服务产品图片表';
 
--- 台账基线：本脚本已直接建出 v6 的最终结构，等价于 v6 迁移已应用。
--- 只记录代码真正断言的这一个版本，不虚构其他迁移已应用。
-INSERT IGNORE INTO `migration_ledger_wsh` (`version_wsh`, `summary_wsh`)
-VALUES ('v6_service_product_media', '服务产品媒体表与迁移台账基线（由 schema.sql 初始化脚本直接建出）');
-
--- ---------------------------------------------------------------------------
--- MQ 消费幂等台账
--- 消费端「先写通知、再 basicAck」，进程若在两步之间崩溃，Broker 会重投消息导致通知重复。
--- (consumer_wsh, event_key_wsh) 唯一，抢占成功才处理，冲突即视为重复消费。
--- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `mq_consume_log_wsh` (
     `id_wsh` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `consumer_wsh` VARCHAR(64) NOT NULL COMMENT '消费者标识，如 complaint-process',
@@ -949,3 +786,13 @@ CREATE TABLE IF NOT EXISTS `mq_consume_log_wsh` (
     PRIMARY KEY (`id_wsh`),
     UNIQUE KEY `uk_consumer_event` (`consumer_wsh`, `event_key_wsh`) COMMENT '同一消费者同一事件只处理一次'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='MQ 消费幂等台账';
+
+INSERT IGNORE INTO `role_wsh` (`name_wsh`, `code_wsh`, `description_wsh`) VALUES
+('管理员', 'ADMIN', '系统管理员'),
+('宠物主', 'OWNER', '宠物主人'),
+('寄养员', 'KEEPER', '宠物寄养员'),
+('商家', 'MERCHANT', '商家'),
+('客服', 'CUSTOMER_SERVICE', '客服人员');
+
+INSERT IGNORE INTO `migration_ledger_wsh` (`version_wsh`, `summary_wsh`)
+VALUES ('v6_service_product_media', '服务产品媒体表与迁移台账基线（由 schema.sql 初始化脚本直接建出）');

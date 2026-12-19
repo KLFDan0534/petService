@@ -85,7 +85,7 @@ public class ProductMediaMigrationReadiness implements ApplicationRunner {
                     "Product media migration is missing on MySQL (" + productName + "): "
                             + "expected migration version '" + requiredVersion + "' recorded in "
                             + "migration_ledger_wsh and table pet_service_media_wsh. "
-                            + "Run the v6 建表语句（见 docs/database/full-schema.sql 中的 pet_service_media_wsh / 迁移台账）并更新台账 "
+                            + "Run the v6 建表语句（见 pet-admin/src/main/resources/db/schema.sql 中的 pet_service_media_wsh / 迁移台账）并更新台账 "
                             + "as an explicit deployment step before starting the application.");
         }
         log.info("商品媒体迁移就绪检查通过: 已存在版本 {}", requiredVersion);

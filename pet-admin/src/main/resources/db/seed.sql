@@ -4,7 +4,8 @@ INSERT IGNORE INTO `role_wsh` (`id_wsh`, `name_wsh`, `code_wsh`, `description_ws
 (1, '系统管理员', 'ADMIN', '系统管理员'),
 (2, '宠物主人', 'OWNER', '宠物主人'),
 (3, '上门喂养', 'KEEPER', '上门喂养/遛狗人员'),
-(4, '商家', 'MERCHANT', '商家/店铺');
+(4, '商家', 'MERCHANT', '商家/店铺'),
+(5, '客服', 'CUSTOMER_SERVICE', '客服人员');
 
 INSERT IGNORE INTO `user_wsh` (`id_wsh`, `username_wsh`, `password_wsh`, `nickname_wsh`, `phone_wsh`, `email_wsh`, `address_wsh`, `latitude_wsh`, `longitude_wsh`, `status_wsh`) VALUES
 (1, 'admin', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Admin', '13800000001', 'admin@pet.com', 'Beijing', 39.9042, 116.4074, 1),
@@ -75,11 +76,11 @@ INSERT IGNORE INTO `pet_service_wsh` (`id_wsh`, `merchant_id_wsh`, `name_wsh`, `
 (6, 1, '常规体检', 'MEDICAL_CHECKUP', 51, '专业宠物医疗护理服务，含定期体检、疫苗注射、驱虫护理、伤口处理、术后护理，合作宠物医院医生上门服务', 180.00, 'session', 60, 'slot', 'http://localhost/minio/pet-service/services/b4cb1d2d-85e0-4e95-b93d-ff014c9bf01f.jpg,http://localhost/minio/pet-service/services/e37e4399-42c0-4b79-9412-4e82f3f7ed2c.jpg', 1);
 
 -- 历史演示订单（按夜口径）：夜数 = quantity_wsh，离店日 = 入住日 + 夜数，金额保持原值不重算。
--- ORDDEMO20260601 06-01 14:00 → 06-04 14:30，3 夜，450 = 150×3（已完成，14:30 免费截止内接走）
+-- ORDDEMO20260601 06-01 14:00 → 06-04 14:30，3 夜，450 = 150×3（已完成，14:30 接走）
 -- ORDDEMO20260610 06-10 14:00 → 06-12 14:30，2 夜，240 = 120×2（已支付，待接收）
-INSERT IGNORE INTO `pet_order_wsh` (`id_wsh`, `order_no_wsh`, `owner_id_wsh`, `pet_id_wsh`, `keeper_id_wsh`, `merchant_id_wsh`, `service_id_wsh`, `start_date_wsh`, `end_date_wsh`, `billing_unit_wsh`, `quantity_wsh`, `unit_price_wsh`, `duration_minutes_wsh`, `delivery_time_wsh`, `receiver_available_start_wsh`, `receiver_available_end_wsh`, `pickup_time_wsh`, `handover_code_wsh`, `pickup_code_wsh`, `checkout_confirmed_at_wsh`, `overtime_hours_wsh`, `overtime_amount_wsh`, `total_amount_wsh`, `discount_wsh`, `final_amount_wsh`, `status_wsh`, `completed_at_wsh`) VALUES
-(1, 'ORDDEMO20260601', 2, 1, 1, 1, 1, '2026-06-01', '2026-06-04', 'night', 3, 150.00, 1440, '2026-06-01 14:00:00', '2026-06-01 14:00:00', '2026-06-01 14:30:00', '2026-06-04 14:30:00', '5182', '3067', '2026-06-04 14:30:00', 0, 0.00, 450.00, 50.00, 400.00, 'completed', '2026-06-04 14:30:00'),
-(2, 'ORDDEMO20260610', 2, 2, 2, 1, 1, '2026-06-10', '2026-06-12', 'night', 2, 120.00, 1440, '2026-06-10 14:00:00', '2026-06-10 14:00:00', '2026-06-10 14:30:00', '2026-06-12 14:30:00', '7429', '0815', NULL, 0, 0.00, 240.00, 0.00, 240.00, 'paid', NULL);
+INSERT IGNORE INTO `pet_order_wsh` (`id_wsh`, `order_no_wsh`, `owner_id_wsh`, `pet_id_wsh`, `keeper_id_wsh`, `merchant_id_wsh`, `service_id_wsh`, `start_date_wsh`, `end_date_wsh`, `billing_unit_wsh`, `quantity_wsh`, `unit_price_wsh`, `duration_minutes_wsh`, `delivery_time_wsh`, `receiver_available_start_wsh`, `receiver_available_end_wsh`, `pickup_time_wsh`, `handover_code_wsh`, `pickup_code_wsh`, `checkout_confirmed_at_wsh`, `total_amount_wsh`, `discount_wsh`, `final_amount_wsh`, `status_wsh`, `completed_at_wsh`) VALUES
+(1, 'ORDDEMO20260601', 2, 1, 1, 1, 1, '2026-06-01', '2026-06-04', 'night', 3, 150.00, 1440, '2026-06-01 14:00:00', '2026-06-01 14:00:00', '2026-06-01 14:30:00', '2026-06-04 14:30:00', '5182', '3067', '2026-06-04 14:30:00', 450.00, 50.00, 400.00, 'completed', '2026-06-04 14:30:00'),
+(2, 'ORDDEMO20260610', 2, 2, 2, 1, 1, '2026-06-10', '2026-06-12', 'night', 2, 120.00, 1440, '2026-06-10 14:00:00', '2026-06-10 14:00:00', '2026-06-10 14:30:00', '2026-06-12 14:30:00', '7429', '0815', NULL, 240.00, 0.00, 240.00, 'paid', NULL);
 
 INSERT IGNORE INTO `payment_wsh` (`id_wsh`, `order_id_wsh`, `order_no_wsh`, `pay_no_wsh`, `amount_wsh`, `method_wsh`, `purpose_wsh`, `status_wsh`, `paid_at_wsh`) VALUES
 (1, 1, 'ORDDEMO20260601', 'PAYDEMO00000001', 400.00, 'wechat', 'order', 'success', NOW()),
@@ -92,9 +93,22 @@ INSERT IGNORE INTO `rating_wsh` (`id_wsh`, `order_id_wsh`, `user_id_wsh`, `targe
 -- Admin test pet & orders（按夜口径：quantity_wsh 即夜数，离店日 = 入住日 + 夜数）
 INSERT IGNORE INTO `pet_wsh` (`id_wsh`, `owner_id_wsh`, `name_wsh`, `type_wsh`, `breed_wsh`, `age_wsh`, `weight_wsh`, `gender_wsh`, `sterilized_wsh`, `vaccinated_wsh`, `description_wsh`) VALUES
 (3, 1, 'AdminPet', '狗', '泰迪', 2, 6.0, 1, 1, 1, 'Admin测试用宠物');
-INSERT IGNORE INTO `pet_order_wsh` (`id_wsh`, `order_no_wsh`, `owner_id_wsh`, `pet_id_wsh`, `keeper_id_wsh`, `merchant_id_wsh`, `service_id_wsh`, `start_date_wsh`, `end_date_wsh`, `billing_unit_wsh`, `quantity_wsh`, `unit_price_wsh`, `duration_minutes_wsh`, `delivery_time_wsh`, `receiver_available_start_wsh`, `receiver_available_end_wsh`, `pickup_time_wsh`, `handover_code_wsh`, `pickup_code_wsh`, `overtime_hours_wsh`, `overtime_amount_wsh`, `total_amount_wsh`, `final_amount_wsh`, `status_wsh`) VALUES
-(3, 'ORD_ADMIN_PENDING',  1, 3, 1, 1, 1, CURDATE() + 1, CURDATE() + 3, 'night', 2, 150.00, 1440, TIMESTAMP(CURDATE() + 1, '14:00:00'), TIMESTAMP(CURDATE() + 1, '14:00:00'), TIMESTAMP(CURDATE() + 1, '14:30:00'), TIMESTAMP(CURDATE() + 3, '14:30:00'), '2143', '9081', 0, 0.00, 300.00, 300.00, 'pending'),
-(4, 'ORD_ADMIN_PAID',     1, 3, 1, 1, 1, CURDATE() + 2, CURDATE() + 6, 'night', 4, 150.00, 1440, TIMESTAMP(CURDATE() + 2, '14:00:00'), TIMESTAMP(CURDATE() + 2, '14:00:00'), TIMESTAMP(CURDATE() + 2, '14:30:00'), TIMESTAMP(CURDATE() + 6, '14:30:00'), '5521', '6634', 0, 0.00, 600.00, 600.00, 'paid'),
-(5, 'ORD_ADMIN_CONFIRMED',1, 3, 1, 1, 1, CURDATE() + 3, CURDATE() + 5, 'night', 2, 150.00, 1440, TIMESTAMP(CURDATE() + 3, '14:00:00'), TIMESTAMP(CURDATE() + 3, '14:00:00'), TIMESTAMP(CURDATE() + 3, '14:30:00'), TIMESTAMP(CURDATE() + 5, '14:30:00'), '8874', '1207', 0, 0.00, 300.00, 300.00, 'confirmed'),
-(6, 'ORD_ADMIN_INPROGRESS',1, 3, 1, 1, 1, CURDATE(),              CURDATE() + 3, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:30:00'), TIMESTAMP(CURDATE() + 3, '14:30:00'), '3390', '0452', 0, 0.00, 450.00, 450.00, 'in_progress'),
-(7, 'ORD_ADMIN_COMPLETED', 1, 3, 1, 1, 1, CURDATE() - 5, CURDATE() - 2, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE() - 5, '14:00:00'), TIMESTAMP(CURDATE() - 5, '14:00:00'), TIMESTAMP(CURDATE() - 5, '14:30:00'), TIMESTAMP(CURDATE() - 2, '14:30:00'), '6718', '7730', 0, 0.00, 450.00, 450.00, 'completed');
+INSERT IGNORE INTO `pet_order_wsh` (`id_wsh`, `order_no_wsh`, `owner_id_wsh`, `pet_id_wsh`, `keeper_id_wsh`, `merchant_id_wsh`, `service_id_wsh`, `start_date_wsh`, `end_date_wsh`, `billing_unit_wsh`, `quantity_wsh`, `unit_price_wsh`, `duration_minutes_wsh`, `delivery_time_wsh`, `receiver_available_start_wsh`, `receiver_available_end_wsh`, `pickup_time_wsh`, `handover_code_wsh`, `pickup_code_wsh`, `total_amount_wsh`, `final_amount_wsh`, `status_wsh`) VALUES
+(3, 'ORD_ADMIN_PENDING',  1, 3, 1, 1, 1, CURDATE() + INTERVAL 1 DAY, CURDATE() + INTERVAL 3 DAY, 'night', 2, 150.00, 1440, TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '14:30:00'), TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '14:30:00'), '2143', '9081', 300.00, 300.00, 'pending'),
+(4, 'ORD_ADMIN_PAID',     1, 3, 1, 1, 1, CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 6 DAY, 'night', 4, 150.00, 1440, TIMESTAMP(CURDATE() + INTERVAL 2 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 2 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 2 DAY, '14:30:00'), TIMESTAMP(CURDATE() + INTERVAL 6 DAY, '14:30:00'), '5521', '6634', 600.00, 600.00, 'paid'),
+(5, 'ORD_ADMIN_CONFIRMED',1, 3, 1, 1, 1, CURDATE() + INTERVAL 3 DAY, CURDATE() + INTERVAL 5 DAY, 'night', 2, 150.00, 1440, TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '14:00:00'), TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '14:30:00'), TIMESTAMP(CURDATE() + INTERVAL 5 DAY, '14:30:00'), '8874', '1207', 300.00, 300.00, 'confirmed'),
+(6, 'ORD_ADMIN_INPROGRESS',1, 3, 1, 1, 1, CURDATE(),              CURDATE() + INTERVAL 3 DAY, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:00:00'), TIMESTAMP(CURDATE(), '14:30:00'), TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '14:30:00'), '3390', '0452', 450.00, 450.00, 'in_progress'),
+(7, 'ORD_ADMIN_COMPLETED', 1, 3, 1, 1, 1, CURDATE() - INTERVAL 5 DAY, CURDATE() - INTERVAL 2 DAY, 'night', 3, 150.00, 1440, TIMESTAMP(CURDATE() - INTERVAL 5 DAY, '14:00:00'), TIMESTAMP(CURDATE() - INTERVAL 5 DAY, '14:00:00'), TIMESTAMP(CURDATE() - INTERVAL 5 DAY, '14:30:00'), TIMESTAMP(CURDATE() - INTERVAL 2 DAY, '14:30:00'), '6718', '7730', 450.00, 450.00, 'completed');
+
+-- 开通/续费时赠送专用满减券，普通用户不能直接领取。
+INSERT IGNORE INTO `coupon_template_wsh`
+    (`id_wsh`, `name_wsh`, `type_wsh`, `threshold_amount_wsh`, `discount_amount_wsh`, `total_quantity_wsh`,
+     `per_user_limit_wsh`, `valid_from_wsh`, `valid_to_wsh`, `scope_type_wsh`)
+VALUES (1, '会员满减券', 'amount', 100, 10, 0, 2, '2020-01-01', '2099-12-31', 'membership');
+
+INSERT IGNORE INTO `member_plan_wsh`
+    (`code_wsh`, `name_wsh`, `level_wsh`, `price_wsh`, `duration_days_wsh`, `coupon_template_id_wsh`, `coupon_count_wsh`)
+SELECT p.code, p.name, p.level_no, p.price, p.days_count, t.id_wsh, p.coupons
+FROM (SELECT 'MONTH' code, '月度会员' name, 1 level_no, 19.90 price, 30 days_count, 1 coupons
+      UNION ALL SELECT 'QUARTER', '季度会员', 2, 49.90, 90, 2) p
+JOIN coupon_template_wsh t ON t.id_wsh = 1 AND t.scope_type_wsh = 'membership';
