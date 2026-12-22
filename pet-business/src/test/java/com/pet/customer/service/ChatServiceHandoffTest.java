@@ -159,7 +159,7 @@ class ChatServiceHandoffTest {
         when(merchantCustomerServiceService.getApprovedCsUserIds(30L)).thenReturn(Set.of(40L));
         when(chatEventBroadcaster.isOnline(40L)).thenReturn(true);
         when(userMapper.selectById(40L)).thenReturn(user(40L, "客服丙"));
-        String longLine = "用户：" + "很长的原文".repeat(600);
+        String longLine = "用户：" + "文".repeat(1999 - "【AI 对话记录】\n用户：".length()) + "🐾" + "很长的原文".repeat(200);
 
         service.handoffFromAi(10L, 30L, List.of(longLine));
 
@@ -168,6 +168,7 @@ class ChatServiceHandoffTest {
         List<String> chunks = new ArrayList<>();
         for (ChatMessage message : captor.getAllValues()) {
             assertTrue(message.getContent_wsh().length() <= 2000);
+            assertTrue(java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(message.getContent_wsh()));
             chunks.add(message.getContent_wsh());
         }
         assertEquals("【AI 对话记录】\n" + longLine, String.join("", chunks));

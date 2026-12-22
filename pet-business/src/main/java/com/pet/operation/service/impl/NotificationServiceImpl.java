@@ -3,6 +3,7 @@ package com.pet.operation.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.StatusCode;
 import com.pet.operation.entity.Notice;
@@ -169,7 +170,7 @@ public class NotificationServiceImpl implements NotificationService {
         log.info("create() 被调用");
         notification.setIs_read_wsh(0);
         notificationMapper.insert(notification);
-        notificationBroadcaster.broadcast(notification.getUser_id_wsh(), notification);
+        AfterCommit.run(() -> notificationBroadcaster.broadcast(notification.getUser_id_wsh(), notification));
         return notification;
     }
 

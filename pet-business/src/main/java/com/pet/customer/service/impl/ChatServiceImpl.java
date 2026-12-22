@@ -314,12 +314,9 @@ public class ChatServiceImpl implements ChatService {
             chatMessageMapper.insert(message);
             saved.add(toDTO(message));
         }
-        AfterCommit.run(() -> {
-            for (ChatMessageDTO dto : saved) {
-                chatEventBroadcaster.broadcastMessage(dto);
-            }
-            notifyHandoffAgent(agentId, userId);
-        });
+        // 站内通知和聊天记录一起提交，提交后只做实时推送。
+        notifyHandoffAgent(agentId, userId);
+        AfterCommit.run(() -> saved.forEach(chatEventBroadcaster::broadcastMessage));
 
         ChatAgentAssignDTO dto = new ChatAgentAssignDTO();
         dto.setUser_id_wsh(agentId);
@@ -329,18 +326,14 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private void notifyHandoffAgent(Long agentId, Long userId) {
-        try {
-            Notification notification = new Notification();
-            notification.setUser_id_wsh(agentId);
-            notification.setTitle_wsh("AI转人工待接待");
-            notification.setContent_wsh("用户已将AI对话转接给您，请及时回复。");
-            notification.setType_wsh("chat");
-            notification.setRelated_id_wsh(userId);
-            notification.setIs_read_wsh(0);
-            notificationService.create(notification);
-        } catch (Exception e) {
-            log.warn("发送AI转人工通知失败: agentId={}, userId={}", agentId, userId, e);
-        }
+        Notification notification = new Notification();
+        notification.setUser_id_wsh(agentId);
+        notification.setTitle_wsh("AI转人工待接待");
+        notification.setContent_wsh("用户已将AI对话转接给您，请及时回复。");
+        notification.setType_wsh("chat");
+        notification.setRelated_id_wsh(userId);
+        notification.setIs_read_wsh(0);
+        notificationService.create(notification);
     }
 
     private List<String> splitContext(String text, int maxLength) {
@@ -349,6 +342,7 @@ public class ChatServiceImpl implements ChatService {
         while (start < text.length()) {
             int end = Math.min(start + maxLength, text.length());
             if (end < text.length()) {
+                if (Character.isHighSurrogate(text.charAt(end - 1))) end--;
                 int newline = text.lastIndexOf('\n', end - 1);
                 if (newline > start && newline - start >= maxLength / 2) {
                     end = newline + 1;
