@@ -2,6 +2,7 @@ package com.pet.membership.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.BusinessException;
+import com.pet.system.service.UserService;
 import com.pet.finance.service.AccountingService;
 import com.pet.membership.dto.MembershipOrderCreateRequestDTO;
 import com.pet.membership.dto.MembershipOrderDTO;
@@ -50,6 +51,7 @@ class MembershipOrderServiceImplTest {
     @Mock private UserMembershipMapper userMembershipMapper;
     @Mock private CouponService couponService;
     @Mock private AccountingService accountingService;
+    @Mock private UserService userService;
 
     private MembershipOrderServiceImpl service;
 
@@ -61,7 +63,7 @@ class MembershipOrderServiceImplTest {
                 userMembershipMapper,
                 couponService,
                 accountingService,
-                new ObjectMapper());
+                userService, new ObjectMapper());
     }
 
     @Test
@@ -289,6 +291,16 @@ class MembershipOrderServiceImplTest {
     }
 
     @Test
+    void incorrectPasswordDoesNotActivateOrDebit() {
+        MembershipOrder existing = existingOrder(7L, "pending");
+        when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
+        org.mockito.Mockito.doThrow(new BusinessException("支付密码错误")).when(userService).verifyPaymentPassword(7L, "000000");
+        assertThrows(BusinessException.class, () -> service.payOrder(7L, existing.getOrder_no_wsh(), "000000"));
+        verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
+        verifyNoInteractions(accountingService, userMembershipMapper, couponService);
+    }
+
+    @Test
     void payPendingOrderActivatesMembership() {
         MembershipOrder existing = existingOrder(7L, "pending");
         when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
@@ -302,7 +314,7 @@ class MembershipOrderServiceImplTest {
             return 1;
         });
 
-        MembershipOrderDTO dto = service.payOrder(7L, existing.getOrder_no_wsh());
+        MembershipOrderDTO dto = service.payOrder(7L, existing.getOrder_no_wsh(), "012345");
 
         assertEquals("paid", dto.getStatus_wsh());
         ArgumentCaptor<MembershipOrder> orderCaptor = ArgumentCaptor.forClass(MembershipOrder.class);
@@ -333,7 +345,7 @@ class MembershipOrderServiceImplTest {
         existing.setPay_method_wsh("wechat");
         when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
 
-        assertThrows(BusinessException.class, () -> service.payOrder(7L, existing.getOrder_no_wsh()));
+        assertThrows(BusinessException.class, () -> service.payOrder(7L, existing.getOrder_no_wsh(), "012345"));
 
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
         verifyNoInteractions(accountingService, userMembershipMapper, memberPlanMapper, couponService);
@@ -344,7 +356,7 @@ class MembershipOrderServiceImplTest {
         MembershipOrder existing = existingOrder(7L, "paid");
         when(membershipOrderMapper.selectOne(any())).thenReturn(existing);
 
-        MembershipOrderDTO dto = service.payOrder(7L, existing.getOrder_no_wsh());
+        MembershipOrderDTO dto = service.payOrder(7L, existing.getOrder_no_wsh(), "012345");
 
         assertEquals("paid", dto.getStatus_wsh());
         verify(membershipOrderMapper, never()).update(any(MembershipOrder.class), any());
@@ -364,7 +376,7 @@ class MembershipOrderServiceImplTest {
         when(userMembershipMapper.selectOne(any())).thenReturn(membership);
         when(memberPlanMapper.selectById(8L)).thenReturn(activePlan());
 
-        service.payOrder(7L, existing.getOrder_no_wsh());
+        service.payOrder(7L, existing.getOrder_no_wsh(), "012345");
 
         ArgumentCaptor<UserMembership> membershipCaptor = ArgumentCaptor.forClass(UserMembership.class);
         verify(userMembershipMapper).updateById(membershipCaptor.capture());
@@ -393,7 +405,7 @@ class MembershipOrderServiceImplTest {
         when(memberPlanMapper.selectById(8L)).thenReturn(activePlan());
 
         LocalDateTime before = LocalDateTime.now();
-        service.payOrder(7L, existing.getOrder_no_wsh());
+        service.payOrder(7L, existing.getOrder_no_wsh(), "012345");
 
         ArgumentCaptor<UserMembership> membershipCaptor = ArgumentCaptor.forClass(UserMembership.class);
         verify(userMembershipMapper).updateById(membershipCaptor.capture());
@@ -454,11 +466,11 @@ class MembershipOrderServiceImplTest {
         try {
             Future<?> firstPay = executor.submit(() -> {
                 await(start);
-                service.payOrder(7L, "MO-CONCURRENT-1");
+                service.payOrder(7L, "MO-CONCURRENT-1", "012345");
             });
             Future<?> secondPay = executor.submit(() -> {
                 await(start);
-                service.payOrder(7L, "MO-CONCURRENT-2");
+                service.payOrder(7L, "MO-CONCURRENT-2", "012345");
             });
             start.countDown();
             firstPay.get(2, TimeUnit.SECONDS);

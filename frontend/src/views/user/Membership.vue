@@ -230,9 +230,7 @@
                 <p class="ms-pending-amount tabular"><span class="ms-yen">¥</span>{{ amountText(order.amount_wsh) }}</p>
                 <p class="ms-pending-meta tabular">{{ order.order_no_wsh }} · {{ fmtDateTime(order.created_at_wsh) }}</p>
                 <div class="ms-pending-actions">
-                  <button type="button" class="ms-cta ms-cta-primary" :disabled="payingOrderNo === order.order_no_wsh" @click="payOrder(order)">
-                    {{ payingOrderNo === order.order_no_wsh ? '支付中…' : '余额支付' }}
-                  </button>
+                  <button type="button" class="ms-cta ms-cta-primary" @click="openPending(order)">余额支付</button>
                   <button type="button" class="ms-cta ms-cta-danger" :disabled="cancellingOrderNo === order.order_no_wsh" @click="cancelOrder(order)">
                     {{ cancellingOrderNo === order.order_no_wsh ? '取消中…' : '取消订单' }}
                   </button>
@@ -296,6 +294,10 @@
           </div>
         </dl>
 
+        <label v-if="dialogStage !== 'done'">支付密码
+          <input v-model="paymentPassword" class="form-control" type="password" inputmode="numeric" maxlength="6"
+            autocomplete="off" placeholder="请输入 6 位支付密码" :disabled="dialogStage === 'paying'" @keydown.enter.prevent="confirmPlan">
+        </label>
         <p v-if="dialogError" class="ms-dialog-error">{{ dialogError }}</p>
         <p v-else class="ms-dialog-note">
           {{ isRenewing ? '续费后，有效期在当前到期日上顺延。' : '到期不会自动续费，需要时再手动开通。' }}
@@ -312,7 +314,7 @@
         </template>
         <template v-else>
           <button type="button" class="ms-cta ms-cta-outline" :disabled="dialogStage === 'paying'" @click="closeDialog">再想想</button>
-          <button type="button" class="ms-cta ms-cta-primary" :disabled="dialogStage === 'paying'" @click="confirmPlan">
+          <button type="button" class="ms-cta ms-cta-primary" :disabled="dialogStage === 'paying' || !/^\d{6}$/.test(paymentPassword)" @click="confirmPlan">
             {{ dialogStage === 'paying' ? '处理中…' : `余额支付 ${money(dialogPlan?.price_wsh)}` }}
           </button>
         </template>
@@ -378,7 +380,8 @@ const selectedId = ref(null)
 const sweep = ref(0)
 
 const submittingPlanId = ref(null)
-const payingOrderNo = ref('')
+const paymentPassword = ref('')
+const pendingPayment = ref(null)
 const cancellingOrderNo = ref('')
 
 const dialogOpen = ref(false)
@@ -464,17 +467,17 @@ onBeforeUnmount(() => {
 
 /** 分区进入视口时播一次：上移 12px + 淡入，60ms 错开；滚回来不重播 */
 function observeReveal() {
-  const nodes = document.querySelectorAll('.ms-page [data-reveal]:not(.is-in)')
+  const nodes = document.querySelectorAll('.ms-page [data-reveal]')
   if (!nodes.length) return
   if (typeof IntersectionObserver === 'undefined') {
-    nodes.forEach(node => node.classList.add('is-in'))
+    nodes.forEach(node => node.dataset.reveal = 'shown')
     return
   }
   if (!revealObserver) {
     revealObserver = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          entry.target.classList.add('is-in')
+          entry.target.dataset.reveal = 'shown'
           revealObserver.unobserve(entry.target)
         }
       })
@@ -525,6 +528,16 @@ function scrollTo(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+function openPending(order) {
+  // 指定待付单按下单时的金额与权益确认，包括已下架的套餐。
+  let snapshot
+  try { snapshot = JSON.parse(order.plan_snapshot_wsh || '{}') }
+  catch { return appStore.addToast('会员订单信息不完整，请刷新后重试', 'error') }
+  openPlan({ ...plans.value.find(item => item.id_wsh === order.plan_id_wsh), ...snapshot,
+    id_wsh: order.plan_id_wsh, name_wsh: snapshot.plan_name_wsh || order.plan_name_wsh, price_wsh: order.amount_wsh })
+  pendingPayment.value = order
+}
+
 function openPlan(plan) {
   if (!plan) return
   // 不切 selectedId：开通弹层打开时身份卡要保持当前档材质，切预览会让卡面跟着变浅、像消失
@@ -537,24 +550,23 @@ function openPlan(plan) {
 
 function closeDialog() {
   if (dialogStage.value === 'paying') return
+  paymentPassword.value = ''
+  pendingPayment.value = null
   dialogOpen.value = false
   dialogPlan.value = null
   dialogStage.value = 'confirm'
   dialogError.value = ''
 }
 
-/**
- * 一次点击走完全程：没有待支付订单就下一笔，然后直接付。
- * 有同套餐的待支付订单时复用那一笔，不重复下单（后端 request_id_wsh 之外的第二道防重）。
- */
+// 新开通和待付款订单共用同一确认框，优先使用用户选中的订单。
 async function confirmPlan() {
   const plan = dialogPlan.value
-  if (!plan || dialogStage.value === 'paying') return
+  if (!plan || dialogStage.value !== 'confirm' || !/^\d{6}$/.test(paymentPassword.value)) return
   dialogStage.value = 'paying'
   dialogError.value = ''
   submittingPlanId.value = plan.id_wsh
   try {
-    let order = pendingOrders.value.find(item => item.plan_id_wsh === plan.id_wsh) || null
+    let order = pendingPayment.value || pendingOrders.value.find(item => item.plan_id_wsh === plan.id_wsh) || null
     if (!order) {
       const created = await createMembershipOrder({
         plan_id_wsh: plan.id_wsh,
@@ -565,6 +577,7 @@ async function confirmPlan() {
         throw new Error(created.message || '会员订单创建失败')
       }
       order = created.data
+      pendingPayment.value = order
       await loadOrders()
     }
     // 待支付订单按下单快照履约，套餐调整后不能直接按新页面的展示确认旧订单。
@@ -575,7 +588,7 @@ async function confirmPlan() {
         || (snapshot.coupon_count_wsh != null && snapshot.coupon_count_wsh !== plan.coupon_count_wsh)) {
       throw new Error('待支付订单与当前套餐不同，请先取消旧订单，再刷新后重新下单。')
     }
-    const paid = await payMembershipOrder(order.order_no_wsh)
+    const paid = await payMembershipOrder(order.order_no_wsh, paymentPassword.value)
     if (paid.code !== 200) throw new Error(paid.message || '会员订单支付失败')
     dialogStage.value = 'done'
     appStore.addToast(isRenewing.value ? '会员已续费' : '会员已开通', 'success')
@@ -586,27 +599,8 @@ async function confirmPlan() {
     dialogStage.value = 'confirm'
     dialogError.value = e?.response?.data?.message || e?.message || '开通失败，请稍后重试'
   } finally {
+    paymentPassword.value = ''
     submittingPlanId.value = null
-  }
-}
-
-async function payOrder(order) {
-  if (payingOrderNo.value) return
-  payingOrderNo.value = order.order_no_wsh
-  try {
-    const res = await payMembershipOrder(order.order_no_wsh)
-    if (res.code === 200) {
-      appStore.addToast('会员已开通', 'success')
-      await reloadState().catch(() => appStore.addToast('支付已完成，请刷新查看最新会员状态', 'warning'))
-      selectedId.value = currentPlan.value?.id_wsh ?? selectedId.value
-      sweep.value += 1
-    } else {
-      appStore.addToast(res.message || '会员订单支付失败', 'error')
-    }
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || e?.message || '会员订单支付失败', 'error')
-  } finally {
-    payingOrderNo.value = ''
   }
 }
 
@@ -992,7 +986,8 @@ function orderStatusText(status) {
   transform: translateY(12px);
   transition: opacity 420ms cubic-bezier(0.23, 1, 0.32, 1), transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-[data-reveal].is-in { opacity: 1; transform: none; }
+[data-reveal="shown"] { opacity: 1; transform: none; }
+
 
 @keyframes ms-shimmer { to { background-position: -200% 0; } }
 @keyframes ms-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }

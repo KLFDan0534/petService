@@ -79,20 +79,8 @@ public interface MembershipOrderService {
      */
     MembershipOrderDTO cancelPendingOrder(Long userId, String orderNo);
 
-    /**
-     * 支付会员订单
-     *
-     * 业务作用：用户支付待支付的会员订单，余额扣款后自动激活或续费会员。
-     * 调用链：payOrder() → 校验归属和状态 → settleBalancePayment() → 乐观锁更新 → activateMembership()。
-     * 业务规则：仅订单主人可支付；仅 pending 状态可支付；余额扣款通过 AccountingService 完成。
-     * 异常情况：非本人抛 403；状态不可支付抛 400；并发冲突抛 400。
-     * 注意事项：@Transactional 保证事务一致性；会员激活使用分片锁防止并发续费出错。
-     *
-     * @param userId  用户 ID
-     * @param orderNo 订单号
-     * @return 支付成功的订单 DTO
-     */
-    MembershipOrderDTO payOrder(Long userId, String orderNo);
+    /** 使用本人的钱包支付密码确认，扣款成功后开通或续费。 */
+    MembershipOrderDTO payOrder(Long userId, String orderNo, String password);
 
     /**
      * 管理端确认付费

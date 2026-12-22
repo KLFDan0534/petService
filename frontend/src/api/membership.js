@@ -13,7 +13,7 @@ export const createMembershipOrder = (data) => request.post('/membership/orders'
 export const getMyMembershipOrders = () => request.get('/membership/orders')
 
 // 付这笔会员订单的钱，付完会员立刻生效
-export const payMembershipOrder = (orderNo) => request.post(`/membership/orders/${orderNo}/pay`)
+export const payMembershipOrder = (orderNo, payment_password_wsh) => request.post(`/membership/orders/${orderNo}/pay`, { payment_password_wsh })
 export const cancelMembershipOrder = (orderNo) => request.post(`/membership/orders/${orderNo}/cancel`)
 
 // 后台的会员订单列表，可按用户和时间筛

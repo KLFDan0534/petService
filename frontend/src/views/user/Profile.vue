@@ -315,11 +315,11 @@
     </div>
 
     <!-- 提现 -->
-    <div v-if="withdrawDialogOpen" class="dlg-overlay" @click.self="withdrawDialogOpen = false">
+    <div v-if="withdrawDialogOpen" class="dlg-overlay" @click.self="closeWithdraw">
       <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="提现">
         <div class="dlg-head">
           <h3 class="dlg-title">模拟提现</h3>
-          <button type="button" class="dlg-close" aria-label="关闭" @click="withdrawDialogOpen = false">✕</button>
+          <button type="button" class="dlg-close" aria-label="关闭" @click="closeWithdraw">✕</button>
         </div>
         <div class="dlg-body">
           <div class="dlg-balance">
@@ -330,14 +330,18 @@
             <label class="dlg-label" for="dlg-withdraw-amount">提现金额 (¥)</label>
             <input id="dlg-withdraw-amount" v-model="withdrawAmount" type="number" step="0.01" class="dlg-input" placeholder="输入金额" :max="walletAvailable">
           </div>
+          <label class="dlg-field">
+            <span class="dlg-label">支付密码</span>
+            <input v-model="withdrawPassword" class="dlg-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="请输入 6 位支付密码">
+          </label>
           <p class="dlg-note">提交后立即扣减演示余额，不会真实到账。</p>
         </div>
         <div class="dlg-foot">
-          <button type="button" class="dlg-cancel" @click="withdrawDialogOpen = false">取消</button>
+          <button type="button" class="dlg-cancel" @click="closeWithdraw">取消</button>
           <button
             type="button"
             class="cta cta-primary"
-            :disabled="withdrawSubmitting || !withdrawAmount"
+            :disabled="withdrawSubmitting || !withdrawAmount || !/^\d{6}$/.test(withdrawPassword)"
             @click="submitWithdraw"
           >
             {{ withdrawSubmitting ? '提交中...' : '模拟提现' }}
@@ -442,6 +446,7 @@ const rechargeAmount = ref('')
 const rechargeMethod = ref('wechat')
 const rechargeSubmitting = ref(false)
 const withdrawAmount = ref('')
+const withdrawPassword = ref('')
 const withdrawSubmitting = ref(false)
 const withdrawals = ref([])
 const historyLoading = ref(false)
@@ -638,6 +643,11 @@ async function submitProfileEdit() {
 }
 
 function openRecharge() { rechargeDialogOpen.value = true }
+function closeWithdraw() {
+  if (withdrawSubmitting.value) return
+  withdrawPassword.value = ''
+  withdrawDialogOpen.value = false
+}
 function openWithdraw() { withdrawDialogOpen.value = true }
 
 async function submitRecharge() {
@@ -678,13 +688,13 @@ async function loadWithdrawalHistory() {
 }
 
 async function submitWithdraw() {
-  if (!withdrawAmount.value) return
+  if (withdrawSubmitting.value || !withdrawAmount.value || !/^\d{6}$/.test(withdrawPassword.value)) return
   if (Number(withdrawAmount.value) > walletAvailable.value) {
     appStore.addToast('提现金额超出可用余额', 'error'); return
   }
   withdrawSubmitting.value = true
   try {
-    const res = await createWithdrawal({ amount_wsh: withdrawAmount.value })
+    const res = await createWithdrawal({ amount_wsh: withdrawAmount.value, payment_password_wsh: withdrawPassword.value })
     if (res.code === 200) {
       appStore.addToast('模拟提现已完成，不会真实到账', 'success')
       withdrawAmount.value = ''
@@ -692,7 +702,7 @@ async function submitWithdraw() {
       await loadWallet()
       if (historyOpen.value) await loadWithdrawalHistory()
     } else { appStore.addToast(res.message || '提现失败', 'error') }
-  } catch (e) { appStore.addToast('提交失败', 'error') } finally { withdrawSubmitting.value = false }
+  } catch (e) { appStore.addToast('提交失败', 'error') } finally { withdrawPassword.value = ''; withdrawSubmitting.value = false }
 }
 
 function syncUser(userData) {

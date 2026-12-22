@@ -58,6 +58,6 @@ public class WithdrawalController {
                                        @RequestBody WithdrawalApplyRequestDTO body) {
         return Result.success(withdrawalService.toDTO(withdrawalService.apply(
                 token.getUserId(),
-                body.getAmount_wsh())));
+                body.getAmount_wsh(), body.getPayment_password_wsh())));
     }
 }

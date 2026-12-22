@@ -2,6 +2,7 @@ package com.pet.membership.controller;
 
 import lombok.RequiredArgsConstructor;
 import com.pet.common.Result;
+import com.pet.system.dto.UserPaymentPasswordRequestDTO;
 import com.pet.membership.dto.MembershipOrderCreateRequestDTO;
 import com.pet.membership.dto.MembershipOrderDTO;
 import com.pet.membership.service.MembershipOrderService;
@@ -177,8 +178,9 @@ public class MembershipOrderController {
             @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
     public Result<MembershipOrderDTO> pay(@AuthenticationPrincipal JwtAuthenticationToken token,
-                                           @Parameter(description = "会员订单号") @PathVariable String orderNo) {
-        return Result.success(membershipOrderService.payOrder(token.getUserId(), orderNo));
+                                           @Parameter(description = "会员订单号") @PathVariable String orderNo,
+                                           @Valid @RequestBody UserPaymentPasswordRequestDTO body) {
+        return Result.success(membershipOrderService.payOrder(token.getUserId(), orderNo, body.getPayment_password_wsh()));
     }
 
     /**

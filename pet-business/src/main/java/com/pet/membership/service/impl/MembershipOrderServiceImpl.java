@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.common.BusinessException;
+import com.pet.system.service.UserService;
 import com.pet.marketing.service.CouponService;
 import com.pet.finance.service.AccountingService;
 import com.pet.membership.dto.MembershipOrderCreateRequestDTO;
@@ -52,6 +53,7 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
     private final UserMembershipMapper userMembershipMapper;
     private final CouponService couponService;
     private final AccountingService accountingService;
+    private final UserService userService;
     private final ObjectMapper objectMapper;
     private final Object[] activationLocks = createLockShards();
 
@@ -163,19 +165,19 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
 
     @Transactional
     @Override
-    public MembershipOrderDTO payOrder(Long userId, String orderNo) {
+    public MembershipOrderDTO payOrder(Long userId, String orderNo, String password) {
         MembershipOrder order = requireOrderByNo(orderNo);
         if (!Objects.equals(order.getUser_id_wsh(), userId)) {
             throw new BusinessException(403, "无权支付该会员订单");
         }
-        return payOrderInternal(order, false);
+        return payOrderInternal(order, false, password);
     }
 
     @Transactional
     @Override
     public MembershipOrderDTO confirmPaidForAdmin(Long operatorId, String orderNo) {
         MembershipOrder order = requireOrderByNo(orderNo);
-        return payOrderInternal(order, true);
+        return payOrderInternal(order, true, null);
     }
 
     @Override
@@ -211,7 +213,7 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
         return plan;
     }
 
-    private MembershipOrderDTO payOrderInternal(MembershipOrder order, boolean adminOperation) {
+    private MembershipOrderDTO payOrderInternal(MembershipOrder order, boolean adminOperation, String password) {
         // 已支付订单只返回原结果，不重复扣款、续期或发券
         if (STATUS_PAID.equals(order.getStatus_wsh())) {
             return toDTO(order);
@@ -222,6 +224,7 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
         // 管理员确认跳过余额扣款
         if (!adminOperation) {
             ensureUserPayableMethod(order.getPay_method_wsh());
+            userService.verifyPaymentPassword(order.getUser_id_wsh(), password);
         }
         LocalDateTime paidAt = LocalDateTime.now();
         MembershipOrder update = new MembershipOrder();

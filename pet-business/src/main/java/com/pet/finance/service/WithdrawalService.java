@@ -3,6 +3,7 @@ package com.pet.finance.service;
 import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
+import com.pet.system.service.UserService;
 import com.pet.finance.dto.WithdrawalDTO;
 import com.pet.finance.entity.Withdrawal;
 import com.pet.finance.mapper.WithdrawalMapper;
@@ -18,6 +19,7 @@ public class WithdrawalService {
 
     private final WithdrawalMapper withdrawalMapper;
     private final AccountingService accountingService;
+    private final UserService userService;
 
     public List<Withdrawal> listByUser(Long userId) {
         return withdrawalMapper.selectList(
@@ -27,10 +29,11 @@ public class WithdrawalService {
     }
 
     @Transactional
-    public Withdrawal apply(Long userId, BigDecimal amount) {
+    public Withdrawal apply(Long userId, BigDecimal amount, String password) {
         if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2) {
             throw new BusinessException(400, "提现金额必须大于零且最多两位小数");
         }
+        userService.verifyPaymentPassword(userId, password);
         Withdrawal wd = new Withdrawal();
         wd.setUser_id_wsh(userId);
         wd.setAmount_wsh(amount);

@@ -10,4 +10,5 @@ import java.math.BigDecimal;
 public class WithdrawalApplyRequestDTO {
     @Schema(description = "提现金额")
     private BigDecimal amount_wsh;
+    private String payment_password_wsh;
 }
