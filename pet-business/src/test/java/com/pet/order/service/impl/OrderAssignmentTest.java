@@ -261,6 +261,7 @@ class OrderAssignmentTest {
     @Test
     void autoAssignCancelsAndRefundsWhenNoCandidate() {
         PetOrder order = unassignedPaidOrder();
+        order.setCoupon_id_wsh(29L);
         stubEmptyCandidates();
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
@@ -270,6 +271,7 @@ class OrderAssignmentTest {
         assertEquals(OrderStatus.CANCELLED, order.getStatus_wsh());
         verify(accountingService).transfer(anyLong(), eq(7L), eq(new BigDecimal("300.00")),
                 eq("unassigned"), eq(100L), any(), any(), any(), any());
+        verify(couponService).returnCoupon(29L, 7L, 100L);
         verify(couponService).releaseForOrder(100L);
     }
 

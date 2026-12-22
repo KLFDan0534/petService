@@ -892,7 +892,6 @@ public class OrderServiceImpl implements OrderService {
         } else {
             refundPaidOrder(order, "keeper_invalid", "负责人不可用，订单取消退款");
         }
-        couponService.releaseForOrder(order.getId_wsh());
         broadcastOrderChange(order);
         if (keeperId == null) orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
         log.warn("无法分配订单，已取消并退款: {}, keeper={}", order.getOrder_no_wsh(), keeperId);
@@ -900,6 +899,9 @@ public class OrderServiceImpl implements OrderService {
 
     /** 已支付订单的全额退款（拒单与无人可分配共用）。 */
     private void refundPaidOrder(PetOrder order, String reason, String description) {
+        // 直接退款没有退款单，不触发退款完成 MQ。零元订单也需要返券。
+        couponService.returnCoupon(order.getCoupon_id_wsh(), order.getOwner_id_wsh(), order.getId_wsh());
+        couponService.releaseForOrder(order.getId_wsh());
         BigDecimal refundAmount = defaultMoney(order.getFinal_amount_wsh());
         if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
             accountingService.transfer(accountingService.systemUserId(), order.getOwner_id_wsh(),
@@ -930,7 +932,6 @@ public class OrderServiceImpl implements OrderService {
 
         refundPaidOrder(order, "reject", "商家拒单退款");
 
-        couponService.releaseForOrder(order.getId_wsh());
 
         refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
