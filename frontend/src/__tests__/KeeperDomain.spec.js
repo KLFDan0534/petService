@@ -3,6 +3,7 @@ import { mockKeeper, mockRatings } from '@/services/__tests__/mockData'
 
 // 三个下游服务全 mock 掉，这里只测拼装逻辑，不碰真实网络
 vi.mock('@/services/keeperService', () => ({
+  getMy: vi.fn(),
   getById: vi.fn(),
 }))
 
@@ -25,6 +26,16 @@ describe('KeeperDomain', () => {
   })
 
   describe('getFullProfile', () => {
+    it('本人档案保留完成单数和资质，无需再请求公开详情', async () => {
+      keeperService.getMy.mockResolvedValue({ ...mockKeeper, id_wsh: 10, completed_orders_wsh: 8 })
+      ratingService.getByTarget.mockResolvedValue(mockRatings)
+      const profile = await KeeperDomain.getFullProfile(null, true)
+      expect(profile.keeper.completed_orders_wsh).toBe(8)
+      expect(profile.qualifications).toEqual(mockKeeper.qualifications_wsh)
+      expect(keeperService.getById).not.toHaveBeenCalled()
+      expect(ratingService.getByTarget).toHaveBeenCalledWith(10, 'keeper')
+    })
+
     it('merges keeper and ratings into single profile', async () => {
       keeperService.getById.mockResolvedValue(mockKeeper)
       ratingService.getByTarget.mockResolvedValue(mockRatings)

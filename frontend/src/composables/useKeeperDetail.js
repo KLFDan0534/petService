@@ -1,8 +1,8 @@
-import { ref, computed } from 'vue'
+import { ref, computed, toValue } from 'vue'
 import * as KeeperDomain from '@/domain/KeeperDomain'
-import { KeeperOnlineStatus, getStatusLabel, getStatusBadge } from '@/constants/statusMaps'
+import { KeeperOnlineStatus, getStatusLabel } from '@/constants/statusMaps'
 
-export function useKeeperDetail(id) {
+export function useKeeperDetail(id, mine = false) {
   const loading = ref(false)
   const error = ref(null)
   const data = ref(null)
@@ -20,14 +20,11 @@ export function useKeeperDetail(id) {
     return k ? getStatusLabel(KeeperOnlineStatus, k.status_wsh) : '-'
   })
 
-  const onlineBadge = computed(() => {
-    const k = keeper.value
-    return k ? getStatusBadge(KeeperOnlineStatus, k.status_wsh) : 'badge-info'
-  })
-
   // 拉看护者的基本信息和他的评价列表
+  let version = 0
   async function load() {
-    if (!id) {
+    const request = ++version
+    if (!toValue(id) && !toValue(mine)) {
       error.value = '缺少看护者ID'
       loading.value = false
       return
@@ -35,23 +32,21 @@ export function useKeeperDetail(id) {
     loading.value = true
     error.value = null
     try {
-      data.value = await KeeperDomain.getFullProfile(id)
+      const result = await KeeperDomain.getFullProfile(toValue(id), toValue(mine))
+      if (request === version) data.value = result
     } catch (e) {
+      if (request !== version) return
       error.value = e.message || '加载看护者信息失败'
       data.value = null
     } finally {
-      loading.value = false
+      if (request === version) loading.value = false
     }
-  }
-
-  async function retry() {
-    await load()
   }
 
   return {
     loading, error, data,
     keeper, ratings, qualifications, stats, avgScore,
-    onlineLabel, onlineBadge,
-    load, retry,
+    onlineLabel,
+    load,
   }
 }

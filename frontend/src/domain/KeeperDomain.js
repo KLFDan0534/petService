@@ -10,9 +10,13 @@ function computeAvgScore(ratings) {
 }
 
 // 资料和评价并行拉，回来合成一个对象
-export async function getFullProfile(id) {
+export async function getFullProfile(id, mine = false) {
+  // 本人接口已经带有资质和完成单数，避免重复查询公开详情。
+  const current = mine ? await keeperService.getMy() : null
+  if (mine && !current?.id_wsh) return null
+  if (mine) id = current.id_wsh
   const [keeper, ratings] = await Promise.all([
-    keeperService.getById(id),
+    current || keeperService.getById(id),
     ratingService.getByTarget(id, 'keeper'),
   ])
 

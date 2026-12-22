@@ -114,7 +114,8 @@ export const constantRoutes = [
   {
     path: '/keeper/profile',
     name: 'KeeperProfile',
-    component: () => import('@/views/user/KeeperProfile.vue'),
+    component: () => import('@/views/user/KeeperDetail.vue'),
+    props: { mine: true },
     meta: { layout: 'user', requiresAuth: true, roles: [ROLES.KEEPER, ROLES.MERCHANT, ROLES.ADMIN] },
   },
   {
