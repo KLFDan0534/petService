@@ -260,6 +260,9 @@
                       :class="['kw-seg-btn', detailTab === 'daily' ? 'is-active' : '']"
                       @click="detailTab = 'daily'"
                     >照护动态</button>
+                    <button type="button" role="tab" data-detail-tab="anomaly"
+                      :aria-selected="detailTab === 'anomaly'" :class="['kw-seg-btn', { 'is-active': detailTab === 'anomaly' }]"
+                      @click="detailTab = 'anomaly'">异常上报</button>
                   </div>
 
                   <div v-if="detailTab === 'chat'" class="kw-chat">
@@ -299,7 +302,8 @@
 
                   <KeeperDailyTab
                     v-else
-                    :key="selectedOrderId"
+                    :key="selectedOrderId + detailTab"
+                    :anomaly="detailTab === 'anomaly'"
                     order-locked
                     :can-write="['received', 'in_progress'].includes(selectedOrder.status_wsh)"
                     :orderId="selectedOrderId"
@@ -363,6 +367,7 @@ import KeeperOrdersTab from '@/components/keeper/KeeperOrdersTab.vue'
 import KeeperDailyTab from '@/components/keeper/KeeperDailyTab.vue'
 import { formatDateTime } from '@/utils/format'
 
+const props = defineProps({ startOnAnomaly: Boolean })
 const authStore = useAuthStore()
 const appStore = useAppStore()
 
@@ -382,7 +387,7 @@ const myOrders = ref([])
 const workspaceOrders = ref([])
 const keeperInfo = ref(null)
 const selectedOrderId = ref('')
-const detailTab = ref('chat')
+const detailTab = ref(props.startOnAnomaly ? 'anomaly' : 'chat')
 const careRecords = ref([])
 const dailyStatus = ref(null)
 const conversation = ref([])
@@ -527,6 +532,7 @@ watch(visibleChatId, async id => {
 })
 
 onMounted(async () => {
+  if (props.startOnAnomaly) openWorkspace()
   countdownTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 1000)
@@ -534,7 +540,7 @@ onMounted(async () => {
   await Promise.all([loadKeeperInfo(), loadMyOrders(), loadPoolOrders(), loadCurrentAttendance()])
   connectOrderEvents()
   connectChatEvents()
-  loadWorkspaceUnread()
+  if (!props.startOnAnomaly) loadWorkspaceUnread()
 })
 
 onUnmounted(() => {

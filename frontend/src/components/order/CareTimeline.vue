@@ -1,5 +1,5 @@
 <template>
-  <p v-if="showEmpty && !items.length" class="daily-empty">还没有照护动态</p>
+  <p v-if="showEmpty && !items.length" class="daily-empty"><slot>还没有照护动态</slot></p>
   <article v-for="record in items" :key="record.id_wsh" class="timeline-item">
     <header>
       <strong>{{ recordTypes[record.type_wsh] || extraTypes[record.type_wsh] || '照护记录' }}</strong>
@@ -19,6 +19,7 @@
 </template>
 
 <script>
+export const anomalyTypes = { health_issue: '健康异常', diet: '饮食异常', behavior: '行为异常', emergency: '紧急情况' }
 export const recordTypes = { feed: '喂食', activity: '活动', medication: '用药', health: '健康', note: '日志' }
 </script>
 
@@ -29,7 +30,7 @@ import { formatDateTime } from '@/utils/format'
 import { normalizeMediaUrl } from '@/utils/media'
 
 const props = defineProps({ records: { type: Array, required: true }, showEmpty: { type: Boolean, default: true } })
-const extraTypes = { diet: '饮食异常', behavior: '行为异常', emergency: '紧急情况', photo: '照片' }
+const extraTypes = { ...anomalyTypes, photo: '照片' }
 const preview = ref('')
 const items = computed(() => props.records.map(record => ({
   ...record, photos: String(record.images_wsh || '').split(',').map(normalizeMediaUrl).filter(Boolean),

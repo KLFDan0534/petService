@@ -115,7 +115,7 @@ const AppDialogStub = {
     </div>`,
 }
 
-function mountPage(stubOverrides = {}) {
+function mountPage(stubOverrides = {}, props = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const authStore = useAuthStore(pinia)
@@ -124,6 +124,7 @@ function mountPage(stubOverrides = {}) {
   const appStore = useAppStore(pinia)
   const addToast = vi.spyOn(appStore, 'addToast').mockImplementation(() => {})
   const wrapper = mount(KeeperWorkflow, {
+    props,
     global: {
       plugins: [pinia],
       stubs: {
@@ -225,6 +226,25 @@ describe('照护师工作台', () => {
       code: 200,
       data: { uploaded_days_wsh: [], required_days_wsh: [], missing_days_wsh: [] },
     })
+  })
+
+  it('异常上报入口直接打开工作区，选单后必须同时填写描述和选择照片', async () => {
+    mocks.getTimeline.mockResolvedValueOnce({ code: 200, data: [
+      { id_wsh: 1, type_wsh: 'feed', content_wsh: '正常喂食' },
+      { id_wsh: 2, type_wsh: 'diet', content_wsh: '拒食' },
+    ] })
+    const { wrapper } = mountPage({ KeeperDailyTab: false }, { startOnAnomaly: true })
+    await flushPromises()
+    await wrapper.get('[data-order-id="55"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.timeline-item').text()).toContain('拒食')
+    expect(wrapper.text()).not.toContain('正常喂食')
+    await wrapper.get('.daily-tools [aria-expanded]').trigger('click')
+    expect(wrapper.get('.record-tabs').text()).toContain('紧急情况')
+    await wrapper.get('.daily-editor textarea').setValue('食欲不佳')
+    await wrapper.get('.daily-editor').trigger('submit')
+    expect(mocks.uploadTimeline).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   // ── 初始化与信息架构 ──

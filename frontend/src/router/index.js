@@ -302,8 +302,9 @@ export const constantRoutes = [
   {
     path: '/anomaly',
     name: 'Anomaly',
-    component: () => import('@/views/user/Anomaly.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
+    component: () => import('@/views/user/KeeperWorkflow.vue'),
+    props: { startOnAnomaly: true },
+    meta: { layout: 'user', requiresAuth: true, roles: [ROLES.KEEPER, ROLES.ADMIN] },
   },
 
   // ── AI 能力 ──

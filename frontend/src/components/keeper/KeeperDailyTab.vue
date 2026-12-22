@@ -16,20 +16,20 @@
         <span v-if="orderLocked && dailyStatus">{{ progress }}</span>
         <button type="button" class="btn btn-sm btn-outline" @click="$emit('refresh')">刷新</button>
         <button v-if="canWrite" type="button" class="btn btn-sm btn-primary" :aria-expanded="editing" @click="editing = !editing">
-          <EditPen v-if="!editing" width="16" aria-hidden="true" />{{ editing ? '收起编辑' : '写动态' }}
+          <EditPen v-if="!editing" width="16" aria-hidden="true" />{{ editing ? '收起编辑' : anomaly ? '上报异常' : '写动态' }}
         </button>
       </header>
-      <details v-if="canWrite && dailyStatus?.missing_days_wsh?.length" class="missing-days">
+      <details v-if="!anomaly && canWrite && dailyStatus?.missing_days_wsh?.length" class="missing-days">
         <summary>还有 {{ dailyStatus.missing_days_wsh.length }} 天未上传</summary>
         {{ dailyStatus.missing_days_wsh.join('、') }}
       </details>
 
       <form v-if="canWrite && editing" class="daily-editor" :inert="recordUploading" @submit.prevent="submitRecord">
         <div class="record-tabs" role="group" aria-label="动态类型">
-          <button v-for="(label, type) in recordTypes" :key="type" type="button"
+          <button v-for="(label, type) in types" :key="type" type="button"
             :aria-pressed="recordType === type" @click="recordType = type">{{ label }}</button>
         </div>
-        <textarea v-model="content" class="form-control" rows="4" aria-label="动态内容" :placeholder="placeholders[recordType]"></textarea>
+        <textarea v-model="content" class="form-control" rows="4" aria-label="动态内容" :placeholder="anomaly ? '请描述发现的问题和已采取的措施' : placeholders[recordType]"></textarea>
         <input ref="fileInput" hidden type="file" accept="image/*" multiple @change="addPhotos">
         <div v-if="photos.length" class="draft-photos">
           <div v-for="(photo, index) in photos" :key="photo.url">
@@ -42,11 +42,11 @@
             <Camera width="17" aria-hidden="true" />{{ photos.length ? '继续添加' : '选择照片' }}
           </button>
           <span>{{ photos.length ? `已选 ${photos.length} 张` : '至少 1 张' }}</span>
-          <button class="btn btn-primary" :disabled="!canSubmit">{{ recordUploading ? '上传中…' : '提交动态' }}</button>
+          <button class="btn btn-primary" :disabled="!canSubmit">{{ recordUploading ? '上传中…' : anomaly ? '提交上报' : '提交动态' }}</button>
         </div>
       </form>
 
-      <CareTimeline :records="careRecords" :show-empty="!editing" />
+      <CareTimeline :records="records" :show-empty="!editing">{{ anomaly ? '暂无异常记录' : '还没有照护动态' }}</CareTimeline>
     </main>
   </section>
 </template>
@@ -54,7 +54,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Camera, EditPen } from '@element-plus/icons-vue'
-import CareTimeline, { recordTypes } from '@/components/order/CareTimeline.vue'
+import CareTimeline, { anomalyTypes, recordTypes } from '@/components/order/CareTimeline.vue'
 import { getStatusLabel, OrderStatus } from '@/constants/statusMaps'
 
 const props = defineProps({
@@ -65,11 +65,14 @@ const props = defineProps({
   recordUploading: Boolean,
   submitKey: { type: Number, default: 0 },
   orderLocked: Boolean,
+  anomaly: Boolean,
   canWrite: { type: Boolean, default: true },
 })
 const emit = defineEmits(['update:orderId', 'upload-timeline', 'refresh'])
 const editing = ref(false)
-const recordType = ref('feed')
+const types = props.anomaly ? anomalyTypes : recordTypes
+const recordType = ref(Object.keys(types)[0])
+const records = computed(() => props.anomaly ? props.careRecords.filter(r => Object.hasOwn(anomalyTypes, r.type_wsh)) : props.careRecords)
 const content = ref('')
 const fileInput = ref(null)
 const photos = ref([])
