@@ -52,23 +52,30 @@ export const useNotificationStore = defineStore('notification', () => {
     } catch (e) {}
   }
 
-  // 定时查一次未读数，同时挂个长连接，有新消息马上刷
-  function startPolling(intervalMs = 60000) {
+  // 推送在线时每五分钟校准一次，断线时恢复短轮询。后台标签页回到前台再查。
+  function startPolling(intervalMs = 30000) {
     stopPolling()
-    fetchUnreadCount()
     const authStore = useAuthStore()
-    if (authStore.token) {
-      socketManager.connectSSE('/api/notification-events/stream', authStore.token)
-    }
-    const timer = setInterval(fetchUnreadCount, intervalMs)
-    const unsub = socketManager.on('notification', () => {
+    let lastCheck = 0
+    function sync() {
+      if (document.hidden) return
+      lastCheck = Date.now()
       fetchUnreadCount()
-      fetchNotifications()
+    }
+    socketManager.on('reconnected', sync)
+    socketManager.on('notification', () => {
+      sync()
+      if (!document.hidden) fetchNotifications()
     })
-    // 把定时器和订阅一起收掉，不然来回切页面会越积越多
+    if (authStore.token) socketManager.connectSSE('/api/notification-events/stream', authStore.token)
+    sync()
+    const timer = setInterval(() => {
+      if (!socketManager.connected || Date.now() - lastCheck >= 300000) sync()
+    }, intervalMs)
+    document.addEventListener('visibilitychange', sync)
     cleanup = () => {
       clearInterval(timer)
-      unsub()
+      document.removeEventListener('visibilitychange', sync)
       socketManager.disconnect()
     }
   }

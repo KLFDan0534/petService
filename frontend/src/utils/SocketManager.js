@@ -18,7 +18,7 @@ class SocketManager {
 
   // 用浏览器自带的 EventSource 连服务端，连上后服务端推什么这里收什么
   connectSSE(url, token) {
-    this.disconnect()
+    this.closeConnection()
     this.url = url
     this.token = token
     this.transport = 'sse'
@@ -33,6 +33,7 @@ class SocketManager {
     }
     this.eventSource.onopen = () => {
       this.connected = true
+      if (this.reconnectAttempts) this.emit('reconnected')
       // 连上了就把失败次数清零，下次断线又从 2 秒开始
       this.reconnectAttempts = 0
       logger.info('[SocketManager] SSE connected')
@@ -56,13 +57,18 @@ class SocketManager {
     }
   }
 
-  disconnect() {
+  closeConnection() {
     this.connected = false
     if (this.eventSource) {
       this.eventSource.close()
       this.eventSource = null
     }
     this.clearTimers()
+  }
+
+  disconnect() {
+    this.closeConnection()
+    this.reconnectAttempts = 0
     this.listeners = {}
     this.subscriptions.clear()
     logger.info('[SocketManager] Disconnected')

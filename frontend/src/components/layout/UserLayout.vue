@@ -200,6 +200,7 @@ const chatUnread = computed(() => appStore.unread || 0)
 const chatUnreadText = computed(() => (chatUnread.value > 99 ? '99+' : String(chatUnread.value)))
 
 async function loadChatUnread() {
+  if (document.hidden) return
   if (!authStore.isLoggedIn) {
     appStore.unread = 0
     return
@@ -265,9 +266,10 @@ onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true })
   window.addEventListener('resize', updateIndicator)
   updateIndicator()
-  // 未读角标：进页面取一次，之后每 30 秒对齐一次（不额外占用一条长连接）
+  // 聊天页会直接更新角标，其他页面低频校准，切回标签页立即同步。
   loadChatUnread()
-  chatUnreadTimer = window.setInterval(loadChatUnread, 30000)
+  document.addEventListener('visibilitychange', loadChatUnread)
+  chatUnreadTimer = window.setInterval(loadChatUnread, 60000)
   const nav = document.getElementById('user-navigation')
   if (nav) {
     const observer = new MutationObserver(updateIndicator)
@@ -278,6 +280,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', handleScroll)
   window.removeEventListener('resize', updateIndicator)
+  document.removeEventListener('visibilitychange', loadChatUnread)
   if (chatUnreadTimer) window.clearInterval(chatUnreadTimer)
 })
 
@@ -317,8 +320,6 @@ function logout() {
 watch(() => route.value.fullPath, () => {
   closeMobileMenu()
   updateIndicator()
-  // 切页时对齐未读数：在消息页读完消息后离开，角标立刻回落
-  loadChatUnread()
 })
 </script>
 
