@@ -9,7 +9,6 @@ import com.pet.customer.dto.CsConversationDTO;
 import com.pet.customer.dto.CsMerchantDTO;
 import com.pet.customer.dto.CsThreadDTO;
 import com.pet.customer.dto.CsWorkbenchStatsDTO;
-import com.pet.customer.entity.ChatMessage;
 import com.pet.customer.entity.Complaint;
 import com.pet.customer.entity.ComplaintMessage;
 import com.pet.customer.entity.Ticket;
@@ -130,64 +129,9 @@ public class CsWorkbenchServiceImpl implements CsWorkbenchService {
         return result;
     }
 
-    /**
-     * 【会话列表】返回当前用户的一对一聊天会话及未读数
-     *
-     * 业务作用：客服工作台展示私聊会话列表，含对方名称、最后一条消息、时间与未读数。
-     * 业务规则：对方ID取消息中的另一端；对方ID为 null 的会话跳过；未读数解析失败时忽略脏数据。
-     * 异常情况：无显式抛出。
-     * 注意事项：未读数只按发送者汇总，未区分订单维度；用户名已改为一次 IN 批量查询，不再逐条 selectById。
-     */
     @Override
     public List<CsConversationDTO> conversations(Long userId) {
-        List<ChatMessage> latestMessages = chatMessageMapper.selectConversations(userId);
-        Map<Long, Long> unreadBySender = new HashMap<>();
-        for (Map<String, Object> row : chatMessageMapper.selectUnreadGroupBySender(userId)) {
-            Object sender = row.get("from_user_id_wsh");
-            Object count = row.get("unread_count");
-            if (sender != null) {
-                try {
-                    unreadBySender.put(Long.valueOf(String.valueOf(sender)),
-                            count == null ? 0L : Long.parseLong(String.valueOf(count)));
-                } catch (NumberFormatException ignored) {
-                    // 忽略脏数据
-                }
-            }
-        }
-
-        // 先把所有会话的「对方」收集起来，一次 IN 查完用户名（原实现逐个 selectById）
-        Set<Long> otherUserIds = new LinkedHashSet<>();
-        for (ChatMessage message : latestMessages) {
-            Long otherUserId = message.getFrom_user_id_wsh() != null
-                    && message.getFrom_user_id_wsh().equals(userId)
-                    ? message.getTo_user_id_wsh()
-                    : message.getFrom_user_id_wsh();
-            if (otherUserId != null) {
-                otherUserIds.add(otherUserId);
-            }
-        }
-        Map<Long, String> nameById = loadDisplayNames(otherUserIds);
-
-        List<CsConversationDTO> result = new ArrayList<>();
-        for (ChatMessage message : latestMessages) {
-            Long otherUserId;
-            if (message.getFrom_user_id_wsh() != null && message.getFrom_user_id_wsh().equals(userId)) {
-                otherUserId = message.getTo_user_id_wsh();
-            } else {
-                otherUserId = message.getFrom_user_id_wsh();
-            }
-            if (otherUserId == null) {
-                continue;
-            }
-            CsConversationDTO dto = new CsConversationDTO();
-            dto.setOther_user_id_wsh(otherUserId);
-            dto.setOther_user_name_wsh(nameOf(nameById, otherUserId));
-            dto.setLast_message_wsh(message.getContent_wsh());
-            dto.setLast_time_wsh(message.getCreated_at_wsh());
-            dto.setUnread_count_wsh(unreadBySender.getOrDefault(otherUserId, 0L));
-            result.add(dto);
-        }
-        return result;
+        return chatMessageMapper.selectConversations(userId);
     }
 
     /**

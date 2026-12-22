@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
+import com.pet.customer.dto.CsConversationDTO;
 import com.pet.customer.dto.CsMerchantDTO;
 import com.pet.customer.dto.CsThreadDTO;
 import com.pet.customer.entity.Complaint;
@@ -387,32 +388,16 @@ class CsWorkbenchServiceTest {
     }
 
     @Test
-    @DisplayName("会话列表同样用一次 IN 查询解析用户名")
-    void conversationsResolveNamesInOneBatchQuery() {
-        com.pet.customer.entity.ChatMessage m1 = new com.pet.customer.entity.ChatMessage();
-        m1.setFrom_user_id_wsh(STAFF_ID);
-        m1.setTo_user_id_wsh(OWNER_ID);
-        m1.setContent_wsh("你好");
-        m1.setCreated_at_wsh(LocalDateTime.of(2026, 11, 3, 10, 0));
-
-        com.pet.customer.entity.ChatMessage m2 = new com.pet.customer.entity.ChatMessage();
-        m2.setFrom_user_id_wsh(KEEPER_ID);
-        m2.setTo_user_id_wsh(STAFF_ID);
-        m2.setContent_wsh("在的");
-        m2.setCreated_at_wsh(LocalDateTime.of(2026, 11, 4, 10, 0));
-
-        when(chatMessageMapper.selectConversations(STAFF_ID)).thenReturn(List.of(m1, m2));
-        when(chatMessageMapper.selectUnreadGroupBySender(STAFF_ID)).thenReturn(List.of());
-        when(userMapper.selectBatchIds(any())).thenReturn(List.of(
-                user(OWNER_ID, "宠物主人"), user(KEEPER_ID, "看护者小王")));
-
-        var conversations = service.conversations(STAFF_ID);
-
-        assertEquals(2, conversations.size());
-        assertEquals("宠物主人", conversations.get(0).getOther_user_name_wsh());
-        assertEquals("看护者小王", conversations.get(1).getOther_user_name_wsh());
-        verify(userMapper, times(1)).selectBatchIds(any());
-        verify(userMapper, never()).selectById(any());
+    @DisplayName("会话列表一次查询拿到头像和订单范围，不再额外查用户")
+    void conversationsUseOneQuery() {
+        var chat = new CsConversationDTO();
+        chat.setOther_user_id_wsh(OWNER_ID);
+        chat.setOther_user_avatar_wsh("/minio/pet/owner.jpg");
+        chat.setOrder_id_wsh(42L);
+        when(chatMessageMapper.selectConversations(STAFF_ID)).thenReturn(List.of(chat));
+        assertEquals(List.of(chat), service.conversations(STAFF_ID));
+        verify(chatMessageMapper).selectConversations(STAFF_ID);
+        org.mockito.Mockito.verifyNoInteractions(userMapper);
     }
 
     private void stubScope() {

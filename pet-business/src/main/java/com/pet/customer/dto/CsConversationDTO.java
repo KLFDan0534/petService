@@ -15,6 +15,9 @@ public class CsConversationDTO {
     private Long other_user_id_wsh;
     @Schema(description = "对端用户名称")
     private String other_user_name_wsh;
+    private String other_user_avatar_wsh;
+    @Schema(description = "订单ID，普通私聊为空")
+    private Long order_id_wsh;
     @Schema(description = "最近消息内容")
     private String last_message_wsh;
     @Schema(description = "最近消息时间")
