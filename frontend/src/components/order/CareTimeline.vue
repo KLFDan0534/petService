@@ -24,16 +24,16 @@ export const recordTypes = { feed: '喂食', activity: '活动', medication: '�
 </script>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { computed, ref } from 'vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { formatDateTime } from '@/utils/format'
-import { normalizeMediaUrl } from '@/utils/media'
 
 const props = defineProps({ records: { type: Array, required: true }, showEmpty: { type: Boolean, default: true } })
 const extraTypes = { ...anomalyTypes, photo: '照片' }
 const preview = ref('')
 const items = computed(() => props.records.map(record => ({
-  ...record, photos: String(record.images_wsh || '').split(',').map(normalizeMediaUrl).filter(Boolean),
+  ...record, photos: parseImages(record.images_wsh),
 })).filter(record => record.content_wsh?.trim() || record.photos.length))
 </script>
 

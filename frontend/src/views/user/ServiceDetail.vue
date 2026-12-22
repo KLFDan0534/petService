@@ -118,7 +118,7 @@
                 @keydown.enter.prevent="goToKeeper(k.id_wsh)"
                 @keydown.space.prevent="goToKeeper(k.id_wsh)"
               >
-                <img v-if="k.avatar_wsh" :src="k.avatar_wsh" class="d-keeper-avatar">
+                <img v-if="k.avatar_wsh" :src="normalizeMediaUrl(k.avatar_wsh)" class="d-keeper-avatar">
                 <div v-else class="d-keeper-avatar d-keeper-ph">{{ k.name_wsh?.charAt(0) || '看' }}</div>
                 <div class="d-keeper-info">
                   <strong>{{ k.name_wsh }}</strong>
@@ -159,6 +159,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getServiceDetail } from '@/api/service'

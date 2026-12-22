@@ -167,7 +167,7 @@
                 <p class="ka-qual-label">{{ index === 0 ? '正面' : '反面' }}</p>
                 <div class="ka-qual-body">
                   <div v-if="image" class="ka-qual-preview">
-                    <img :src="image" :alt="`资质${index === 0 ? '正面' : '反面'}`">
+                    <img :src="normalizeMediaUrl(image)" :alt="`资质${index === 0 ? '正面' : '反面'}`">
                     <button type="button" class="ka-qual-remove" :aria-label="`删除资质${index === 0 ? '正面' : '反面'}`" @click="qualImages[index] = ''">✕</button>
                   </div>
                   <label class="ka-qual-btn" :class="{ uploading: uploadingIdx === index }">
@@ -199,6 +199,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'

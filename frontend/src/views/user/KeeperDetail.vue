@@ -156,9 +156,9 @@
               <span class="kd-qual-icon" aria-hidden="true">✓</span>
               <span class="kd-qual-body">
                 <span class="kd-qual-title">{{ q.title_wsh }}</span>
-                <span v-if="qualificationUrls(q.file_url_wsh).length" class="kd-qual-thumbs">
+                <span v-if="parseImages(q.file_url_wsh).length" class="kd-qual-thumbs">
                   <img
-                    v-for="url in qualificationUrls(q.file_url_wsh)"
+                    v-for="url in parseImages(q.file_url_wsh)"
                     :key="url"
                     :src="url"
                     :alt="q.title_wsh"
@@ -227,6 +227,7 @@
 </template>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -237,7 +238,6 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { Star } from '@element-plus/icons-vue'
 import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
-import { parseCommaSeparatedUrls } from '@/utils/fileUrls'
 import { formatDate, formatMoney as money } from '@/utils/format'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 
@@ -297,9 +297,6 @@ function renderStars(score) {
   return '\u2605'.repeat(Math.round(n)) + '\u2606'.repeat(5 - Math.round(n))
 }
 
-function qualificationUrls(value) {
-  return parseCommaSeparatedUrls(value)
-}
 
 async function handleToggleFavorite() {
   if (!authStore.isLoggedIn) {

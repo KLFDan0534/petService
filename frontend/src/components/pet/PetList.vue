@@ -8,7 +8,7 @@
             <img
               v-if="pet.avatar_wsh"
               class="pet-avatar-img"
-              :src="pet.avatar_wsh"
+              :src="normalizeMediaUrl(pet.avatar_wsh)"
               :alt="pet.name_wsh"
               loading="lazy"
             >
@@ -101,6 +101,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 defineProps({
   pets: { type: Array, required: true },
 })

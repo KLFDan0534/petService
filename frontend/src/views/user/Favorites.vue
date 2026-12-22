@@ -88,7 +88,7 @@
           <div class="fv-grid">
             <article v-for="item in items" :key="item.id_wsh" class="fv-card" :class="{ 'is-removing': removingId === item.id_wsh }">
               <button type="button" class="fv-media" :aria-label="item.title_wsh || '查看详情'" @click="openDetail(item)">
-                <img v-if="item.image_url_wsh" :src="item.image_url_wsh" :alt="item.title_wsh || '收藏内容'">
+                <img v-if="item.image_url_wsh" :src="normalizeMediaUrl(item.image_url_wsh)" :alt="item.title_wsh || '收藏内容'">
                 <span v-else class="fv-media-fallback">{{ getTypeInitial(item.target_type_wsh) }}</span>
               </button>
 
@@ -155,6 +155,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'

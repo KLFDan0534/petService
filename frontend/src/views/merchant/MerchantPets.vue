@@ -24,7 +24,7 @@
 
       <div v-for="pet in pets" :key="pet.id_wsh" class="table-row">
         <div class="pet-summary">
-          <img v-if="pet.avatar_wsh" :src="pet.avatar_wsh" :alt="pet.name_wsh">
+          <img v-if="pet.avatar_wsh" :src="normalizeMediaUrl(pet.avatar_wsh)" :alt="pet.name_wsh">
           <div v-else class="avatar-placeholder">{{ petTypeIcon(pet.type_wsh) }}</div>
           <div>
             <strong>{{ pet.name_wsh }}</strong>
@@ -41,6 +41,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { onMounted, ref } from 'vue'
 import { getMerchantPets } from '@/api/pet'
 import { petTypeIcon } from '@/domain/PetDomain'

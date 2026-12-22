@@ -5,7 +5,7 @@
         <div class="oc-cover-wrap">
           <MediaWithFallback :src="cover" :alt="serviceName" class="oc-cover" :placeholder="''" fallback-label="无图" />
           <span class="oc-pet-avatar">
-            <img v-if="order.pet_avatar_wsh" :src="order.pet_avatar_wsh" :alt="petName" loading="lazy" decoding="async">
+            <img v-if="order.pet_avatar_wsh" :src="normalizeMediaUrl(order.pet_avatar_wsh)" :alt="petName" loading="lazy" decoding="async">
             <span v-else class="oc-pet-letter">{{ petName.charAt(0) }}</span>
           </span>
         </div>
@@ -127,6 +127,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl, parseImages } from '@/utils/media'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
@@ -206,21 +207,6 @@ const cover = computed(() => {
   return images[0] || props.order?.start_photo_wsh || ''
 })
 
-// 图片字段可能是数组，也可能是 JSON 字符串或逗号分隔的字符串，三种都得认
-function parseImages(raw) {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw.filter(Boolean)
-  if (typeof raw !== 'string') return []
-  const trimmed = raw.trim()
-  if (!trimmed) return []
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return parsed.filter(Boolean)
-    if (typeof parsed === 'string') return [parsed]
-    return []
-  } catch { /* fall through */ }
-  return trimmed.split(',').map(s => s.trim()).filter(Boolean)
-}
 
 /* 支付倒计时 */
 // 只有待付款订单才算剩余时间，其它状态给 null，倒计时那一块就不显示

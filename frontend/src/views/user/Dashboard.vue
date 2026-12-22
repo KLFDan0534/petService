@@ -850,10 +850,6 @@ function normalizeList(data) {
   return []
 }
 
-function parseImageUrls(value) {
-  return String(value || '').split(',').map(u => u.trim()).filter(Boolean)
-}
-
 function hydrateServices(data) {
   services.value = normalizeList(data).map(svc => {
     const first = coverForService(svc)
@@ -920,7 +916,7 @@ async function loadCommunity() {
     merchants.value = normalizeList(merchantRes?.data)
     providers.value = normalizeList(keeperRes?.data).map((k, i) => ({
       ...k,
-      avatar_wsh: KEEPER_AVATARS[i % KEEPER_AVATARS.length],
+      avatar_wsh: k.avatar_wsh || KEEPER_AVATARS[i % KEEPER_AVATARS.length],
     }))
     void attachDistances(services.value, merchants.value)
 

@@ -173,8 +173,8 @@
               <span class="kpr-qual-icon" aria-hidden="true">✓</span>
               <span class="kpr-qual-body">
                 <span class="kpr-qual-title">{{ q.title_wsh }}</span>
-                <span v-if="qualificationUrls(q.file_url_wsh).length" class="kpr-qual-thumbs">
-                  <img v-for="url in qualificationUrls(q.file_url_wsh)" :key="url" :src="url" :alt="q.title_wsh">
+                <span v-if="parseImages(q.file_url_wsh).length" class="kpr-qual-thumbs">
+                  <img v-for="url in parseImages(q.file_url_wsh)" :key="url" :src="url" :alt="q.title_wsh">
                 </span>
               </span>
               <span :class="['badge', warmBadge(qualStatus(q.status_wsh))]">{{ qualLabel(q.status_wsh) }}</span>
@@ -220,12 +220,12 @@
 </template>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getMy } from '@/services/keeperService'
 import * as KeeperDomain from '@/domain/KeeperDomain'
 import { KeeperOnlineStatus, KeeperReviewStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
-import { parseCommaSeparatedUrls } from '@/utils/fileUrls'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 
 const router = useRouter()
@@ -288,9 +288,6 @@ function renderStars(score) {
 }
 function formatDate(v) {
   return v ? String(v).slice(0, 10) : '-'
-}
-function qualificationUrls(value) {
-  return parseCommaSeparatedUrls(value)
 }
 
 function goBack() {

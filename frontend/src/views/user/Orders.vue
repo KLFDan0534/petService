@@ -203,6 +203,7 @@
 </template>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowDown, Close, Refresh, Search, Sort } from '@element-plus/icons-vue'
@@ -505,19 +506,6 @@ function activeStayLabel(order) {
 function activeStayCover(order) {
   const images = parseImages(order.service_images_wsh)
   return images[0] || order.start_photo_wsh || ''
-}
-function parseImages(raw) {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw.filter(Boolean)
-  if (typeof raw !== 'string') return []
-  const trimmed = raw.trim()
-  if (!trimmed) return []
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return parsed.filter(Boolean)
-    if (typeof parsed === 'string') return [parsed]
-  } catch { /* fall through */ }
-  return trimmed.split(',').map(s => s.trim()).filter(Boolean)
 }
 function nightsBetween(start, end) {
   if (!start || !end) return 0

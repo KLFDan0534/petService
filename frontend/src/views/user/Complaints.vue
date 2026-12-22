@@ -207,7 +207,7 @@
               rel="noreferrer"
               class="cp-detail-photo"
             >
-              <img :src="url" :alt="`投诉照片 ${index + 1}`" loading="lazy" @error="$event.target.style.display = 'none'">
+              <img :src="url" :alt="`投诉照片 ${index + 1}`" loading="lazy">
             </a>
           </div>
 
@@ -302,6 +302,7 @@
 </template>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getMyComplaints, createComplaint as apiCreateComplaint, getComplaintTargets, getComplaintMessages, sendComplaintMessage } from '@/api/complaint'
@@ -570,10 +571,6 @@ function formatTime(dt) {
   return new Date(dt).toLocaleString()
 }
 
-function parseImages(value) {
-  if (!value) return []
-  return String(value).split(',').map(item => item.trim()).filter(Boolean)
-}
 
 function evidenceOrderNo(complaint) {
   return complaint.evidence_summary_wsh?.order_no_wsh || `#${complaint.order_id_wsh}`

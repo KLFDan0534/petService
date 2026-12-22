@@ -11,7 +11,7 @@
       <template #default="{ row }">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
           <template v-if="row.file_url_wsh">
-            <a v-for="(url, i) in row.file_url_wsh.split(',')" :key="i" :href="url" target="_blank" class="btn btn-sm btn-outline" style="text-decoration:none">文件{{ row.file_url_wsh.split(',').length > 1 ? i + 1 : '' }}</a>
+            <a v-for="(url, i) in parseImages(row.file_url_wsh)" :key="i" :href="url" target="_blank" class="btn btn-sm btn-outline" style="text-decoration:none">文件{{ parseImages(row.file_url_wsh).length > 1 ? i + 1 : '' }}</a>
           </template>
           <button v-if="row.status_wsh === 'pending'" class="btn btn-sm btn-success" @click="approve(row)">通过</button>
           <button v-if="row.status_wsh === 'pending'" class="btn btn-sm btn-danger" @click="showReject(row)">驳回</button>
@@ -38,6 +38,7 @@
 </template>
 
 <script setup>
+import { parseImages } from '@/utils/media'
 import { ref, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'

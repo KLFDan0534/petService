@@ -113,7 +113,7 @@
                 <div class="md-info-row">
                   <dt>负责人</dt>
                   <dd class="md-owner-cell">
-                    <img v-if="merchant.owner_avatar_wsh" :src="merchant.owner_avatar_wsh" class="md-owner-avatar" alt="店主头像">
+                    <img v-if="merchant.owner_avatar_wsh" :src="normalizeMediaUrl(merchant.owner_avatar_wsh)" class="md-owner-avatar" alt="店主头像">
                     <span v-else class="md-owner-avatar md-owner-avatar-fallback">{{ (merchant.owner_name_wsh || '店').charAt(0) }}</span>
                     <button v-if="ownerHomeId" type="button" class="md-link-btn" @click="goToOwnerHome">{{ merchant.owner_name_wsh || '-' }}</button>
                     <span v-else>{{ merchant.owner_name_wsh || '-' }}</span>
@@ -148,9 +148,9 @@
               <span class="md-qual-icon" aria-hidden="true">✓</span>
               <span class="md-qual-body">
                 <span class="md-qual-title">{{ q.title_wsh }}</span>
-                <span v-if="qualificationUrls(q.file_url_wsh).length" class="md-qual-thumbs">
+                <span v-if="parseImages(q.file_url_wsh).length" class="md-qual-thumbs">
                   <img
-                    v-for="url in qualificationUrls(q.file_url_wsh)"
+                    v-for="url in parseImages(q.file_url_wsh)"
                     :key="url"
                     :src="url"
                     :alt="q.title_wsh"
@@ -207,7 +207,7 @@
           <div v-if="services.length" class="md-service-list">
             <article v-for="svc in services" :key="svc.id_wsh" class="md-service-item">
               <div class="md-service-info">
-                <img v-if="firstImage(svc.images_wsh)" :src="firstImage(svc.images_wsh)" class="md-service-img" :alt="svc.name_wsh">
+                <img v-if="parseImages(svc.images_wsh)[0]" :src="parseImages(svc.images_wsh)[0]" class="md-service-img" :alt="svc.name_wsh">
                 <span v-else class="md-service-img md-service-img-fallback">{{ (svc.name_wsh || '服').charAt(0) }}</span>
                 <div class="md-service-body">
                   <strong class="md-service-name">{{ svc.name_wsh }}</strong>
@@ -271,6 +271,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl, parseImages } from '@/utils/media'
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -282,7 +283,6 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { Star } from '@element-plus/icons-vue'
 import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
 import { MerchantStoreMode, MerchantStoreStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
-import { parseCommaSeparatedUrls } from '@/utils/fileUrls'
 import { unitLabel } from '@/domain/BookingUnit'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 
@@ -327,15 +327,6 @@ function warmBadge(globalClass) {
 function renderStars(score) {
   const n = Math.max(0, Math.round(Number(score) || 0))
   return '★'.repeat(n) + '☆'.repeat(5 - n)
-}
-
-function qualificationUrls(value) {
-  return parseCommaSeparatedUrls(value)
-}
-
-function firstImage(images) {
-  if (!images) return null
-  return String(images).split(',')[0]
 }
 
 function money(v) {

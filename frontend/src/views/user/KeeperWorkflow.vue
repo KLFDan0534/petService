@@ -274,7 +274,7 @@
                         :class="['kw-msg-row', message.from_user_id_wsh != null && String(message.from_user_id_wsh) === String(authStore.user?.id_wsh) ? 'is-me' : '']"
                       >
                         <div class="kw-msg">
-                          <img v-if="message.file_url_wsh" class="kw-msg-photo" :src="message.file_url_wsh" alt="聊天图片">
+                          <img v-if="message.file_url_wsh" class="kw-msg-photo" :src="normalizeMediaUrl(message.file_url_wsh)" alt="聊天图片">
                           <p v-if="message.content_wsh" class="kw-msg-text">{{ message.content_wsh }}</p>
                         </div>
                         <time v-if="message.created_at_wsh" class="kw-msg-time">{{ formatDateTime(message.created_at_wsh, { format: 'compact' }) }}</time>
@@ -338,6 +338,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { ChatDotRound, Position, Refresh } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'

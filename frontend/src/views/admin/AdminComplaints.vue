@@ -142,17 +142,16 @@
                 <p v-if="message.content_wsh">{{ message.content_wsh }}</p>
                 <a
                   v-if="message.file_url_wsh"
-                  :href="message.file_url_wsh"
+                  :href="normalizeMediaUrl(message.file_url_wsh)"
                   target="_blank"
                   rel="noreferrer"
                   class="evidence-photo"
                 >
                   <img
-                    v-if="isImageUrl(message.file_url_wsh)"
-                    :src="message.file_url_wsh"
+                    v-if="message.type_wsh === 'image' || isImageUrl(message.file_url_wsh)"
+                    :src="normalizeMediaUrl(message.file_url_wsh)"
                     alt="聊天附件照片"
                     loading="lazy"
-                    @error="$event.target.style.display = 'none'"
                   >
                   <span v-else>查看附件</span>
                 </a>
@@ -179,7 +178,7 @@
                     rel="noreferrer"
                     class="evidence-photo"
                   >
-                    <img :src="url" :alt="`证据照片 ${index + 1}`" loading="lazy" @error="$event.target.style.display = 'none'">
+                    <img :src="url" :alt="`证据照片 ${index + 1}`" loading="lazy">
                   </a>
                 </div>
               </article>
@@ -192,6 +191,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl, parseImages, isImageUrl } from '@/utils/media'
 import { ref, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -396,18 +396,6 @@ function formatTime(value) {
   if (!value) return '-'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
-
-// 照护记录里的图片是一串逗号拼起来的地址，拆开顺便去掉空项
-function parseImages(value) {
-  if (!value) return []
-  return String(value).split(',').map(item => item.trim()).filter(Boolean)
-}
-
-// 只看扩展名判断是不是图片，不是图片就退化成“查看附件”的普通链接
-function isImageUrl(value) {
-  if (!value) return false
-  return /\.(jpe?g|png|gif|webp|bmp|svg|avif)(\?.*)?$/i.test(String(value))
 }
 
 // 从别的页面带状态或商家 id 跳过来时，先把筛选条件填上再查，省得用户再选一遍

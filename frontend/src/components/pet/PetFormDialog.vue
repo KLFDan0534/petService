@@ -66,7 +66,7 @@
           <!-- 选完图就立刻上传拿地址，地址先存在表单里，等点保存再跟其它字段一起交上去 -->
           <div class="avatar-upload-section">
             <div class="avatar-preview-wrap">
-              <img v-if="avatarPreview" class="avatar-preview-img" :src="avatarPreview" alt="头像预览">
+              <img v-if="avatarPreview" class="avatar-preview-img" :src="normalizeMediaUrl(avatarPreview)" alt="头像预览">
               <div v-else class="avatar-preview-placeholder">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11.5 9C11.5 9 9 7 7 9s-2 5 2 7 7-2 7-2-1.5-2-4.5-4z"/><circle cx="6.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="6.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/></svg>
               </div>
@@ -136,6 +136,7 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl } from '@/utils/media'
 import { ref, watch } from 'vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { useAppStore } from '@/stores/app'
