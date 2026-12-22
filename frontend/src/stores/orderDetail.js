@@ -1,19 +1,16 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
-  getOrder, getTimeline, getConversation,
-  markConversationRead as markOrderConversationRead, cancelOrder as cancelOrderApi,
+  getOrder, getTimeline, cancelOrder as cancelOrderApi,
 } from '@/api/order'
 import { getOrderReport, getBoardingReport } from '@/api/ai'
 
 export const useOrderDetailStore = defineStore('orderDetail', () => {
   const order = ref(null)
   const timeline = ref([])
-  const messages = ref([])
   const reports = ref([])
   const loading = ref(true)
   const timelineLoading = ref(false)
-  const messageLoading = ref(false)
   const reportLoading = ref(false)
   const error = ref(null)
   const timelineError = ref(false)
@@ -56,36 +53,6 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     }
   }
 
-  async function fetchMessages(orderId) {
-    messageLoading.value = true
-    try {
-      const response = await getConversation(orderId)
-      if (response.code === 200) {
-        messages.value = response.data || []
-        await markConversationRead(orderId)
-      }
-    } catch (e) {
-      messages.value = []
-    } finally {
-      messageLoading.value = false
-    }
-  }
-
-  async function markConversationRead(orderId) {
-    try {
-      const response = await markOrderConversationRead(orderId)
-      if (response.code === 200) {
-        messages.value = messages.value.map(message => ({
-          ...message,
-          is_read_wsh: true,
-          read_wsh: message.read_wsh === 0 ? 1 : message.read_wsh,
-        }))
-      }
-    } catch (e) {
-      // Read state is opportunistic; loading messages should not fail because of it.
-    }
-  }
-
   async function fetchReports(orderId) {
     reportLoading.value = true
     try {
@@ -120,11 +87,9 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     timelineError.value = false
     detailRequest++
     timelineRequest++
-    messages.value = []
     reports.value = []
     loading.value = true
     timelineLoading.value = false
-    messageLoading.value = false
     reportLoading.value = false
     error.value = null
   }
@@ -132,18 +97,14 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
   return {
     order,
     timeline,
-    messages,
     reports,
     loading,
     timelineLoading,
-    messageLoading,
     reportLoading,
     error,
     timelineError,
     fetchOrderDetail,
     fetchTimeline,
-    fetchMessages,
-    markConversationRead,
     fetchReports,
     regenerate,
     cancel,

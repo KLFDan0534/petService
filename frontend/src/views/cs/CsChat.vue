@@ -35,14 +35,14 @@
       </div>
       <button
         v-for="c in conversations"
-        :key="c.other_user_id_wsh"
+        :key="chatKey(c)"
         class="conv-item"
-        :class="{ active: !activeThreadKey && activeUserId === c.other_user_id_wsh }"
+        :class="{ active: !activeThreadKey && active && chatKey(active) === chatKey(c) }"
         type="button"
-        @click="openConversation(c.other_user_id_wsh)"
+        @click="selectChat(c)"
       >
         <div class="conv-head">
-          <strong>{{ c.other_user_name_wsh }}</strong>
+          <strong>{{ c.other_user_name_wsh || `用户#${c.other_user_id_wsh}` }}<template v-if="c.order_id_wsh"> · 订单 #{{ c.order_id_wsh }}</template></strong>
           <span v-if="c.unread_count_wsh > 0" class="badge badge-danger">{{ c.unread_count_wsh }}</span>
         </div>
         <span class="conv-preview">{{ c.last_message_wsh || '(空)' }}</span>
@@ -80,17 +80,16 @@
               <p v-if="m.content_wsh">{{ m.content_wsh }}</p>
               <a
                 v-if="m.file_url_wsh"
-                :href="m.file_url_wsh"
+                :href="normalizeMediaUrl(m.file_url_wsh)"
                 target="_blank"
                 rel="noreferrer"
                 class="evidence-photo"
               >
                 <img
-                  v-if="isImageUrl(m.file_url_wsh)"
-                  :src="m.file_url_wsh"
+                  v-if="m.type_wsh === 'image' || isImageUrl(m.file_url_wsh)"
+                  :src="normalizeMediaUrl(m.file_url_wsh)"
                   alt="聊天附件照片"
                   loading="lazy"
-                  @error="$event.target.style.display = 'none'"
                 >
                 <span v-else>查看附件</span>
               </a>
@@ -113,7 +112,7 @@
                   rel="noreferrer"
                   class="evidence-photo"
                 >
-                  <img :src="url" :alt="`证据照片 ${index + 1}`" loading="lazy" @error="$event.target.style.display = 'none'">
+                  <img :src="url" :alt="`证据照片 ${index + 1}`" loading="lazy">
                 </a>
               </div>
             </article>
@@ -127,12 +126,12 @@
               <span class="msg-meta">{{ m.fromUserId === currentUserId ? '我' : (m.fromName || '用户') }}</span>
               <a
                 v-if="m.fileUrl"
-                :href="m.fileUrl"
+                :href="normalizeMediaUrl(m.fileUrl)"
                 target="_blank"
                 rel="noreferrer"
                 class="chat-photo"
               >
-                <img v-if="isImageUrl(m.fileUrl)" :src="m.fileUrl" alt="图片消息" loading="lazy" @error="$event.target.style.display = 'none'">
+                <img v-if="isImageUrl(m.fileUrl)" :src="normalizeMediaUrl(m.fileUrl)" alt="图片消息" loading="lazy">
                 <span v-else>查看附件</span>
               </a>
               <p v-if="m.content">{{ m.content }}</p>
@@ -146,7 +145,7 @@
         <div class="chat-composer">
           <div v-if="threadPhotoUrls.length" class="photo-preview">
             <div v-for="(url, i) in threadPhotoUrls" :key="`${url}-${i}`" class="photo-preview-item">
-              <img :src="url" :alt="`待发送照片 ${i + 1}`">
+              <img :src="normalizeMediaUrl(url)" :alt="`待发送照片 ${i + 1}`">
               <button class="photo-preview-remove" type="button" :disabled="threadSending" aria-label="移除照片" @click="removeThreadPhoto(i)">✕</button>
             </div>
           </div>
@@ -177,9 +176,9 @@
       </template>
 
       <!-- 普通会话 -->
-      <template v-else-if="activeUserId">
+      <template v-else-if="active">
         <header class="chat-header">
-          <strong>{{ activeUserName }}</strong>
+          <strong>{{ activeUserName }}<template v-if="active.order_id_wsh"> · 订单 #{{ active.order_id_wsh }}</template></strong>
         </header>
         <div ref="messageBox" class="message-box">
           <div v-for="m in messages" :key="m.id_wsh" class="msg" :class="{ mine: m.from_user_id_wsh === currentUserId }">
@@ -187,12 +186,12 @@
               <span class="msg-meta">{{ m.from_user_id_wsh === currentUserId ? '我' : activeUserName }}</span>
               <a
                 v-if="m.file_url_wsh"
-                :href="m.file_url_wsh"
+                :href="normalizeMediaUrl(m.file_url_wsh)"
                 target="_blank"
                 rel="noreferrer"
                 class="chat-photo"
               >
-                <img v-if="isImageUrl(m.file_url_wsh)" :src="m.file_url_wsh" alt="图片消息" loading="lazy" @error="$event.target.style.display = 'none'">
+                <img v-if="m.type_wsh === 'image' || isImageUrl(m.file_url_wsh)" :src="normalizeMediaUrl(m.file_url_wsh)" alt="图片消息" loading="lazy">
                 <span v-else>查看附件</span>
               </a>
               <p v-if="m.content_wsh">{{ m.content_wsh }}</p>
@@ -204,8 +203,8 @@
         <div class="chat-composer">
           <div v-if="photoUrls.length" class="photo-preview">
             <div v-for="(url, i) in photoUrls" :key="`${url}-${i}`" class="photo-preview-item">
-              <img :src="url" :alt="`待发送照片 ${i + 1}`">
-              <button class="photo-preview-remove" type="button" :disabled="sending" aria-label="移除照片" @click="removePhoto(i)">✕</button>
+              <img :src="normalizeMediaUrl(url)" :alt="`待发送照片 ${i + 1}`">
+              <button class="photo-preview-remove" type="button" :disabled="sending" aria-label="移除照片" @click="photoUrls.splice(i, 1)">✕</button>
             </div>
           </div>
           <footer class="chat-input">
@@ -245,13 +244,14 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { normalizeMediaUrl, parseImages, isImageUrl } from '@/utils/media'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useCsChatStore } from '@/stores/csChat'
-import { getCsConversations, getCsThreads, markCsThreadRead } from '@/api/csWorkbench'
-import { getConversations, sendChatMessage, markConversationRead } from '@/api/chat'
+import { getCsThreads, markCsThreadRead } from '@/api/csWorkbench'
+import { chatKey, useChat } from '@/composables/useChat'
 import { getComplaintMessages, sendComplaintMessage, getComplaintEvidence } from '@/api/complaint'
 import { getTicketMessages, sendTicketMessage } from '@/api/ticket'
 import { uploadFileToDirectory } from '@/api/file'
@@ -260,17 +260,9 @@ const route = useRoute()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const csChatStore = useCsChatStore()
-const conversations = ref([])
 const threads = ref([])
-const convLoading = ref(true)
-const activeUserId = ref(null)
-const activeUserName = ref('')
-const messages = ref([])
-const draft = ref('')
-const sending = ref(false)
-const photoUrls = ref([])
-const fileInput = ref(null)
-const messageBox = ref(null)
+const { conversations, convLoading, loadConversations, active, activeUserName, openConversation, closeConversation,
+  messages, messageBox, scrollToBottom, draft, sending, photoUrls, fileInput, handlePhoto, send, receive } = useChat()
 // 线程状态
 const activeThreadKey = ref(null)
 const threadContext = ref({})
@@ -284,7 +276,6 @@ const threadFileInput = ref(null)
 // 订阅全局客服消息中心（SSE 由 csChat store 统一维护）
 let unsubscribeChat = null
 let unsubscribeThread = null
-let eventSource = null
 
 const currentUserId = computed(() => authStore.user?.id_wsh)
 const token = computed(() => authStore.token || localStorage.getItem('token'))
@@ -312,18 +303,6 @@ function statusLabel(status) {
   return status
 }
 
-async function loadConversations() {
-  convLoading.value = true
-  try {
-    const r = await getCsConversations()
-    if (r.code === 200) conversations.value = r.data || []
-  } catch (e) {
-    appStore.addToast('会话加载失败', 'error')
-  } finally {
-    convLoading.value = false
-  }
-}
-
 async function loadThreads() {
   try {
     const r = await getCsThreads()
@@ -337,40 +316,26 @@ async function reloadAll() {
   await Promise.all([loadConversations(), loadThreads()])
 }
 
-async function openConversation(userId) {
+function selectChat(c) {
+  if (threadSending.value || sending.value) return
   activeThreadKey.value = null
   threadContext.value = {}
-  activeUserId.value = userId
-  csChatStore.setActive('conv', userId)
-  const conv = conversations.value.find(c => c.other_user_id_wsh === userId)
-  activeUserName.value = conv?.other_user_name_wsh || `用户#${userId}`
-  messages.value = []
-  try {
-    const r = await getConversations({ otherUserId: userId })
-    if (r.code === 200) {
-      messages.value = r.data || []
-      const unread = messages.value.filter(m => m.to_user_id_wsh === currentUserId.value && !m.read_wsh)
-      if (unread.length) {
-        await markConversationRead({ other_user_id_wsh: userId })
-      }
-      const conv = conversations.value.find(c => c.other_user_id_wsh === userId)
-      if (conv) conv.unread_count_wsh = 0
-    }
-  } catch (e) { /* ignore */ }
-  await nextTick()
-  scrollToBottom()
+  csChatStore.setActive('conv', chatKey(c))
+  return openConversation(c)
 }
 
 async function openThread(thread) {
+  if (threadSending.value || sending.value) return
   const key = `${thread.type_wsh}-${thread.biz_id_wsh}`
   activeThreadKey.value = key
-  activeUserId.value = null
+  closeConversation()
   csChatStore.setActive('thread', key)
   threadContext.value = { ...thread }
   threadMessages.value = []
   threadEvidence.value = null
   threadShowEvidence.value = false
   threadDraft.value = ''
+  threadPhotoUrls.value = []
   // 打开线程即标记已读（红点消除）
   const found = threads.value.find(t => t.type_wsh === thread.type_wsh && t.biz_id_wsh === thread.biz_id_wsh)
   if (found) found.unread_count_wsh = 0
@@ -381,6 +346,7 @@ async function openThread(thread) {
         getComplaintMessages(thread.biz_id_wsh),
         getComplaintEvidence(thread.biz_id_wsh),
       ])
+      if (key !== activeThreadKey.value) return
       threadMessages.value = (mr.data || []).map(m => ({
         id_wsh: m.id_wsh,
         fromUserId: m.from_user_id_wsh,
@@ -392,6 +358,7 @@ async function openThread(thread) {
       threadEvidence.value = er.code === 200 ? er.data : null
     } else {
       const mr = await getTicketMessages(thread.biz_id_wsh)
+      if (key !== activeThreadKey.value) return
       threadMessages.value = (mr.data || []).map(m => ({
         id_wsh: m.id_wsh,
         fromUserId: m.user_id_wsh,
@@ -407,6 +374,7 @@ async function openThread(thread) {
 }
 
 async function handleThreadPhoto(event) {
+  const key = activeThreadKey.value
   const files = Array.from(event.target.files || [])
   event.target.value = ''
   if (!files.length) return
@@ -415,6 +383,7 @@ async function handleThreadPhoto(event) {
     fd.append('file', file)
     try {
       const r = await uploadFileToDirectory('chat', fd)
+      if (key !== activeThreadKey.value) return
       if (r.code === 200 && r.data?.url_wsh) {
         threadPhotoUrls.value.push(r.data.url_wsh)
       } else {
@@ -507,110 +476,10 @@ async function sendThreadMessage() {
   }
 }
 
-function scrollToBottom() {
-  if (messageBox.value) messageBox.value.scrollTop = messageBox.value.scrollHeight
-}
-
-async function handlePhoto(event) {
-  const files = Array.from(event.target.files || [])
-  event.target.value = ''
-  if (!files.length) return
-  for (const file of files) {
-    const fd = new FormData()
-    fd.append('file', file)
-    try {
-      const r = await uploadFileToDirectory('chat', fd)
-      if (r.code === 200 && r.data?.url_wsh) {
-        photoUrls.value.push(r.data.url_wsh)
-      } else {
-        appStore.addToast(r.message || `照片 ${file.name} 上传失败`, 'error')
-      }
-    } catch (e) {
-      appStore.addToast(e?.response?.data?.message || `照片 ${file.name} 上传失败`, 'error')
-    }
-  }
-  if (photoUrls.value.length) {
-    appStore.addToast(`已选择 ${photoUrls.value.length} 张照片，点击发送`, 'success')
-  }
-}
-
-function removePhoto(index) {
-  photoUrls.value.splice(index, 1)
-}
-
-async function send() {
-  if (!activeUserId.value || sending.value) return
-  if (!draft.value.trim() && !photoUrls.value.length) return
-  sending.value = true
-  const content = draft.value.trim()
-  const urls = [...photoUrls.value]
-  try {
-    // 每张照片发送一条图片消息
-    for (const url of urls) {
-      const r = await sendChatMessage({
-        to_user_id_wsh: activeUserId.value,
-        content_wsh: '',
-        type_wsh: 'image',
-        file_url_wsh: url,
-      })
-      if (r.code === 200) {
-        messages.value.push(r.data)
-        refreshConversationOrder(r.data)
-      } else {
-        appStore.addToast(r.message || '照片发送失败', 'error')
-      }
-    }
-    // 文字作为最后一条消息发送
-    if (content) {
-      const r = await sendChatMessage({
-        to_user_id_wsh: activeUserId.value,
-        content_wsh: content,
-        type_wsh: 'text',
-        file_url_wsh: null,
-      })
-      if (r.code === 200) {
-        messages.value.push(r.data)
-        refreshConversationOrder(r.data)
-      } else {
-        appStore.addToast(r.message || '发送失败', 'error')
-      }
-    }
-    draft.value = ''
-    photoUrls.value = []
-    await nextTick()
-    scrollToBottom()
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '发送失败', 'error')
-  } finally {
-    sending.value = false
-  }
-}
-
-function refreshConversationOrder(sent) {
-  const idx = conversations.value.findIndex(c => c.other_user_id_wsh === activeUserId.value)
-  if (idx >= 0) {
-    const conv = conversations.value[idx]
-    conv.last_message_wsh = sent.content_wsh
-    conv.last_time_wsh = sent.created_at_wsh
-    conversations.value.splice(idx, 1)
-    conversations.value.unshift(conv)
-  }
-}
-
 function formatTime(value) {
   if (!value) return '-'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
-}
-
-function parseImages(value) {
-  if (!value) return []
-  return String(value).split(',').map(item => item.trim()).filter(Boolean)
-}
-
-function isImageUrl(value) {
-  if (!value) return false
-  return /\.(jpe?g|png|gif|webp|bmp|svg|avif)(\?.*)?$/i.test(String(value))
 }
 
 // 订阅全局客服消息中心（SSE 由 csChat store 统一维护，任意页面都能收到提醒）
@@ -618,28 +487,7 @@ function connectSse() {
   if (!token.value) return
   // 进入聊天页：重置全局未读角标，避免与页面内会话未读重复
   csChatStore.resetUnread()
-  unsubscribeChat = csChatStore.on('chat-message', (msg) => {
-    try {
-      if (!msg || msg.from_user_id_wsh === currentUserId.value) return
-      const conv = conversations.value.find(c => c.other_user_id_wsh === msg.from_user_id_wsh)
-      if (conv && msg.to_user_id_wsh === currentUserId.value) {
-        if (activeUserId.value !== msg.from_user_id_wsh) {
-          conv.unread_count_wsh = (conv.unread_count_wsh || 0) + 1
-        }
-        conv.last_message_wsh = msg.content_wsh
-        conv.last_time_wsh = msg.created_at_wsh
-        conversations.value = [conv, ...conversations.value.filter(c => c.other_user_id_wsh !== conv.other_user_id_wsh)]
-      } else if (conv) {
-        conv.last_message_wsh = msg.content_wsh
-        conv.last_time_wsh = msg.created_at_wsh
-      }
-      if (activeUserId.value === msg.from_user_id_wsh && msg.to_user_id_wsh === currentUserId.value) {
-        messages.value.push(msg)
-        markConversationRead({ other_user_id_wsh: msg.from_user_id_wsh }).catch(() => {})
-        nextTick(scrollToBottom)
-      }
-    } catch (e) { /* ignore malformed event */ }
-  })
+  unsubscribeChat = csChatStore.on('chat-message', receive)
   unsubscribeThread = csChatStore.on('thread-message', (data) => {
     try {
       const key = `${data.type}-${data.biz_id_wsh}`
@@ -709,27 +557,21 @@ function openThreadFromRoute() {
 onMounted(async () => {
   await Promise.all([loadConversations(), loadThreads()])
   connectSse()
-  if (openThreadFromRoute()) return
-  if (route.query.userId) {
-    const userId = Number(route.query.userId)
-    const conv = conversations.value.find(c => c.other_user_id_wsh === userId)
-    if (conv) {
-      await openConversation(userId)
-    } else {
-      activeUserId.value = userId
-      activeUserName.value = route.query.name || `用户#${userId}`
-      await openConversation(userId)
-    }
-  }
+  openFromRoute()
 })
+
+function openFromRoute() {
+  if (openThreadFromRoute() || !route.query.userId) return
+  selectChat({ other_user_id_wsh: Number(route.query.userId), other_user_name_wsh: route.query.name,
+    order_id_wsh: Number(route.query.orderId) || undefined })
+}
+watch(() => route.query, openFromRoute)
 
 onBeforeUnmount(() => {
   if (unsubscribeChat) unsubscribeChat()
   if (unsubscribeThread) unsubscribeThread()
   csChatStore.clearActive()
   csChatStore.resetUnread()
-  if (eventSource) eventSource.close()
-  eventSource = null
 })
 </script>
 

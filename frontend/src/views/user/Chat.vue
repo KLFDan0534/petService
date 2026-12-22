@@ -20,7 +20,7 @@
           </p>
         </div>
         <div class="ch-actions">
-          <button type="button" class="cta cta-outline" :disabled="assigning" @click="requestAgent">
+          <button type="button" class="cta cta-outline" :disabled="assigning || sending" @click="requestAgent">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
@@ -38,7 +38,7 @@
         </div>
 
         <!-- 加载失败 -->
-        <div v-else-if="convError" class="ch-empty ch-error" role="alert">
+        <div v-else-if="convError && !active" class="ch-empty ch-error" role="alert">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" />
           </svg>
@@ -51,7 +51,7 @@
         </div>
 
         <!-- 空状态 -->
-        <div v-else-if="!conversations.length" class="ch-empty">
+        <div v-else-if="!conversations.length && !active" class="ch-empty">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
           </svg>
@@ -68,25 +68,25 @@
           <aside class="ch-side">
             <button
               v-for="c in conversations"
-              :key="c.other_user_id_wsh"
+              :key="chatKey(c)"
               type="button"
               class="ch-conv"
-              :class="{ 'is-active': activeUserId === c.other_user_id_wsh }"
-              @click="openConversation(c.other_user_id_wsh)"
+              :class="{ 'is-active': active && chatKey(active) === chatKey(c) }"
+              @click="openConversation(c)"
             >
               <span class="ch-avatar" aria-hidden="true">
                 <img
                   v-if="c.other_user_avatar_wsh"
-                  :src="c.other_user_avatar_wsh"
+                  :src="normalizeMediaUrl(c.other_user_avatar_wsh)"
                   alt=""
                   loading="lazy"
-                  @error="$event.target.style.display = 'none'"
+                  @error="c.other_user_avatar_wsh = null"
                 >
                 <template v-else>{{ String(c.other_user_name_wsh || c.other_user_id_wsh).slice(0, 1) }}</template>
               </span>
               <span class="ch-conv-copy">
                 <span class="ch-conv-head">
-                  <span class="ch-conv-name">{{ c.other_user_name_wsh || `用户 ${c.other_user_id_wsh}` }}</span>
+                  <span class="ch-conv-name"><template v-if="c.order_id_wsh">订单 #{{ c.order_id_wsh }} · </template>{{ c.other_user_name_wsh || `用户 ${c.other_user_id_wsh}` }}</span>
                   <span v-if="c.unread_count_wsh > 0" class="ch-badge tabular">{{ c.unread_count_wsh }}</span>
                 </span>
                 <span class="ch-conv-preview">{{ c.last_message_wsh || '暂无消息' }}</span>
@@ -95,13 +95,13 @@
           </aside>
 
           <section class="ch-pane">
-            <template v-if="activeUserId">
+            <template v-if="active">
               <header class="ch-pane-head">
                 <div class="ch-pane-head-copy">
-                  <h3 class="ch-pane-title">{{ activeUserName }}</h3>
-                  <p v-if="activeLastTime" class="ch-pane-meta tabular">最近活动 {{ dateTimeText(activeLastTime) }}</p>
+                  <h3 class="ch-pane-title">{{ activeUserName }}<template v-if="active.order_id_wsh"> · 订单 #{{ active.order_id_wsh }}</template></h3>
+                  <p v-if="active.last_time_wsh" class="ch-pane-meta tabular">最近活动 {{ dateTimeText(active.last_time_wsh) }}</p>
                 </div>
-                <button type="button" class="ch-refresh" title="刷新会话" @click="loadConversations">
+                <button type="button" class="ch-refresh" title="刷新会话" @click="openConversation(active)">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 2v6h-6" /><path d="M3 12a9 9 0 0 1 15-6.7L21 8" /><path d="M3 22v-6h6" /><path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
                   </svg>
@@ -119,12 +119,12 @@
                   <div class="ch-bubble">
                     <a
                       v-if="m.file_url_wsh"
-                      :href="m.file_url_wsh"
+                      :href="normalizeMediaUrl(m.file_url_wsh)"
                       target="_blank"
                       rel="noreferrer"
                       class="ch-photo"
                     >
-                      <img v-if="isImageUrl(m.file_url_wsh)" :src="m.file_url_wsh" alt="图片消息" loading="lazy" @error="$event.target.style.display = 'none'">
+                      <img v-if="m.type_wsh === 'image' || isImageUrl(m.file_url_wsh)" :src="normalizeMediaUrl(m.file_url_wsh)" alt="图片消息" loading="lazy">
                       <span v-else class="ch-photo-file">查看附件</span>
                     </a>
                     <p v-if="m.content_wsh" class="ch-msg-text">{{ m.content_wsh }}</p>
@@ -136,8 +136,8 @@
               <div class="ch-composer">
                 <div v-if="photoUrls.length" class="ch-photos">
                   <div v-for="(url, i) in photoUrls" :key="`${url}-${i}`" class="ch-photos-item">
-                    <img :src="url" :alt="`待发送照片 ${i + 1}`">
-                    <button class="ch-photos-remove" type="button" :disabled="sending" aria-label="移除照片" @click="removePhoto(i)">✕</button>
+                    <img :src="normalizeMediaUrl(url)" :alt="`待发送照片 ${i + 1}`">
+                    <button class="ch-photos-remove" type="button" :disabled="sending" aria-label="移除照片" @click="photoUrls.splice(i, 1)">✕</button>
                   </div>
                 </div>
 
@@ -162,7 +162,7 @@
                     </svg>
                   </button>
                   <textarea
-                    v-model.trim="draft"
+                    v-model="draft"
                     rows="2"
                     maxlength="500"
                     class="ch-input-box"
@@ -190,30 +190,21 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { normalizeMediaUrl, isImageUrl } from '@/utils/media'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import { getCsConversations } from '@/api/csWorkbench'
-import { getConversations, sendChatMessage, markConversationRead, assignCustomerServiceAgent } from '@/api/chat'
-import { uploadFileToDirectory } from '@/api/file'
+import { chatKey, useChat } from '@/composables/useChat'
+import { assignCustomerServiceAgent } from '@/api/chat'
+import { getFulfillment } from '@/api/order'
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
-const conversations = ref([])
-const convLoading = ref(true)
-const convError = ref('')
-const activeUserId = ref(null)
-const activeUserName = ref('')
-const messages = ref([])
-const draft = ref('')
-const sending = ref(false)
+const { conversations, convLoading, convError, loadConversations, active, activeUserName, openConversation,
+  messages, messageBox, draft, sending, photoUrls, fileInput, handlePhoto, send, receive } = useChat()
 const assigning = ref(false)
-const photoUrls = ref([])
-const fileInput = ref(null)
-const messageBox = ref(null)
 let eventSource = null
 
 const currentUserId = computed(() => authStore.user?.id_wsh)
@@ -221,43 +212,6 @@ const token = computed(() => authStore.token || localStorage.getItem('token'))
 const unreadTotal = computed(() => conversations.value.reduce((sum, c) => sum + (c.unread_count_wsh || 0), 0))
 // 顶部导航「消息」入口的红色角标与页内未读数同源，避免两处数字对不上
 watch(unreadTotal, (total) => { appStore.unread = total }, { immediate: true })
-const activeLastTime = computed(() => conversations.value.find(c => c.other_user_id_wsh === activeUserId.value)?.last_time_wsh || '')
-
-async function loadConversations() {
-  convLoading.value = true
-  convError.value = ''
-  try {
-    const r = await getCsConversations()
-    if (r.code !== 200) throw new Error(r.message || '会话加载失败，请稍后重试')
-    conversations.value = r.data || []
-  } catch (e) {
-    const message = e?.response?.data?.message || e?.message || '会话加载失败，请检查网络后重试'
-    if (!conversations.value.length) convError.value = message
-    appStore.addToast(message, 'error')
-  } finally {
-    convLoading.value = false
-  }
-}
-
-async function openConversation(userId, fallbackName) {
-  activeUserId.value = userId
-  const conv = conversations.value.find(c => c.other_user_id_wsh === userId)
-  activeUserName.value = conv?.other_user_name_wsh || fallbackName || `用户#${userId}`
-  messages.value = []
-  try {
-    const r = await getConversations({ otherUserId: userId })
-    if (r.code === 200) {
-      messages.value = r.data || []
-      const unread = messages.value.filter(m => m.to_user_id_wsh === currentUserId.value && !m.read_wsh)
-      if (unread.length) {
-        await markConversationRead({ other_user_id_wsh: userId })
-        if (conv) conv.unread_count_wsh = 0
-      }
-    }
-  } catch (e) { /* ignore */ }
-  await nextTick()
-  scrollToBottom()
-}
 
 async function requestAgent() {
   if (assigning.value) return
@@ -265,7 +219,8 @@ async function requestAgent() {
   try {
     const r = await assignCustomerServiceAgent()
     if (r.code === 200 && r.data?.user_id_wsh) {
-      await openConversation(Number(r.data.user_id_wsh), r.data.name_wsh || '')
+      await openConversation({ other_user_id_wsh: r.data.user_id_wsh, other_user_name_wsh: r.data.name_wsh,
+        other_user_avatar_wsh: r.data.avatar_wsh })
     } else {
       appStore.addToast(r.message || '暂无可用的在线客服，请稍后再试', 'error')
     }
@@ -274,97 +229,6 @@ async function requestAgent() {
   } finally {
     assigning.value = false
   }
-}
-
-function scrollToBottom() {
-  if (messageBox.value) messageBox.value.scrollTop = messageBox.value.scrollHeight
-}
-
-async function handlePhoto(event) {
-  const files = Array.from(event.target.files || [])
-  event.target.value = ''
-  if (!files.length) return
-  for (const file of files) {
-    const fd = new FormData()
-    fd.append('file', file)
-    try {
-      const r = await uploadFileToDirectory('chat', fd)
-      if (r.code === 200 && r.data?.url_wsh) {
-        photoUrls.value.push(r.data.url_wsh)
-      } else {
-        appStore.addToast(r.message || `照片 ${file.name} 上传失败`, 'error')
-      }
-    } catch (e) {
-      appStore.addToast(e?.response?.data?.message || `照片 ${file.name} 上传失败`, 'error')
-    }
-  }
-  if (photoUrls.value.length) {
-    appStore.addToast(`已选择 ${photoUrls.value.length} 张照片，点击发送`, 'success')
-  }
-}
-
-function removePhoto(index) {
-  photoUrls.value.splice(index, 1)
-}
-
-async function send() {
-  if (!activeUserId.value || sending.value) return
-  if (!draft.value.trim() && !photoUrls.value.length) return
-  sending.value = true
-  const content = draft.value.trim()
-  const urls = [...photoUrls.value]
-  try {
-    for (const url of urls) {
-      const r = await sendChatMessage({
-        to_user_id_wsh: activeUserId.value,
-        content_wsh: '',
-        type_wsh: 'image',
-        file_url_wsh: url,
-      })
-      if (r.code === 200) {
-        messages.value.push(r.data)
-        refreshConversationOrder(r.data)
-      } else {
-        appStore.addToast(r.message || '照片发送失败', 'error')
-      }
-    }
-    if (content) {
-      const r = await sendChatMessage({
-        to_user_id_wsh: activeUserId.value,
-        content_wsh: content,
-        type_wsh: 'text',
-        file_url_wsh: null,
-      })
-      if (r.code === 200) {
-        messages.value.push(r.data)
-        refreshConversationOrder(r.data)
-      } else {
-        appStore.addToast(r.message || '发送失败', 'error')
-      }
-    }
-    draft.value = ''
-    photoUrls.value = []
-    await nextTick()
-    scrollToBottom()
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '发送失败', 'error')
-  } finally {
-    sending.value = false
-  }
-}
-
-function refreshConversationOrder(sent) {
-  const idx = conversations.value.findIndex(c => c.other_user_id_wsh === activeUserId.value)
-  let conv
-  if (idx >= 0) {
-    conv = conversations.value[idx]
-    conversations.value.splice(idx, 1)
-  } else {
-    conv = { other_user_id_wsh: activeUserId.value, other_user_name_wsh: activeUserName.value }
-  }
-  conv.last_message_wsh = sent.content_wsh
-  conv.last_time_wsh = sent.created_at_wsh
-  conversations.value.unshift(conv)
 }
 
 function formatTime(value) {
@@ -378,10 +242,6 @@ function dateTimeText(value) {
   return String(value).replace('T', ' ').slice(0, 16)
 }
 
-function isImageUrl(value) {
-  if (!value) return false
-  return /\.(jpe?g|png|gif|webp|bmp|svg|avif)(\?.*)?$/i.test(String(value))
-}
 
 function connectSse() {
   if (!token.value) return
@@ -389,30 +249,7 @@ function connectSse() {
     eventSource = new EventSource(`/api/chat-events/stream?token=${encodeURIComponent(token.value)}`)
     eventSource.addEventListener('chat-message', (event) => {
       try {
-        const msg = JSON.parse(event.data)
-        if (!msg || msg.from_user_id_wsh === currentUserId.value) return
-        const conv = conversations.value.find(c => c.other_user_id_wsh === msg.from_user_id_wsh)
-        if (conv) {
-          if (activeUserId.value !== msg.from_user_id_wsh) {
-            conv.unread_count_wsh = (conv.unread_count_wsh || 0) + 1
-          }
-          conv.last_message_wsh = msg.content_wsh
-          conv.last_time_wsh = msg.created_at_wsh
-          conversations.value = [conv, ...conversations.value.filter(c => c.other_user_id_wsh !== conv.other_user_id_wsh)]
-        } else {
-          conversations.value.unshift({
-            other_user_id_wsh: msg.from_user_id_wsh,
-            other_user_name_wsh: `用户#${msg.from_user_id_wsh}`,
-            last_message_wsh: msg.content_wsh,
-            last_time_wsh: msg.created_at_wsh,
-            unread_count_wsh: msg.to_user_id_wsh === currentUserId.value ? 1 : 0,
-          })
-        }
-        if (activeUserId.value === msg.from_user_id_wsh && msg.to_user_id_wsh === currentUserId.value) {
-          messages.value.push(msg)
-          markConversationRead({ other_user_id_wsh: msg.from_user_id_wsh }).catch(() => {})
-          nextTick(scrollToBottom)
-        }
+        receive(JSON.parse(event.data))
       } catch (e) { /* ignore malformed event */ }
     })
   } catch (e) { /* SSE unavailable */ }
@@ -421,15 +258,18 @@ function connectSse() {
 onMounted(async () => {
   await loadConversations()
   connectSse()
-  if (route.query.userId) {
-    await openConversation(Number(route.query.userId), String(route.query.name || ''))
-  } else if (route.query.orderId) {
-    router.replace({
-      name: 'OrderDetail',
-      params: { id: route.query.orderId },
-      query: { tab: 'chat' },
-    })
+  const orderId = Number(route.query.orderId) || undefined
+  let userId = Number(route.query.userId)
+  if (orderId && !userId) {
+    // 首次联系时由订单参与方决定收件人，照护师档案 ID 不能当用户 ID 使用。
+    const r = await getFulfillment(orderId).catch(() => null)
+    if (!r?.data) return appStore.addToast('订单对话加载失败', 'error')
+    const info = r.data
+    userId = info.owner_user_id_wsh === currentUserId.value
+      ? info.keeper_user_id_wsh || info.merchant_user_id_wsh : info.owner_user_id_wsh
+    if (!userId) return appStore.addToast('订单暂无可联系的人员', 'error')
   }
+  if (userId) await openConversation({ other_user_id_wsh: userId, other_user_name_wsh: route.query.name, order_id_wsh: orderId })
 })
 
 onBeforeUnmount(() => {
@@ -549,7 +389,7 @@ onBeforeUnmount(() => {
   gap: 14px;
   margin-top: 4px;
   align-items: stretch;
-  height: clamp(420px, calc(100dvh - 220px), 720px);
+  height: clamp(360px, calc(100dvh - 296px), 720px);
 }
 
 .ch-side {
@@ -561,6 +401,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   padding: 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 2px;
 }
@@ -901,6 +742,7 @@ onBeforeUnmount(() => {
   }
   .ch-side {
     height: auto;
+    grid-template-columns: none;
     max-height: 190px;
     grid-auto-flow: column;
     grid-auto-columns: 240px;

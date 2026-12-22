@@ -141,7 +141,7 @@ function onCsNoticeClick() {
         : undefined,
     })
   } else {
-    router.push({ path: '/merchant/support/chat', query: { userId: notice.userId, name: notice.name } })
+    router.push({ path: '/merchant/support/chat', query: { userId: notice.userId, orderId: notice.orderId, name: notice.name } })
   }
 }
 </script>

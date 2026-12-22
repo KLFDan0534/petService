@@ -60,16 +60,6 @@ export const useCsChatStore = defineStore('csChat', () => {
     listeners[event] = listeners[event].filter(cb => cb !== callback)
   }
 
-  // 是否提醒：非自己发送，且不是当前正在查看的会话
-  function shouldNotify(fromUserId, isSelf, threadKey) {
-    if (isSelf) return false
-    const v = activeView.value
-    if (!v) return true
-    if (v.type === 'conv') return v.id !== fromUserId
-    if (v.type === 'thread') return !threadKey || v.id !== threadKey
-    return true
-  }
-
   function triggerNotice(payload) {
     incomingNotice.value = { ...payload, time: Date.now() }
     unreadCount.value += 1
@@ -79,14 +69,16 @@ export const useCsChatStore = defineStore('csChat', () => {
   }
 
   // 统一判定并触发弹窗：仅提醒“他人”发来的新消息
-  function maybeNotify(fromUserId, preview, type, threadKey, fromUserName) {
+  function maybeNotify(fromUserId, preview, type, threadKey, fromUserName, orderId) {
     if (fromUserId == null) return
     const selfId = useAuthStore().user?.id_wsh
     if (fromUserId === selfId) return
-    if (!shouldNotify(fromUserId, false, threadKey)) return
+    const key = threadKey || `${fromUserId}/${orderId || ''}`
+    if (activeView.value?.type === type && activeView.value.id === key) return
     triggerNotice({
       type,
       threadKey,
+      orderId,
       userId: fromUserId,
       name: fromUserName || (fromUserId != null ? `用户#${fromUserId}` : '用户'),
       preview: preview || '[图片]',
@@ -103,6 +95,7 @@ export const useCsChatStore = defineStore('csChat', () => {
       'conv',
       null,
       msg.from_user_name_wsh,
+      msg.order_id_wsh,
     )
   }
 

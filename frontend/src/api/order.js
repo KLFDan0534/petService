@@ -51,7 +51,8 @@ export const getMerchantOrderStats = () => request.get('/orders/merchant/stats')
 // 后台全平台订单（页码分页，可跳页/对账）
 export const pageAdminOrders = (params = {}) => request.get('/orders/admin/page', { params })
 
-// 服务时间线，一天一条记录，用户能看见每天干了啥
+export const getFulfillment = orderId => request.get(`/order-fulfillments/${orderId}`)
+// 一笔订单可以有多篇照护动态
 export const getTimeline = (orderId, params) => request.get(`/order-fulfillments/${orderId}/timeline`, { params })
 
 // 每天的状态小结，吃饭、遛弯、排便这些，给用户报平安

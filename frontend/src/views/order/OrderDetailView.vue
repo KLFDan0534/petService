@@ -245,6 +245,8 @@
               <button class="od-btn od-btn-quiet" type="button" @click="refreshOrder">
                 <span class="od-act-shield" aria-hidden="true">↻</span>刷新订单
               </button>
+              <router-link v-if="order.keeper_id_wsh && order.owner_id_wsh === auth.user?.id_wsh"
+                :to="{ path: '/chat', query: { orderId, name: order.keeper_name_wsh } }" class="od-btn od-btn-outline">联系照护师</router-link>
               <router-link to="/chat" class="od-btn od-btn-outline">联系客服</router-link>
               <router-link to="/ai" class="od-btn od-btn-outline">查看照护报告</router-link>
               <button class="od-btn od-btn-quiet" type="button" @click="openComplaint">
@@ -346,14 +348,15 @@
 </template>
 
 <script setup>
+import { normalizeMediaUrl, parseImages } from '@/utils/media'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useOrderDetailStore } from '@/stores/orderDetail'
 import { createRefund } from '@/api/refund'
 import ReviewDialog from '@/components/order/ReviewDialog.vue'
 import CareTimeline from '@/components/order/CareTimeline.vue'
-import { normalizeMediaUrl } from '@/utils/media'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { billingText } from '@/domain/BookingUnit'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, isPaymentTimeoutExpired } from '@/utils/orderPaymentTimeout'
@@ -373,6 +376,7 @@ const REFUND_REASONS = [
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const appStore = useAppStore()
 const store = useOrderDetailStore()
 
@@ -390,8 +394,6 @@ let nextRefreshAt = 0
 const order = computed(() => store.order)
 const loading = computed(() => store.loading && !order.value)
 const error = computed(() => store.error)
-
-
 
 /* 状态 ╱ 进度 */
 const STATUS_META = {
@@ -565,19 +567,6 @@ function openComplaint() {
 }
 
 /* 工具 */
-function parseImages(raw) {
-  if (!raw) return []
-  if (Array.isArray(raw)) return raw.filter(Boolean)
-  if (typeof raw !== 'string') return []
-  const trimmed = raw.trim()
-  if (!trimmed) return []
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return parsed.filter(Boolean)
-    if (typeof parsed === 'string') return [parsed]
-  } catch { /* fall through */ }
-  return trimmed.split(',').map(s => s.trim()).filter(Boolean)
-}
 function dateTime(value) {
   if (!value) return ''
   const date = new Date(value)
