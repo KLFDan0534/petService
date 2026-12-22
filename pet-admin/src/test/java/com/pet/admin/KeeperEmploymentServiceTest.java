@@ -58,6 +58,21 @@ class KeeperEmploymentServiceTest {
     @Mock private ServiceItemMapper serviceItemMapper;
 
     @Test
+    void directoryLoadsMerchantNamesOnceAndLeavesCertificatesForDetails() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Merchant.class);
+        var store = merchant(MERCHANT_ID);
+        store.setName_wsh("门店");
+        when(merchantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(store));
+        var service = service();
+        var items = java.util.List.of(service.toListItem(activeKeeper()), service.toListItem(activeKeeper()));
+        service.fillMerchantInfo(items);
+        assertEquals("门店", items.get(1).getMerchant_name_wsh());
+        verify(merchantMapper).selectList(any(LambdaQueryWrapper.class));
+        org.mockito.Mockito.verifyNoInteractions(qualificationService);
+    }
+
+    @Test
     void completedOrderStatsAreOnlyIncludedForCurrentKeeper() {
         Keeper keeper = activeKeeper();
         when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);

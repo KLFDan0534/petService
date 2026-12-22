@@ -151,7 +151,7 @@ public class KeeperServiceImpl implements KeeperService {
                         .eq(Keeper::getStatus_wsh, StatusCode.KEEPER_ACTIVE.getValue()));
 
         return keepers.stream().map(k -> {
-            KeeperVO vo = toKeeperVO(k);
+            KeeperVO vo = toListItem(k);
             Merchant m = merchantMap.get(k.getMerchant_id_wsh());
             if (m != null) {
                 vo.setMerchant_name_wsh(m.getName_wsh());
@@ -438,10 +438,10 @@ public class KeeperServiceImpl implements KeeperService {
     }
 
     /**
-     * 业务作用：将看护者实体转换为前端展示所需的 VO（含资质信息）。
+     * 批量补齐所属门店和最低服务价，附近搜索已携带店名。
      */
     @Override
-    public void fillMinServicePrice(List<KeeperVO> keepers) {
+    public void fillMerchantInfo(List<KeeperVO> keepers) {
         if (keepers == null || keepers.isEmpty()) {
             return;
         }
@@ -451,6 +451,16 @@ public class KeeperServiceImpl implements KeeperService {
                 .collect(java.util.stream.Collectors.toSet());
         if (merchantIds.isEmpty()) {
             return;
+        }
+        if (keepers.stream().anyMatch(k -> k.getMerchant_name_wsh() == null)) {
+            Map<Long, Merchant> stores = merchantMapper.selectList(new LambdaQueryWrapper<Merchant>()
+                    .select(Merchant::getId_wsh, Merchant::getName_wsh)
+                    .in(Merchant::getId_wsh, merchantIds)).stream()
+                    .collect(Collectors.toMap(Merchant::getId_wsh, m -> m));
+            for (KeeperVO keeper : keepers) {
+                Merchant store = stores.get(keeper.getMerchant_id_wsh());
+                if (store != null) keeper.setMerchant_name_wsh(store.getName_wsh());
+            }
         }
         List<ServiceItem> items = serviceItemMapper.selectList(
                 new LambdaQueryWrapper<ServiceItem>()
@@ -469,6 +479,8 @@ public class KeeperServiceImpl implements KeeperService {
     public KeeperVO getCurrentKeeper(Long userId) {
         KeeperVO keeper = toDTO(findByUserId(userId));
         if (keeper == null) return null;
+        Merchant merchant = merchantMapper.selectById(keeper.getMerchant_id_wsh());
+        if (merchant != null) keeper.setMerchant_name_wsh(merchant.getName_wsh());
         // 仅在本人工作台查询，公开列表与详情不展示订单金额。
         OrderMapper.KeeperStats stats = orderMapper.selectKeeperStats(keeper.getId_wsh());
         keeper.setCompleted_orders_wsh(stats.completed_orders_wsh());
@@ -479,7 +491,10 @@ public class KeeperServiceImpl implements KeeperService {
     @Override
     public KeeperVO toDTO(Keeper entity) {
         if (entity == null) return null;
-        return toKeeperVO(entity);
+        KeeperVO vo = toListItem(entity);
+        vo.setQualifications_wsh(qualificationService.listByOwner(
+                QualificationService.OWNER_TYPE_KEEPER, entity.getId_wsh(), true));
+        return vo;
     }
 
     /**
@@ -654,13 +669,8 @@ public class KeeperServiceImpl implements KeeperService {
         return roleMapper.selectOne(new LambdaQueryWrapper<Role>().eq(Role::getCode_wsh, "KEEPER"));
     }
 
-    /**
-     * 将看护者实体转换为 VO（含资质信息）。
-     *
-     * @param k 看护者实体
-     * @return 看护者VO
-     */
-    private KeeperVO toKeeperVO(Keeper k) {
+    @Override
+    public KeeperVO toListItem(Keeper k) {
         KeeperVO vo = new KeeperVO();
         vo.setId_wsh(k.getId_wsh());
         vo.setMerchant_id_wsh(k.getMerchant_id_wsh());
@@ -676,8 +686,6 @@ public class KeeperServiceImpl implements KeeperService {
         vo.setCurrent_pets_wsh(k.getCurrent_pets_wsh());
         vo.setBio_wsh(k.getBio_wsh());
         vo.setStatus_wsh(k.getStatus_wsh());
-        vo.setQualifications_wsh(qualificationService.listByOwner(
-                QualificationService.OWNER_TYPE_KEEPER, k.getId_wsh(), true));
         return vo;
     }
 }

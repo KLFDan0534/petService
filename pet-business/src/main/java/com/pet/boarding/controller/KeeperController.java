@@ -63,8 +63,8 @@ public class KeeperController {
     })
     public Result<List<KeeperVO>> listAll(@RequestParam(defaultValue = "false") boolean includeAll) {
         List<KeeperVO> vos = keeperService.listAll(includeAll && JwtAuthenticationToken.isAdmin(currentToken()))
-                .stream().map(keeperService::toDTO).collect(Collectors.toList());
-        keeperService.fillMinServicePrice(vos);
+                .stream().map(keeperService::toListItem).toList();
+        keeperService.fillMerchantInfo(vos);
         return Result.success(vos);
     }
 
@@ -163,7 +163,7 @@ public class KeeperController {
     public Result<KeeperVO> getById(@Parameter(description = "看护者ID") @PathVariable Long id) {
         log.info("调用 getById()");
         KeeperVO vo = keeperService.toDTO(keeperService.getById(id));
-        keeperService.fillMinServicePrice(List.of(vo));
+        keeperService.fillMerchantInfo(List.of(vo));
         return Result.success(vo);
     }
 
@@ -188,7 +188,7 @@ public class KeeperController {
     public Result<List<KeeperVO>> searchNearby(@Parameter(description = "纬度") @RequestParam double lat, @Parameter(description = "经度") @RequestParam double lng, @Parameter(description = "搜索半径（公里）") @RequestParam double radius) {
         log.info("调用 searchNearby()");
         List<KeeperVO> vos = keeperService.searchNearby(lat, lng, radius);
-        keeperService.fillMinServicePrice(vos);
+        keeperService.fillMerchantInfo(vos);
         return Result.success(vos);
     }
 
@@ -215,8 +215,8 @@ public class KeeperController {
     public Result<List<KeeperVO>> findByMerchant(@Parameter(description = "商户ID") @PathVariable Long merchantId) {
         log.info("调用 findByMerchant()");
         List<KeeperVO> vos = keeperService.findByMerchantId(merchantId).stream()
-                .map(keeperService::toDTO).collect(Collectors.toList());
-        keeperService.fillMinServicePrice(vos);
+                .map(keeperService::toListItem).toList();
+        keeperService.fillMerchantInfo(vos);
         return Result.success(vos);
     }
 

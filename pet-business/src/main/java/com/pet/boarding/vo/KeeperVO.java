@@ -11,11 +11,7 @@ import java.util.List;
  * 看护者视图对象（面向商家端看护管理页 MerchantKeepers.vue、用户端看护列表 Keepers.vue / 详情 KeeperDetail.vue）。
  *
  * <p>展示用途：展示看护者基本信息、所属商户、评分/接待量、资质，以及（按查询路径）商户距离与最低价。
- * 由服务端组装（{@code KeeperServiceImpl#toKeeperVO}，
- * pet-business/.../boarding/service/impl/KeeperServiceImpl.java:673-692）；本类为只读响应，客户端传值不生效。
- *
- * <p>注意：{@code merchant_name_wsh / min_price_wsh / distance_wsh / merchant_latitude_wsh / merchant_longitude_wsh}
- * 仅特定路径（searchNearby / fillMinServicePrice）赋值，{@code toDTO}（:490-493）路径恒为 null，前端未统一判空。
+ * 列表按门店批量补齐店名和最低服务价。详情和审核页另外查询资质，距离仅附近搜索返回。
  *
  * <p>敏感提示：{@code phone_wsh} 为看护者联系电话明文且未脱敏，经公开 GET 接口（{@code GET /api/keepers/**}，
  * SecurityConfig.java:64 permitAll）下发，前端 MerchantKeepers.vue:27 直接展示（P1 风险，未改代码）。
@@ -37,12 +33,6 @@ public class KeeperVO {
     /** 展示含义：所属商户 ID。数据来源：:676。计算/格式化：否。null：非 null。 */
     @Schema(description = "所属商户ID")
     private Long merchant_id_wsh;
-    /**
-     * 展示含义：商户名称。
-     * 数据来源：仅 {@code searchNearby}（:178）赋值；{@code toKeeperVO}（:674-691）及其他路径无 set。
-     * 计算/格式化：否。
-     * null 可能性：toDTO 路径（:490-493）恒为 null；前端 Keepers.vue / Dashboard.vue 未判空。
-     */
     @Schema(description = "商户名称")
     private String merchant_name_wsh;
     /** 展示含义：关联用户 ID。数据来源：:677。计算/格式化：否。null：非 null。 */
@@ -79,7 +69,7 @@ public class KeeperVO {
     private BigDecimal complaint_rate_wsh;
     /**
      * 展示含义：所属商家在售服务最低价（元），供列表/详情比价。
-     * 数据来源：仅 {@code fillMinServicePrice}（:486）赋值。
+     * 数据来源：仅 {@code fillMerchantInfo}赋值。
      * 计算/格式化：是，服务端聚合最低价。
      * null 可能性：未调用该填充方法的路径恒为 null；前端 Keepers.vue:143 / KeeperDetail.vue:65 以 v-if 隐藏。
      */
@@ -130,8 +120,7 @@ public class KeeperVO {
     private BigDecimal merchant_longitude_wsh;
     /**
      * 展示含义：看护者已通过的资质列表，详情页展示资质标签。
-     * 数据来源：{@code qualificationService.listByOwner(..., true)}（:689-690）。
-     * 计算/格式化：否。null 可能性：非 null，可为空列表。
+     * 名录不查询此字段，详情页无资质时返回空列表。
      */
     @Schema(description = "资质列表")
     private List<QualificationDTO> qualifications_wsh;
