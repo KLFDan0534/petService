@@ -42,6 +42,8 @@ export const KeeperReviewStatus = {
   0: { label: '待审核', badge: 'badge-warning' },
   1: { label: '已通过', badge: 'badge-success' },
   2: { label: '已拒绝', badge: 'badge-danger' },
+  5: { label: '已离职', badge: 'badge-secondary' },
+  6: { label: '已解雇', badge: 'badge-secondary' },
 }
 
 export const KeeperOnlineStatus = {

@@ -1,9 +1,11 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import KeeperWorkflow from '@/views/user/KeeperWorkflow.vue'
 import KeeperDailyTab from '@/components/keeper/KeeperDailyTab.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+
+enableAutoUnmount(afterEach)
 
 const mocks = vi.hoisted(() => ({
   getMyKeeperInfo: vi.fn(),
@@ -240,7 +242,7 @@ describe('照护师工作台', () => {
     const { wrapper } = mountPage()
     await flushPromises()
 
-    expect(wrapper.get('.kw-title').text()).toBe('照护师工作台')
+    expect(wrapper.get('.keeper-title').text()).toBe('照护师工作台')
     expect(wrapper.get('.kw-identity-text').text()).toBe('门店 · 张阿姨')
     // 接单状态紧邻身份文本，作为胶囊
     expect(wrapper.get('.kw-status-pill').text()).toBe('在线')
@@ -253,7 +255,7 @@ describe('照护师工作台', () => {
     expect(wrapper.findAll('a').some(a => a.attributes('href') === '/keeper/profile')).toBe(true)
 
     // 个人中心面包屑保留
-    expect(wrapper.get('.kw-crumb').text()).toContain('个人中心')
+    expect(wrapper.get('.keeper-crumb').text()).toContain('个人中心')
   })
 
   it('一级导航可直接打开订单、照护和本人档案', async () => {
@@ -541,6 +543,25 @@ describe('照护师工作台', () => {
     await flushPromises()
     expect(wrapper.get('.kw-ws-detail').text()).toContain('ORD-1')
     expect(wrapper.find('.kw-chat').exists()).toBe(true)
+  })
+
+  it('未读汇总失败时按对话标记本人收到的消息，切回缓存不重复提交', async () => {
+    mocks.getUnreadMessages.mockRejectedValueOnce(new Error('网络异常'))
+    mocks.getConversation.mockResolvedValueOnce({ code: 200, data: [
+      { id_wsh: 1, to_user_id_wsh: 7, read_wsh: 0 },
+      { id_wsh: 2, to_user_id_wsh: 8, read_wsh: 0 },
+    ] })
+    const { wrapper } = mountPage()
+    useAuthStore().user = { id_wsh: 7 }
+    await flushPromises()
+    await goTo(wrapper, '照护中')
+    await wrapper.get('.kw-ws-card').trigger('click')
+    await flushPromises()
+    expect(mocks.markConversationRead).toHaveBeenCalledWith('55')
+    await wrapper.get('[data-detail-tab="daily"]').trigger('click')
+    await wrapper.get('[data-detail-tab="chat"]').trigger('click')
+    await flushPromises()
+    expect(mocks.markConversationRead).toHaveBeenCalledTimes(1)
   })
 
   it('快速切换订单时，旧会话和旧动态不能写入新订单', async () => {

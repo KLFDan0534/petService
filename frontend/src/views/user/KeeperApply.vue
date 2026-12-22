@@ -1,28 +1,21 @@
 <template>
-  <div class="ka-page">
-    <div class="ka-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="ka-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="ka-crumb-link">首页</router-link>
-        <span class="ka-crumb-sep" aria-hidden="true">›</span>
-        <router-link to="/profile" class="ka-crumb-link">个人中心</router-link>
-        <span class="ka-crumb-sep" aria-hidden="true">›</span>
-        <span class="ka-crumb-here">申请成为照护师</span>
+  <div class="keeper-page">
+    <div class="keeper-shell">
+      <nav class="keeper-crumb" aria-label="面包屑">
+        <router-link to="/dashboard">首页</router-link>
+        <span aria-hidden="true">›</span>
+        <router-link to="/profile">个人中心</router-link>
+        <span aria-hidden="true">›</span>
+        <span>申请成为照护师</span>
       </nav>
 
-      <!-- ═══ Page header ═══ -->
-      <header class="ka-head">
+      <header class="keeper-head">
         <div class="ka-head-copy">
-          <div class="ka-eyebrow" aria-hidden="true">
-            <span class="ka-eyebrow-line"></span>
-            <span>申请成为寄养师</span>
-          </div>
-          <h1 class="ka-title">申请成为照护师</h1>
-          <p class="ka-sub">照护师需加入一家已认证门店，并通过资质核验后才能接单。审核通常在 3 个工作日内完成。</p>
+          <h1 class="keeper-title">申请成为照护师</h1>
+          <p class="ka-sub">照护师需加入一家已认证门店，并通过资质核验后才能接单。</p>
         </div>
       </header>
 
-      <!-- ═══ Loading skeleton ═══ -->
       <template v-if="loading">
         <div class="ka-skeleton-stack">
           <div class="ka-skeleton" style="height: 220px"></div>
@@ -30,31 +23,23 @@
         </div>
       </template>
 
-      <!-- ═══════════════════════════════════════════
-           已有申请 → 显示审核进度
-           ═══════════════════════════════════════════ -->
+      <div v-else-if="loadFailed" role="alert">申请资料加载失败。<button class="cta cta-outline" @click="loadApplication">重新加载</button></div>
       <template v-else-if="existing">
         <section class="ka-section" aria-label="申请进度">
           <header class="ka-sec-head">
-            <p class="ka-eyebrow">
-              <span class="ka-idx">01</span>
-              <span class="ka-line" aria-hidden="true"></span>
-              <span>申请</span>
-            </p>
             <h2 class="ka-sec-title">申请进度</h2>
-            <p class="ka-sec-desc">资料提交后由门店初审、平台复核。</p>
           </header>
 
-          <div class="ka-progress" :class="{ 'is-approved': isApproved, 'is-pending': isPending }">
+          <div class="ka-progress">
             <div class="ka-progress-head">
               <div class="ka-progress-copy">
                 <h3 class="ka-progress-title">{{ existing.name_wsh || '照护师申请' }}</h3>
                 <p class="ka-progress-sub">
-                  申请加入 {{ existing.merchant_name_wsh || '门店' }}
+                  申请加入 {{ existing.merchant_name_wsh || `门店 #${existing.merchant_id_wsh}` }}
                   <template v-if="existing.created_at_wsh"> · {{ formatDate(existing.created_at_wsh) }}</template>
                 </p>
               </div>
-              <span :class="['badge', statusBadge(existing.status_wsh)]">{{ statusLabel(existing.status_wsh) }}</span>
+              <span :class="['badge', review.badge]">{{ review.label }}</span>
             </div>
 
             <dl class="ka-progress-grid">
@@ -65,10 +50,6 @@
               <div>
                 <dt>可同时照护</dt>
                 <dd class="tabular">{{ existing.max_pets_wsh ?? 0 }} 只</dd>
-              </div>
-              <div>
-                <dt>审核阶段</dt>
-                <dd>{{ isPending ? '门店初审中' : isApproved ? '已通过' : '未通过' }}</dd>
               </div>
             </dl>
 
@@ -84,18 +65,10 @@
       </template>
 
       <form v-else @submit.prevent="submitApplication" class="ka-form">
-        <!-- ═══════════════════════════════════════════
-             01 · Your details
-             ═══════════════════════════════════════════ -->
         <section class="ka-section">
           <header class="ka-sec-head">
-            <p class="ka-eyebrow">
-              <span class="ka-idx">01</span>
-              <span class="ka-line" aria-hidden="true"></span>
-              <span>基本信息</span>
-            </p>
             <h2 class="ka-sec-title">基本资料</h2>
-            <p class="ka-sec-desc">姓名与手机号仅用于门店核验与派单联系，从业信息帮助门店判断你的照护能力。</p>
+            <p class="ka-sec-desc">姓名将显示在照护师主页，手机号使用账号绑定的号码。</p>
           </header>
 
           <div class="ka-card">
@@ -112,26 +85,23 @@
                   <option value="" disabled>{{ merchants.length ? '请选择门店' : '暂无可加入的门店' }}</option>
                   <option v-for="m in merchants" :key="m.id_wsh" :value="m.id_wsh">{{ m.name_wsh }}</option>
                 </select>
-                <p class="ka-hint">申请提交后由门店负责人审核</p>
+                <p class="ka-hint">提交后由门店或平台审核</p>
               </div>
 
               <div class="ka-field ka-field--muted">
-                <label class="ka-label" for="ka-name">真实姓名 <span class="ka-req">*</span></label>
-                <input id="ka-name" class="ka-input" v-model="form.name_wsh" placeholder="自动读取实名信息" disabled>
-                <p class="ka-hint">使用实名认证的姓名</p>
+                <label class="ka-label" for="ka-name">照护师姓名 <span class="ka-req">*</span></label>
+                <input id="ka-name" class="ka-input" v-model="form.name_wsh" placeholder="自动读取账号姓名" disabled>
               </div>
 
               <div class="ka-field ka-field--muted">
                 <label class="ka-label" for="ka-phone">手机号 <span class="ka-req">*</span></label>
                 <input id="ka-phone" class="ka-input" v-model="form.phone_wsh" placeholder="自动读取绑定手机" disabled>
-                <p class="ka-hint">使用账户绑定手机号</p>
               </div>
 
               <div class="ka-field">
                 <label class="ka-label" for="ka-years">从业年限</label>
                 <input id="ka-years" class="ka-input" type="number" min="0" v-model.number="form.experience_years_wsh" placeholder="如：3">
               </div>
-
 
               <div class="ka-field">
                 <label class="ka-label" for="ka-maxpets">最大接待宠物数</label>
@@ -147,16 +117,8 @@
           </div>
         </section>
 
-        <!-- ═══════════════════════════════════════════
-             02 · 资质
-             ═══════════════════════════════════════════ -->
         <section class="ka-section">
           <header class="ka-sec-head">
-            <p class="ka-eyebrow">
-              <span class="ka-idx">02</span>
-              <span class="ka-line" aria-hidden="true"></span>
-              <span>资质</span>
-            </p>
             <h2 class="ka-sec-title">资质证明</h2>
             <p class="ka-sec-desc">请上传资格证正面和反面，至少 2 张。审核通过后将公开展示原件，请先遮挡与资质无关的隐私信息。</p>
           </header>
@@ -203,11 +165,12 @@ import { normalizeMediaUrl } from '@/utils/media'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
-import { getMyKeeperInfo, createKeeper } from '@/api/keeper'
+import { getMyKeeperApplication, createKeeper } from '@/api/keeper'
 import { getMerchants } from '@/api/merchant'
 import { getCurrentUser } from '@/api/auth'
 import { uploadFileToDirectory } from '@/api/file'
 import { formatDate as utilFormatDate } from '@/utils/format'
+import { KeeperReviewStatus, makeStatusBadge } from '@/constants/statusMaps'
 
 const router = useRouter()
 const appStore = useAppStore()
@@ -220,28 +183,10 @@ const qualImages = ref(['', ''])
 const uploadingIdx = ref(-1)
 const existing = ref(null)
 
-const isPending = computed(() => existing.value?.status_wsh === 0)
-const isApproved = computed(() => [1, 3, 4].includes(existing.value?.status_wsh))
-
-function statusLabel(status) {
-  return {
-    0: '待审核',
-    1: '已通过',
-    2: '已拒绝',
-    3: '已通过',
-    4: '已通过',
-  }[status] || '未知'
-}
-
-function statusBadge(status) {
-  return {
-    0: 'badge-warning',
-    1: 'badge-success',
-    2: 'badge-danger',
-    3: 'badge-success',
-    4: 'badge-success',
-  }[status] || 'badge-info'
-}
+const status = computed(() => Number(existing.value?.status_wsh))
+const isPending = computed(() => status.value === 0)
+const isApproved = computed(() => [1, 3, 4].includes(status.value))
+const review = computed(() => makeStatusBadge(KeeperReviewStatus, isApproved.value ? 1 : status.value))
 
 function formatDate(dt) {
   return utilFormatDate(dt, '')
@@ -249,6 +194,7 @@ function formatDate(dt) {
 
 function resetAndShowForm() {
   existing.value = null
+  loadForm()
 }
 
 const form = reactive({
@@ -260,30 +206,40 @@ const form = reactive({
   bio_wsh: '',
 })
 
-onMounted(async () => {
+const loadFailed = ref(false)
+
+async function loadApplication() {
+  loading.value = true
+  loadFailed.value = false
   try {
-    const [mr, ur, er] = await Promise.all([
-      getMerchants(),
-      getCurrentUser(),
-      getMyKeeperInfo().catch(() => null),
-    ])
-    if (mr.code === 200) {
-      merchants.value = mr.data || []
-    }
-    if (ur.code === 200 && ur.data) {
-      const u = ur.data.data
-      form.name_wsh = u.real_name_wsh || u.nickname_wsh || u.username_wsh || ''
-      form.phone_wsh = u.phone_wsh || ''
-    }
-    if (er && er.code === 200 && er.data) {
-      existing.value = er.data
-    }
-  } catch (e) {
-    appStore.addToast('获取数据失败', 'error')
+    const r = await getMyKeeperApplication()
+    if (r.code !== 200) throw new Error(r.message)
+    existing.value = r.data
+    if (!existing.value) await loadForm()
+  } catch {
+    loadFailed.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+async function loadForm() {
+  loading.value = true
+  try {
+    const [stores, user] = await Promise.all([getMerchants(), getCurrentUser()])
+    if (stores.code !== 200 || user.code !== 200 || !user.data) throw new Error()
+    merchants.value = stores.data || []
+    const u = user.data
+    form.name_wsh = u.real_name_wsh || u.nickname_wsh || u.username_wsh || ''
+    form.phone_wsh = u.phone_wsh || ''
+  } catch {
+    loadFailed.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadApplication)
 
 async function uploadQualImage(index, e) {
   const file = e.target?.files?.[0]
@@ -318,7 +274,6 @@ async function submitApplication() {
     const payload = {
       merchant_id_wsh: Number(form.merchant_id_wsh),
       name_wsh: form.name_wsh,
-      phone_wsh: form.phone_wsh,
       experience_years_wsh: form.experience_years_wsh || 0,
       max_pets_wsh: form.max_pets_wsh || 1,
       bio_wsh: form.bio_wsh || '',
@@ -329,7 +284,7 @@ async function submitApplication() {
       appStore.addToast('申请提交成功，请等待商户审核', 'success')
       router.push('/profile')
     } else {
-      error.value = r.data.message || '提交失败'
+      error.value = r.message || '提交失败'
     }
   } catch (e) {
     error.value = e.response?.data?.message || '提交失败，请稍后重试'
@@ -340,74 +295,24 @@ async function submitApplication() {
 </script>
 
 <style scoped>
-/* ═══════════════════════════════════════════════════════
-   Editorial warm — uses shared --ref-* tokens from
-   assets/css/design-tokens.css. Dark mode is handled globally.
-   ═══════════════════════════════════════════════════════ */
-.ka-page {
-  --r-tag: 6px;
-  --r-btn: 10px;
-  --r-card: 14px;
-  --r-panel: 20px;
-  width: 100%;
-  padding: 6px 0 72px;
-  min-height: 60vh;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
-}
-
-.ka-shell { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
-
-/* Breadcrumb */
-.ka-crumb {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 6px 0; font-size: 12.5px; color: var(--ref-muted);
-}
-.ka-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.ka-crumb-link:hover { color: var(--ref-ink); }
-.ka-crumb-sep { color: var(--ref-line); }
-.ka-crumb-here { color: var(--ref-ink-soft); }
-
-/* Page header */
-.ka-head {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: 20px 32px; padding: 22px 0 8px;
-}
-.ka-head-copy { min-width: 0; }
-.ka-eyebrow {
-  display: flex; align-items: center; gap: 10px;
-  font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ref-muted);
-}
-.ka-eyebrow-line { width: 24px; height: 1px; background: var(--ref-line); }
-.ka-title {
-  margin: 12px 0 0; font-family: var(--ref-font-display);
-  font-size: clamp(28px, 3.6vw, 38px); font-weight: 500; line-height: 1.15;
-  letter-spacing: -0.01em; color: var(--ref-ink);
-}
 .ka-sub { margin: 12px 0 0; max-width: 620px; font-size: 13px; line-height: 1.8; color: var(--ref-ink-soft); opacity: 0.85; }
 
 /* Sections */
-.ka-section { margin-top: 48px; }
-.ka-sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
-.ka-idx { font-variant-numeric: tabular-nums; }
-.ka-line { width: 24px; height: 1px; background: var(--ref-line); }
-.ka-sec-title {
-  margin: 10px 0 0; font-family: var(--ref-font-display);
-  font-size: 24px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; color: var(--ref-ink);
-}
+.ka-section { margin-top: var(--space-lg); }
+.ka-sec-head { display: flex; align-items: baseline; gap: var(--space-md); }
+.ka-sec-title { font-size: 18px; font-weight: 600; }
 .ka-sec-desc { margin: 8px 0 0; max-width: 560px; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); opacity: 0.8; }
 
 /* Card */
 .ka-card {
-  margin-top: 20px; padding: 28px;
+  margin-top: var(--space-md); padding: var(--space-lg);
   border: 1px solid var(--ref-line); border-radius: var(--r-panel);
   background: var(--ref-surface);
-  box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.06);
 }
 
 /* Form grid */
-.ka-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px 24px; }
-.ka-field { display: grid; gap: 8px; min-width: 0; }
+.ka-grid { display: grid; grid-template-columns: repeat(2, 1fr); align-items: start; gap: var(--space-md) var(--space-lg); }
+.ka-field { display: grid; gap: var(--space-sm); min-width: 0; }
 .ka-field--wide { grid-column: 1 / -1; }
 .ka-field--muted { opacity: 0.82; }
 .ka-label { font-size: 12.5px; font-weight: 500; color: var(--ref-ink-soft); }
@@ -442,10 +347,10 @@ async function submitApplication() {
 .ka-hint { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--ref-muted); }
 
 /* Qualifications */
-.ka-qual-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+.ka-qual-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-md); }
 .ka-qual { display: grid; gap: 8px; min-width: 0; }
 .ka-qual-label { margin: 0; font-size: 12px; font-weight: 500; color: var(--ref-ink-soft); }
-.ka-qual-body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.ka-qual-body { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-12); }
 .ka-qual-preview {
   position: relative; width: 100%; aspect-ratio: 16 / 11; overflow: hidden;
   border: 1px solid var(--ref-line); border-radius: var(--r-card); background: var(--ref-sand);
@@ -496,12 +401,11 @@ async function submitApplication() {
 
 /* Progress (已有申请) */
 .ka-progress {
-  margin-top: 20px;
-  padding: 28px;
+  margin-top: var(--space-md);
+  padding: var(--space-lg);
   border: 1px solid var(--ref-line);
   border-radius: var(--r-panel);
   background: var(--ref-surface);
-  box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.06);
 }
 .ka-progress-head {
   display: flex;
@@ -524,14 +428,13 @@ async function submitApplication() {
 .ka-progress-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 24px;
+  gap: var(--space-md) var(--space-lg);
   margin: 24px 0 0;
-  padding: 22px 0 0;
+  padding: var(--space-lg) 0 0;
   border-top: 1px solid var(--ref-line);
 }
 .ka-progress-grid dt {
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
+  font-size: 12px;
   text-transform: uppercase;
   color: var(--ref-muted);
 }
@@ -541,7 +444,7 @@ async function submitApplication() {
   color: var(--ref-ink);
 }
 .ka-progress-bio {
-  margin: 0;
+  margin-top: var(--space-md);
   padding: 20px 0 0;
   border-top: 1px solid var(--ref-line);
   font-size: 13px;
@@ -553,7 +456,7 @@ async function submitApplication() {
 .ka-progress-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-12);
   margin-top: 24px;
 }
 @media (max-width: 760px) {
@@ -570,24 +473,11 @@ async function submitApplication() {
 
 /* Footer / CTA */
 .ka-footer {
-  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px;
-  margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--ref-line);
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-12);
+  margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--ref-line);
 }
-.cta {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: var(--control-height); padding: 0 22px; border-radius: var(--r-btn);
-  font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid transparent;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-.cta:hover { transform: translateY(-1px); }
-.cta:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.cta-primary { background: var(--ref-brand); color: #fff; }
-.cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); }
-.cta-outline { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-.cta-outline:hover { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
-
 /* Skeleton */
-.ka-skeleton-stack { display: grid; gap: 20px; margin-top: 32px; }
+.ka-skeleton-stack { display: grid; gap: var(--space-md); margin-top: 32px; }
 .ka-skeleton {
   border-radius: var(--r-panel); border: 1px solid var(--ref-line);
   background: linear-gradient(90deg, var(--ref-sand) 25%, var(--ref-surface) 50%, var(--ref-sand) 75%);
@@ -604,7 +494,7 @@ async function submitApplication() {
   .ka-card { padding: 22px; }
 }
 @media (max-width: 520px) {
-  .ka-shell { padding: 0 16px; }
+  .keeper-shell { padding: 0 16px; }
   .ka-section { margin-top: 40px; }
   .ka-card { padding: 18px; }
   .ka-footer { flex-direction: column-reverse; }

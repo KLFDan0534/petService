@@ -1,29 +1,25 @@
 <template>
-  <div class="id-page">
-    <div class="id-shell">
-      <!-- ═══ 面包屑 ═══ -->
-      <nav class="id-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="id-crumb-link">首页</router-link>
-        <span class="id-crumb-sep" aria-hidden="true">›</span>
-        <router-link to="/profile" class="id-crumb-link">个人中心</router-link>
-        <span class="id-crumb-sep" aria-hidden="true">›</span>
-        <span class="id-crumb-here">身份与服务</span>
+  <div class="keeper-page">
+    <div class="keeper-shell id-shell">
+      <nav class="keeper-crumb" aria-label="面包屑">
+        <router-link to="/dashboard">首页</router-link>
+        <span aria-hidden="true">›</span>
+        <router-link to="/profile">个人中心</router-link>
+        <span aria-hidden="true">›</span>
+        <span>身份与服务</span>
       </nav>
 
-      <!-- ═══ 标题 ═══ -->
-      <header class="id-head">
-        <h1 class="id-title">身份与服务</h1>
+      <header class="keeper-head id-head">
+        <h1 class="keeper-title">身份与服务</h1>
         <p class="id-lede">商家、照护师、商家客服三类身份都在这里申请与进入，审核状态由平台或所属商家维护。</p>
       </header>
 
-      <!-- ═══ 加载 ═══ -->
       <div v-if="loading" class="id-skel-stack" aria-hidden="true">
         <div class="id-skel"></div>
         <div class="id-skel"></div>
         <div class="id-skel"></div>
       </div>
 
-      <!-- ═══ 身份列表 ═══ -->
       <section v-else class="id-list" aria-label="身份列表">
         <article v-for="entry in entries" :key="entry.key" class="id-card">
           <span class="id-icon">
@@ -77,13 +73,13 @@ function keeperEntry(status) {
     return { title: '照护师审核中', desc: '所属商户正在审核你的照护师申请。', to: '/keeper-apply', cta: '查看进度', badge: { label: '待审核', tone: 'action' } }
   }
   if (status === 1) {
-    return { title: '照护师工作台', desc: '管理排班、接单与服务记录。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '在线', tone: 'active' } }
+    return { title: '照护师工作台', desc: '打卡、接单，记录宠物照护情况。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '在线', tone: 'active' } }
   }
   if (status === 3) {
-    return { title: '照护师工作台', desc: '当前为离线状态，进入工作台可切换在线状态。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '离线', tone: 'closed' } }
+    return { title: '照护师工作台', desc: '查看订单和考勤记录，离线期间仍可处理已有订单。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '离线', tone: 'closed' } }
   }
   if (status === 4) {
-    return { title: '照护师工作台', desc: '当前为忙碌状态，进入工作台可切换接单状态。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '忙碌', tone: 'action' } }
+    return { title: '照护师工作台', desc: '查看正在照护的宠物，联系主人或更新动态。', to: '/keeper-workflow', cta: '进入工作台', badge: { label: '忙碌', tone: 'action' } }
   }
   if (status === 2) {
     return { title: '照护师申请被拒绝', desc: '可以补充资料后重新提交申请。', to: '/keeper-apply', cta: '重新提交', badge: { label: '已拒绝', tone: 'closed' } }
@@ -149,34 +145,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.id-page {
-  --r-btn: 10px;
-  --r-card: 14px;
-  width: 100%;
-  min-height: 60vh;
-  padding: 6px 0 72px;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
-}
-.id-shell { max-width: 860px; margin: 0 auto; padding: 0 24px; }
-
-.id-crumb { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12.5px; color: var(--ref-muted); }
-.id-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.id-crumb-link:hover { color: var(--ref-ink); }
-.id-crumb-sep { color: var(--ref-line); }
-.id-crumb-here { color: var(--ref-ink-soft); }
-
-.id-head { margin: 18px 0 24px; }
-.id-title {
-  margin: 0; font-family: var(--ref-font-display);
-  font-size: 30px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; color: var(--ref-ink);
-}
+.id-shell { max-width: 860px; }
+.id-head { display: block; }
 .id-lede { margin: 10px 0 0; max-width: 620px; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); }
 
-.id-list { display: flex; flex-direction: column; gap: 12px; }
+.id-list { display: flex; flex-direction: column; gap: var(--space-12); }
 .id-card {
   display: flex; align-items: center; gap: 16px;
-  padding: 18px 20px; border: 1px solid var(--ref-line); border-radius: var(--r-card);
+  padding: var(--space-md) var(--space-lg); border: 1px solid var(--ref-line); border-radius: var(--r-card);
   background: var(--ref-surface);
 }
 .id-icon {
@@ -214,7 +190,7 @@ onMounted(async () => {
 .id-cta-arrow { transition: transform 0.15s; }
 .id-cta:hover .id-cta-arrow { transform: translateX(3px); }
 
-.id-skel-stack { display: flex; flex-direction: column; gap: 12px; }
+.id-skel-stack { display: flex; flex-direction: column; gap: var(--space-12); }
 .id-skel {
   height: 84px; border-radius: var(--r-card); border: 1px solid var(--ref-line);
   background: linear-gradient(100deg, var(--ref-sand) 30%, var(--ref-cream) 50%, var(--ref-sand) 70%);
@@ -224,9 +200,9 @@ onMounted(async () => {
 @keyframes id-shimmer { to { background-position: -200% 0; } }
 
 @media (max-width: 640px) {
-  .id-shell { padding: 0 16px; }
+  .keeper-shell { padding: 0 16px; }
   .id-title { font-size: 24px; }
-  .id-card { flex-wrap: wrap; gap: 12px; }
+  .id-card { flex-wrap: wrap; gap: var(--space-12); }
   .id-copy { flex: 1 1 100%; order: 2; }
   .id-cta { order: 3; width: 100%; justify-content: center; }
 }

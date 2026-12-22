@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   // file
   uploadFileToDirectory: vi.fn(),
   // keeper / merchant / auth
-  getMyKeeperInfo: vi.fn(),
+  getMyKeeperApplication: vi.fn(),
   createKeeper: vi.fn(),
   getMerchants: vi.fn(),
   getCurrentUser: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock('@/api/file', () => ({
 }))
 
 vi.mock('@/api/keeper', () => ({
-  getMyKeeperInfo: mocks.getMyKeeperInfo,
+  getMyKeeperApplication: mocks.getMyKeeperApplication,
   createKeeper: mocks.createKeeper,
 }))
 
@@ -162,19 +162,31 @@ describe('KeeperApply.vue', () => {
     vi.clearAllMocks()
     mocks.getMerchants.mockResolvedValue({ code: 200, data: [{ id_wsh: 1, name_wsh: 'PetCare' }] })
     mocks.getCurrentUser.mockResolvedValue({ code: 200, data: { id_wsh: 3, nickname_wsh: '小王' } })
-    mocks.getMyKeeperInfo.mockRejectedValue(new Error('404'))
+    mocks.getMyKeeperApplication.mockResolvedValue({ code: 200, data: null })
   })
 
-  it('进页面并行拉商家列表 + 当前用户 + 看护者信息（失败也不阻断）', async () => {
+  it('没有申请时加载可选门店并填入姓名和手机号', async () => {
+    mocks.getCurrentUser.mockResolvedValueOnce({ code: 200, data: { real_name_wsh: '小王', phone_wsh: '13800000000' } })
     const pinia = freshPinia()
-    mount(KeeperApply, {
+    const wrapper = mount(KeeperApply, {
       global: { plugins: [pinia], stubs: { 'el-icon': { template: '<span><slot /></span>' } } },
     })
     await flushPromises()
 
     expect(mocks.getMerchants).toHaveBeenCalledTimes(1)
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1)
-    expect(mocks.getMyKeeperInfo).toHaveBeenCalledTimes(1)
+    expect(mocks.getMyKeeperApplication).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#ka-name').element.value).toBe('小王')
+    expect(wrapper.get('#ka-phone').element.value).toBe('13800000000')
+  })
+
+  it.each([[0, '待审核'], [3, '已通过'], [4, '已通过'], [5, '已离职'], [6, '已解雇']])('已有申请状态 %i 显示%s，不查询门店和账号', async (status, label) => {
+    mocks.getMyKeeperApplication.mockResolvedValueOnce({ code: 200, data: { name_wsh: '小王', status_wsh: status } })
+    const wrapper = mount(KeeperApply, { global: { plugins: [freshPinia()] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain(label)
+    expect(mocks.getMerchants).not.toHaveBeenCalled()
+    expect(mocks.getCurrentUser).not.toHaveBeenCalled()
   })
 })
 

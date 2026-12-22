@@ -304,7 +304,7 @@ function paymentCountdownText(order) {
 
 <style scoped>
 .order-list { border: 1px solid var(--ref-line); border-radius: var(--radius-md); background: var(--ref-surface); }
-.order-card { display: grid; grid-template-columns: 40px minmax(200px, 1fr) minmax(240px, 1.3fr) auto; align-items: center; column-gap: var(--space-md); padding: var(--space-lg); overflow-wrap: anywhere; }
+.order-card { display: grid; grid-template-columns: 40px minmax(200px, 1fr) minmax(240px, 1.3fr) minmax(272px, 1fr); align-items: center; column-gap: var(--space-md); padding: var(--space-lg); overflow-wrap: anywhere; }
 .order-card + .order-card { border-top: 1px solid var(--ref-line); }
 .order-card__header { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: start; }
 .order-card__header h3 { font-size: 16px; margin: 0 0 var(--space-xs); font-weight: 600; }

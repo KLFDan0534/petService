@@ -1,18 +1,16 @@
 <template>
-  <div class="kw-page">
-    <div class="kw-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="kw-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="kw-crumb-link">首页</router-link>
-        <span class="kw-crumb-sep" aria-hidden="true">›</span>
-        <router-link to="/profile" class="kw-crumb-link">个人中心</router-link>
-        <span class="kw-crumb-sep" aria-hidden="true">›</span>
-        <span class="kw-crumb-here">照护师工作台</span>
+  <div class="keeper-page">
+    <div class="keeper-shell">
+      <nav class="keeper-crumb" aria-label="面包屑">
+        <router-link to="/dashboard">首页</router-link>
+        <span aria-hidden="true">›</span>
+        <router-link to="/profile">个人中心</router-link>
+        <span aria-hidden="true">›</span>
+        <span>照护师工作台</span>
       </nav>
 
-      <!-- ═══ 紧凑标题：标题 + 身份行（门店 · 姓名 + 接单状态 + 打卡） ═══ -->
-      <header class="kw-head">
-        <h1 class="kw-title">照护师工作台</h1>
+      <header class="keeper-head">
+        <h1 class="keeper-title">照护师工作台</h1>
         <div class="kw-identity">
           <span class="kw-identity-text">{{ identityText }}</span>
           <span
@@ -766,9 +764,15 @@ async function loadWorkspaceUnread() {
   }
 }
 
-/** 打开对话后标记已读：本地红点立即消失，同时通知服务端，下次进来不再亮 */
+function unreadForMe(message) {
+  return message.read_wsh === 0 && message.to_user_id_wsh != null &&
+    String(message.to_user_id_wsh) === String(authStore.user?.id_wsh)
+}
+
+/** 同步缓存里的已读状态，切回对话时无需重复提交。 */
 async function markOrderRead(orderId) {
   const key = String(orderId)
+  const messages = conversation.value.filter(unreadForMe)
   const count = unreadByOrder.value[key]?.count || 0
   if (count) {
     appStore.unread = Math.max(0, (appStore.unread || 0) - count)
@@ -777,7 +781,8 @@ async function markOrderRead(orderId) {
     unreadByOrder.value = next
   }
   try {
-    await markConversationRead(key)
+    const result = await markConversationRead(key)
+    if (result?.code === 200) messages.forEach(message => { message.read_wsh = 1 })
   } catch (e) {
     // 标已读失败不影响正在进行的对话读取，下一次进入工作区会重新对齐
   }
@@ -1174,7 +1179,8 @@ async function loadConversation(id) {
   incoming.forEach(appendMessage)
   loadedChatId = id
   scrollToLatest()
-  if (unreadByOrder.value[id]) markOrderRead(id)
+  // 未读汇总可能加载失败，打开的会话仍能确认哪些消息发给了本人。
+  if (unreadByOrder.value[id] || rows.some(unreadForMe)) markOrderRead(id)
 }
 
 async function scrollToLatest() {
@@ -1246,23 +1252,13 @@ function orderPeriod(order) {
 </script>
 
 <style scoped>
-.kw-page {
-  --r-tag: var(--radius-sm);
-  --r-btn: var(--radius-sm);
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
-  padding-block: var(--space-md) var(--space-2xl);
-}
-.kw-shell { max-width: 1180px; margin: auto; padding-inline: var(--space-lg); }
-.kw-crumb, .kw-identity, .kw-nav, .kw-nav-item, .kw-pool-title, .kw-seg, .kw-status-tabs, .kw-chat-sendbar, .kw-photo-list {
+.kw-identity, .kw-nav, .kw-nav-item, .kw-pool-title, .kw-seg, .kw-status-tabs, .kw-chat-sendbar, .kw-photo-list {
   display: flex; align-items: center; gap: var(--space-sm);
 }
-.kw-crumb, .kw-stats, .kw-block-desc, .kw-status-hint, .kw-ws-detail-sub, .kw-ws-info, .kw-msg-time, .kw-chat-hint {
+.kw-stats, .kw-block-desc, .kw-status-hint, .kw-ws-detail-sub, .kw-ws-info, .kw-msg-time, .kw-chat-hint {
   font-size: 12px; color: var(--ref-muted); font-variant-numeric: tabular-nums;
 }
-.kw-crumb-link, .kw-crumb-here { color: inherit; text-decoration: none; }
-.kw-head, .kw-block-head { display: flex; align-items: center; justify-content: space-between; margin-block: var(--space-md); }
-.kw-title { font-size: 24px; line-height: 1.4; margin: 0; font-weight: 600; }
+.kw-block-head { display: flex; align-items: center; justify-content: space-between; margin-block: var(--space-md); }
 .kw-identity { font-size: 14px; }
 .kw-att-btn, .kw-ws-back { padding-inline: var(--space-12); height: var(--control-height-sm); background: var(--ref-surface); border: 1px solid var(--ref-line); border-radius: var(--radius-sm); color: inherit; cursor: pointer; }
 .kw-onboard { display: grid; justify-items: start; gap: var(--space-md); padding: var(--space-lg); background: var(--ref-surface); }
@@ -1273,7 +1269,7 @@ function orderPeriod(order) {
   height: 40px; padding: 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
   color: var(--ref-ink-soft); background: none; text-decoration: none; font-size: 14px; cursor: pointer;
 }
-.kw-nav-item:hover, .kw-seg-btn:hover, .kw-status-tab:hover, .kw-crumb-link:hover { color: var(--ref-brand-deep); }
+.kw-nav-item:hover, .kw-seg-btn:hover, .kw-status-tab:hover { color: var(--ref-brand-deep); }
 .kw-nav-item.is-active, .kw-seg-btn.is-active { color: var(--ref-brand-deep); border-color: currentColor; font-weight: 600; }
 .kw-nav-count { font-variant-numeric: tabular-nums; }
 .kw-stats { float: right; margin: var(--space-sm) 0; }
@@ -1311,22 +1307,10 @@ function orderPeriod(order) {
 .kw-chat-input:focus-within { border-color: var(--ref-brand); }
 .kw-input { display: block; width: 100%; resize: none; border: 0; padding: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1.6; }
 .kw-chat-sendbar { margin-top: var(--space-sm); }
-.kw-chat-sendbar .cta { margin-left: auto; height: var(--control-height-sm); }
+.kw-chat-sendbar .cta { margin-left: auto; }
 .kw-photo-list { flex-wrap: wrap; margin-bottom: var(--space-sm); }
 .kw-photo-list button { padding: var(--space-xs); border: none; border-radius: var(--radius-sm); background: var(--ref-canvas); color: inherit; cursor: pointer; }
 .kw-photo-list img { width: 48px; height: 48px; object-fit: cover; vertical-align: middle; }
-
-/* CTA */
-.cta {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 42px; padding: 0 18px; border-radius: var(--r-btn);
-  font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid transparent;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-.cta:hover { transform: translateY(-1px); }
-.cta:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.cta-primary { background: var(--ref-brand); color: #fff; }
-.cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); }
 
 /* Badges (page-level + shared panels) */
 .badge,
@@ -1385,10 +1369,10 @@ function orderPeriod(order) {
 
 /* attendance panel（只在对话框里出现） */
 :deep(.attendance-panel) {
-  display: grid; gap: 12px; padding: 4px 0 0; margin: 0;
+  display: grid; gap: var(--space-12); padding: 4px 0 0; margin: 0;
   border: 0; background: transparent; box-shadow: none;
 }
-:deep(.attendance-main) { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+:deep(.attendance-main) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
 :deep(.attendance-main h3) { margin: 0; font-family: var(--ref-font-display); font-size: 17px; font-weight: 500; color: var(--ref-ink); }
 :deep(.attendance-meta), :deep(.attendance-address) { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ref-muted); }
 :deep(.attendance-records) { display: grid; gap: var(--space-sm); padding-top: 12px; border-top: 1px solid var(--ref-line); }
@@ -1428,7 +1412,7 @@ function orderPeriod(order) {
   :deep(.order-actions .btn-sm) { padding-inline: 9px; }
 }
 @media (max-width: 520px) {
-  .kw-shell { padding: 0 16px; }
+  .keeper-shell { padding: 0 16px; }
   .kw-ws-list .kw-status-tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
   .kw-ws-list .kw-status-tab { padding-inline: 2px; }
   .kw-block--mine .kw-status-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

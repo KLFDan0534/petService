@@ -4,7 +4,9 @@ import Keepers from '@/views/user/Keepers.vue'
 
 const state = vi.hoisted(() => ({
   router: { push: vi.fn() },
-  keepers: { code: 200, data: [{ id_wsh: 1, merchant_id_wsh: 2, name_wsh: '小王', unit_price_wsh: 50 }] },
+  keepers: { code: 200, data: [{ id_wsh: 1, merchant_id_wsh: 2, name_wsh: '小王', status_wsh: 1 },
+    { id_wsh: 2, name_wsh: '小林', status_wsh: 3 }, { id_wsh: 3, name_wsh: '小李', status_wsh: 4 },
+    { id_wsh: 4, name_wsh: '小张', status_wsh: 1, current_pets_wsh: 2, max_pets_wsh: 2 }] },
 }))
 
 vi.mock('vue-router', () => ({
@@ -27,6 +29,15 @@ function mountKeepers() {
 describe('Keepers page (F-NAV-004)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('可接单筛选和统计排除离线、忙碌和满位的照护师', async () => {
+    const wrapper = mountKeepers()
+    await flushPromises()
+    expect(wrapper.findAll('.kp-fact dd').map(el => el.text())).toEqual(['4', '1'])
+    expect(wrapper.findAll('.tag-pill').map(el => el.text())).toEqual(['可接单', '离线', '忙碌', '已满位'])
+    await wrapper.findAll('button').find(b => b.text() === '只看可接单').trigger('click')
+    expect(wrapper.findAll('.kp-name').map(el => el.text())).toEqual(['小王'])
   })
 
   // 点“选择服务”要带用户去商家页挑服务，不能直接跳订单页，这是之前修过的导航问题
