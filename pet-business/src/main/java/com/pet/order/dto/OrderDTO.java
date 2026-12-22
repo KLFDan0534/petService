@@ -37,6 +37,7 @@ public class OrderDTO {
     private String owner_name_wsh;
     @Schema(description = "宠物名称")
     private String pet_name_wsh;
+    private String pet_avatar_wsh;
     @Schema(description = "托管人姓名")
     private String keeper_name_wsh;
     @Schema(description = "托管人电话")

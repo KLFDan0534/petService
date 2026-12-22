@@ -2042,7 +2042,7 @@ public class OrderServiceImpl implements OrderService {
                 ServiceItem::getId_wsh, ServiceItem::getName_wsh, ServiceItem::getDescription_wsh, ServiceItem::getImages_wsh);
         var userMap = loadById(userMapper, collectIds(orders, PetOrder::getOwner_id_wsh),
                 User::getId_wsh, User::getNickname_wsh, User::getUsername_wsh);
-        var petMap = loadById(petMapper, collectIds(orders, PetOrder::getPet_id_wsh), Pet::getId_wsh, Pet::getName_wsh);
+        var petMap = loadById(petMapper, collectIds(orders, PetOrder::getPet_id_wsh), Pet::getId_wsh, Pet::getName_wsh, Pet::getAvatar_wsh);
         var keeperMap = loadById(keeperMapper, collectIds(orders, PetOrder::getKeeper_id_wsh),
                 Keeper::getId_wsh, Keeper::getName_wsh, Keeper::getPhone_wsh, Keeper::getAvatar_wsh);
         var merchantMap = loadById(merchantMapper, collectIds(orders, PetOrder::getMerchant_id_wsh),
@@ -2118,6 +2118,7 @@ public class OrderServiceImpl implements OrderService {
         Pet pet = petMap.get(order.getPet_id_wsh());
         if (pet != null) {
             dto.setPet_name_wsh(pet.getName_wsh());
+            dto.setPet_avatar_wsh(pet.getAvatar_wsh());
         }
         // 待分配订单没有负责人：Map.of() 对 null key 会抛 NPE，必须先判空
         if (order.getKeeper_id_wsh() != null) {
