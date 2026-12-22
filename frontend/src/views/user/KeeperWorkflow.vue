@@ -36,15 +36,14 @@
         <router-link to="/keeper-apply" class="cta cta-primary">去申请成为照护师</router-link>
       </div>
 
-      <!-- ═══ 桌面端左侧导航 + 右侧单内容区 ═══ -->
       <div v-else class="kw-layout">
         <nav class="kw-nav" aria-label="工作台导航">
           <button
             v-for="section in sections"
             :key="section.key"
             type="button"
-            :class="['kw-nav-item', activeSection === section.key ? 'is-active' : '']"
-            :aria-current="activeSection === section.key ? 'page' : undefined"
+            :class="['kw-nav-item', currentNav === section.key ? 'is-active' : '']"
+            :aria-current="currentNav === section.key ? 'page' : undefined"
             @click="activeSection = section.key"
           >
             <span>{{ section.label }}</span>
@@ -58,21 +57,27 @@
             v-if="activeSection === 'pool'"
             class="kw-block kw-block--pool"
             aria-labelledby="kw-pool-title"
+            :aria-busy="!!poolLoading"
           >
             <header class="kw-block-head">
               <div>
-                <h2 id="kw-pool-title" class="kw-block-title">
-                  可抢订单
-                  <span v-if="poolOrders.length" class="kw-block-count">{{ poolOrders.length }}</span>
-                </h2>
-                <p class="kw-block-desc">新订单支付后进入这里，先抢先得；30 分钟无人接单将由系统自动分配。</p>
+                <div class="kw-pool-title">
+                  <h2 id="kw-pool-title" class="kw-block-title">可抢订单</h2>
+                  <button type="button" class="btn btn-sm btn-outline kw-refresh" aria-label="刷新可抢订单"
+                    :disabled="!!poolLoading" @click="loadPoolOrders()">
+                    <Refresh aria-hidden="true" width="16" height="16" />{{ poolLoading === 'refresh' ? '刷新中…' : '刷新' }}
+                  </button>
+                </div>
+                <p v-if="poolOrders.length" class="kw-block-desc">按下单时间从早到晚排列，30 分钟无人接单后系统会尝试自动派单。</p>
               </div>
             </header>
 
+            <p v-if="poolError" class="kw-empty-inline" role="alert">{{ poolError }}</p>
             <KeeperOrdersTab
+              v-if="!poolError || poolOrders.length"
               subTab="pool"
               :poolOrders="poolOrders"
-              :loading="orderLoading"
+              :loading="!!poolLoading && !poolOrders.length"
               :processingOrderNo="processingOrderNo"
               :now-ms="nowMs"
               @claim="claimOrder"
@@ -82,30 +87,29 @@
               <button
                 class="btn btn-sm btn-outline"
                 type="button"
-                :disabled="poolLoadingMore"
-                @click="loadMorePoolOrders"
+                :disabled="!!poolLoading"
+                @click="loadPoolOrders(true)"
               >
-                {{ poolLoadingMore ? '加载中…' : '加载更多可抢订单' }}
+                {{ poolLoading === 'more' ? '加载中…' : '加载更多可抢订单' }}
               </button>
             </div>
           </section>
 
-          <!-- 我的订单 -->
-          <section
-            v-else-if="activeSection === 'orders'"
-            class="kw-block kw-block--mine"
-            aria-labelledby="kw-mine-title"
-            :aria-busy="myStatusLoading ? 'true' : 'false'"
-          >
-            <header class="kw-block-head">
-              <div>
-                <h2 id="kw-mine-title" class="kw-block-title">我的订单</h2>
-                <p v-if="keeperInfo.completed_orders_wsh != null" class="kw-block-desc">
-                  累计完成 {{ keeperInfo.completed_orders_wsh }} 单 · 订单实付 ¥{{ Number(keeperInfo.completed_amount_wsh).toFixed(2) }}（不代表个人结算收入）
-                </p>
-              </div>
-            </header>
+          <header v-else class="kw-block-head">
+            <div>
+              <h2 id="kw-mine-title" class="kw-block-title">我的订单</h2>
+              <p v-if="keeperInfo.completed_orders_wsh != null" class="kw-block-desc">
+                累计完成 {{ keeperInfo.completed_orders_wsh }} 单 · 订单实付 ¥{{ Number(keeperInfo.completed_amount_wsh).toFixed(2) }}（不代表个人结算收入）
+              </p>
+            </div>
+            <div class="kw-seg" role="group" aria-label="我的订单视图">
+              <button type="button" class="kw-seg-btn" :aria-pressed="activeSection === 'orders'" @click="activeSection = 'orders'">订单列表</button>
+              <button type="button" class="kw-seg-btn" :aria-pressed="activeSection === 'workspace'" @click="openWorkspace()">订单工作区</button>
+            </div>
+          </header>
 
+          <section v-if="activeSection === 'orders'" class="kw-block kw-block--mine"
+            aria-labelledby="kw-mine-title" :aria-busy="myStatusLoading">
             <div class="kw-status-tabs" role="tablist" aria-label="我的订单状态分类">
               <button
                 v-for="tab in ORDER_STATUS_TABS"
@@ -127,7 +131,6 @@
             <KeeperOrdersTab
               subTab="active"
               :activeOrders="myOrders"
-              :loading="orderLoading"
               :receiving="receiving"
               :startUploading="startUploading"
               :processingOrderNo="processingOrderNo"
@@ -137,7 +140,17 @@
               @receive="handleReceive"
               @start="handleStart"
               @checkout="handleCheckout"
-            />
+            >
+              <template #order-extra="{ order }">
+                <template v-if="order.id_wsh && workspaceGroup(order)">
+                  <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'chat')">
+                    联系主人
+                    <span v-if="unreadCount(order)" class="kw-unread-badge" :aria-label="`${unreadCount(order)} 条未读消息`">{{ unreadBadgeText(order) }}</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'daily')">照护动态</button>
+                </template>
+              </template>
+            </KeeperOrdersTab>
 
             <div v-if="myHasMore" class="kw-load-more">
               <button
@@ -155,16 +168,9 @@
           <section
             v-else-if="activeSection === 'workspace'"
             class="kw-block kw-block--workspace"
-            aria-labelledby="kw-workspace-title"
+            aria-label="订单工作区"
           >
-            <header class="kw-block-head">
-              <div>
-                <h2 id="kw-workspace-title" class="kw-block-title">订单工作区</h2>
-                <p class="kw-block-desc">选择一笔订单，在同一界面里和主人沟通、上传照护动态。</p>
-              </div>
-            </header>
-
-            <div class="kw-workspace">
+            <div class="kw-workspace" :class="{ 'has-selection': selectedOrder }">
               <div class="kw-ws-list" :aria-busy="workspaceStatusLoading ? 'true' : 'false'">
                 <div class="kw-status-tabs" role="tablist" aria-label="工作区订单状态分类">
                   <button
@@ -175,7 +181,7 @@
                     :data-status="tab.key"
                     :aria-selected="activeWorkspaceStatus === tab.key"
                     :class="['kw-status-tab', activeWorkspaceStatus === tab.key ? 'is-active' : '']"
-                    @click="selectWorkspaceStatus(tab.key)"
+                    @click="loadWorkspaceOrders(tab.key)"
                   >{{ tab.label }}</button>
                 </div>
 
@@ -191,7 +197,7 @@
                   type="button"
                   :data-order-id="order.id_wsh"
                   :class="['kw-ws-card', selectedOrderId === String(order.id_wsh) ? 'is-active' : '']"
-                  @click="selectOrder(order)"
+                  @click="selectedOrderId !== String(order.id_wsh) && selectOrder(order)"
                 >
                   <span class="kw-ws-card-head">
                     <span class="kw-order-pick-no">{{ order.order_no_wsh }}</span>
@@ -224,7 +230,7 @@
                 </div>
               </div>
 
-              <div class="kw-ws-detail">
+              <div ref="detailPanel" class="kw-ws-detail" tabindex="-1">
                 <template v-if="selectedOrder">
                   <header class="kw-ws-detail-head">
                     <div>
@@ -234,7 +240,7 @@
                         {{ orderStatusLabel(selectedOrder) }} · {{ orderPeriod(selectedOrder) }}
                       </p>
                     </div>
-                    <button type="button" class="kw-ws-back" @click="clearSelectedOrder">更换订单</button>
+                    <button type="button" class="kw-ws-back" @click="clearSelectedOrder">返回选单</button>
                   </header>
 
                   <div class="kw-seg" role="tablist" aria-label="订单详情切换">
@@ -245,7 +251,7 @@
                       :aria-selected="detailTab === 'chat'"
                       :class="['kw-seg-btn', detailTab === 'chat' ? 'is-active' : '']"
                       @click="detailTab = 'chat'"
-                    >对话</button>
+                    >对话 <span v-if="unreadCount(selectedOrder)" class="kw-unread-badge">{{ unreadBadgeText(selectedOrder) }}</span></button>
                     <button
                       type="button"
                       role="tab"
@@ -283,6 +289,7 @@
 
                   <KeeperDailyTab
                     v-else
+                    :key="selectedOrderId"
                     order-locked
                     :orderId="selectedOrderId"
                     :myOrders="workspaceOrders"
@@ -294,7 +301,7 @@
                     @refresh="refreshSelectedOrderData"
                   />
                 </template>
-                <p v-else class="kw-empty-inline">从左侧选择一笔订单，即可沟通和上传动态。</p>
+                <p v-else class="kw-empty-inline">选择订单后，可在这里联系主人或查看照护动态。</p>
               </div>
             </div>
           </section>
@@ -316,7 +323,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { getMyKeeperInfo } from '@/api/keeper'
@@ -337,7 +345,7 @@ import {
   markConversationRead,
 } from '@/api/order'
 import { getUnreadMessages } from '@/api/chat'
-import { KeeperOnlineStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
+import { OrderStatus, KeeperOnlineStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
 import AppDialog from '@/components/common/AppDialog.vue'
 import KeeperAttendancePanel from '@/components/keeper/KeeperAttendancePanel.vue'
 import KeeperOrdersTab from '@/components/keeper/KeeperOrdersTab.vue'
@@ -347,7 +355,7 @@ import { formatDateTime as utilFormatDateTime } from '@/utils/format'
 const authStore = useAuthStore()
 const appStore = useAppStore()
 
-const orderLoading = ref(false)
+const detailPanel = ref(null)
 // 待分配订单池：已支付但还没有负责人的订单，看护者可主动抢
 const poolOrders = ref([])
 // 待分配池的 SSE 连接：新单入池 / 被接走时实时刷新，不用手动刷新页面
@@ -474,19 +482,35 @@ const attendanceButtonText = computed(() => (currentAttendance.value
   ? '已打卡上班 · 下班打卡'
   : '未打卡 · 上班打卡'))
 
+const currentNav = computed(() => activeSection.value === 'workspace' ? 'orders' : activeSection.value)
 const sections = computed(() => [
-  { key: 'pool', label: '可抢订单', count: poolOrders.value.length },
-  { key: 'orders', label: '我的订单', count: myOrders.value.length },
-  { key: 'workspace', label: '订单工作区', count: 0 },
+  { key: 'pool', label: '可抢订单', count: poolOrders.value.length && `${poolOrders.value.length}${poolHasMore.value ? '+' : ''}` },
+  { key: 'orders', label: '我的订单' },
 ])
 
-// 只有进入工作区才加载自己的第一页并预取摘要：对话与动态各最多 8 笔，避免一次打满接口。
-// 已经加载过就复用现有列表与游标，切分区回来不会把分页重置；每次进来都补一次未读数。
-watch(activeSection, (section) => {
-  if (section !== 'workspace') return
-  loadWorkspaceUnread()
-  if (workspaceLoaded.value) hydrateWorkspaceSummaries(workspaceOrders.value)
-  else loadWorkspaceOrders()
+function workspaceGroup(order) {
+  return WORKSPACE_STATUS_TABS.find(tab => tab.key.split(',').includes(order.status_wsh))?.key
+}
+
+// 从列表直达某单时，即使它在第二页以后，也保留在工作区的可选订单中。
+function openWorkspace(order, tab) {
+  if (activeSection.value === 'workspace') return
+  activeSection.value = 'workspace'
+  if (order) {
+    detailTab.value = tab
+    loadWorkspaceOrders(workspaceGroup(order), order)
+    selectOrder(order)
+  } else {
+    loadWorkspaceUnread()
+    if (!workspaceLoaded.value) loadWorkspaceOrders(activeWorkspaceStatus.value)
+  }
+}
+
+const visibleChatId = computed(() => activeSection.value === 'workspace' && detailTab.value === 'chat'
+  ? selectedOrderId.value : '')
+watch(visibleChatId, async id => {
+  if (!id) return
+  if (await loadConversation(id) && visibleChatId.value === id) markOrderRead(id)
 })
 
 onMounted(async () => {
@@ -652,7 +676,7 @@ function scheduleChatReconnect() {
 /**
  * 收到一条订单聊天消息：
  * - 只处理发给自己的（自己发出的消息不产生未读）；
- * - 正在看这笔订单时直接并入会话并标已读，不亮红点；
+ * - 正在看这笔订单的对话时直接并入会话并标已读，不亮红点；
  * - 否则累加未读，sortedWorkspaceOrders 会把它排到最前面。
  */
 function handleChatMessageEvent(event) {
@@ -671,11 +695,11 @@ function handleChatMessageEvent(event) {
     ...chatSummaryCache.value,
     [key]: { text: messageText(message), at: message.created_at_wsh || '' },
   }
-  if (selectedOrderId.value === key) {
+  if (visibleChatId.value === key) {
     if (!conversation.value.some(item => String(item.id_wsh) === String(message.id_wsh))) {
       conversation.value = [...conversation.value, message]
     }
-    if (unreadByOrder.value[key]) markOrderRead(key)
+    markOrderRead(key)
     return
   }
   const previous = unreadByOrder.value[key]
@@ -712,13 +736,14 @@ async function loadWorkspaceUnread() {
         text: previous ? previous.text : messageText(message),
       }
     })
+    if (visibleChatId.value) delete next[visibleChatId.value]
     unreadByOrder.value = next
   } catch (e) {
     // 未读数读取失败不阻塞列表：红点最多晚一次刷新，不影响订单与对话本身
   }
 }
 
-/** 点开订单即视为已读：本地红点立即消失，同时通知服务端，下次进来不再亮 */
+/** 打开对话后标记已读：本地红点立即消失，同时通知服务端，下次进来不再亮 */
 async function markOrderRead(orderId) {
   const key = String(orderId)
   if (Object.prototype.hasOwnProperty.call(unreadByOrder.value, key)) {
@@ -744,7 +769,9 @@ function messageText(message) {
 // 分页状态：抢单池、我的订单、订单工作区各自维护游标
 const poolCursor = ref('')
 const poolHasMore = ref(false)
-const poolLoadingMore = ref(false)
+const poolLoading = ref('')
+const poolError = ref('')
+let poolSeq = 0
 const myCursor = ref('')
 const myHasMore = ref(false)
 const myLoadingMore = ref(false)
@@ -791,35 +818,26 @@ function hydrateWorkspaceSummaries(orders) {
   loadDailySummaries(orders)
 }
 
-async function loadPoolOrders() {
+// 手动刷新和 SSE 都从第一页开始。新请求优先，旧分页响应不能追加到新列表。
+async function loadPoolOrders(append = false) {
+  if (append && (poolLoading.value || !poolHasMore.value)) return
+  const seq = ++poolSeq
+  poolLoading.value = append ? 'more' : 'refresh'
+  poolError.value = ''
   try {
-    const res = await scrollPoolOrders({ size: POOL_PAGE_SIZE })
-    if (res.code === 200) {
-      const payload = res.data || {}
-      poolOrders.value = Array.isArray(payload.list_wsh) ? payload.list_wsh : []
-      poolCursor.value = payload.next_cursor_wsh || ''
-      poolHasMore.value = Boolean(payload.has_more_wsh)
-    }
-  } catch (e) {
-    poolOrders.value = []
-  }
-}
-
-async function loadMorePoolOrders() {
-  if (poolLoadingMore.value || !poolHasMore.value) return
-  poolLoadingMore.value = true
-  try {
-    const res = await scrollPoolOrders({ size: POOL_PAGE_SIZE, cursor: poolCursor.value })
-    if (res.code === 200) {
-      const payload = res.data || {}
-      poolOrders.value = [...poolOrders.value, ...asOrderList(payload)]
-      poolCursor.value = payload.next_cursor_wsh || ''
-      poolHasMore.value = Boolean(payload.has_more_wsh)
-    }
-  } catch (e) {
-    // 加载更多失败不打断当前操作，用户可再次点击
+    const params = { size: POOL_PAGE_SIZE }
+    if (append) params.cursor = poolCursor.value
+    const res = await scrollPoolOrders(params)
+    if (seq !== poolSeq) return
+    if (res?.code !== 200 || !Array.isArray(res.data?.list_wsh)) throw new Error()
+    const page = res.data
+    poolOrders.value = append ? mergeOrders(poolOrders.value, page.list_wsh) : page.list_wsh
+    poolCursor.value = page.next_cursor_wsh || ''
+    poolHasMore.value = Boolean(page.has_more_wsh)
+  } catch {
+    if (seq === poolSeq) poolError.value = append ? '加载更多失败，请重试。' : '可抢订单刷新失败，请重试。'
   } finally {
-    poolLoadingMore.value = false
+    if (seq === poolSeq) poolLoading.value = ''
   }
 }
 
@@ -914,55 +932,31 @@ async function loadMoreMyOrders() {
   }
 }
 
-/**
- * 「订单工作区」切换状态分类：独立请求，不影响「我的订单」。
- * 请求期间保留旧列表与右侧详情（不闪空态、不跳高度），activeWorkspaceStatus 只在成功时
- * 与列表、游标同批提交；失败时都不动，只在成功后才清理已不在新结果里的已选订单。
- */
-async function selectWorkspaceStatus(status) {
-  if (activeWorkspaceStatus.value === status) return
-  workspaceStatusLoading.value = true
+async function loadWorkspaceOrders(status, target) {
+  if (!target && workspaceLoaded.value && activeWorkspaceStatus.value === status) return
   const seq = ++workspaceStatusSeq
+  workspaceStatusLoading.value = true
+  if (target) {
+    // 直接使用已在订单列表拿到的订单，目录加载失败也能继续沟通。
+    activeWorkspaceStatus.value = status
+    workspaceOrders.value = [target]
+    workspaceHasMore.value = false
+    workspaceLoaded.value = false
+  }
   const page = await fetchOrderPage(status)
-  // 期间又切了分类或重新进入工作区：丢弃这次响应
   if (seq !== workspaceStatusSeq) return
   workspaceStatusLoading.value = false
   if (!page) {
-    appStore.addToast('订单筛选失败，已保留上一次结果', 'error')
+    appStore.addToast(target ? '其他订单加载失败，可点击分类重试' : '订单筛选失败，已保留上一次结果', 'error')
     return
   }
-  // 分类与数据同批提交，避免「选中了新分类但列表还是旧分类」
   activeWorkspaceStatus.value = status
-  workspaceOrders.value = page.list
+  workspaceOrders.value = target ? mergeOrders(page.list, [target]) : page.list
   workspaceCursor.value = page.cursor
   workspaceHasMore.value = page.hasMore
   workspaceLoaded.value = true
-  // 更新成功后才清理已选订单：等待期间右侧详情保持原样
-  if (selectedOrderId.value && !selectedOrder.value) selectedOrderId.value = ''
-  hydrateWorkspaceSummaries(workspaceOrders.value)
-}
-
-async function loadWorkspaceOrders() {
-  const seq = ++workspaceStatusSeq
-  const page = await fetchOrderPage(activeWorkspaceStatus.value)
-  if (seq !== workspaceStatusSeq) return
-  workspaceStatusLoading.value = false
-  if (page) {
-    workspaceOrders.value = page.list
-    workspaceCursor.value = page.cursor
-    workspaceHasMore.value = page.hasMore
-    workspaceLoaded.value = true
-    // 选中的订单不在当前分类页时，右侧详情不能继续显示过期订单
-    if (selectedOrderId.value && !selectedOrder.value) selectedOrderId.value = ''
-    hydrateWorkspaceSummaries(workspaceOrders.value)
-    return
-  }
-  // 加载失败时清空，避免旧订单与旧游标混用
-  workspaceOrders.value = []
-  workspaceCursor.value = ''
-  workspaceHasMore.value = false
-  workspaceLoaded.value = false
-  selectedOrderId.value = ''
+  if (!selectedOrder.value) clearSelectedOrder()
+  hydrateWorkspaceSummaries(workspaceOrders.value.filter(order => orderKey(order) !== selectedOrderId.value))
 }
 
 async function loadMoreWorkspaceOrders() {
@@ -980,16 +974,11 @@ async function loadMoreWorkspaceOrders() {
     if (res?.code === 200) {
       const payload = res.data || {}
       const incoming = asOrderList(payload)
-      const known = new Set(workspaceOrders.value.map(orderKey).filter(Boolean))
-      const added = incoming.filter((order) => {
-        const key = orderKey(order)
-        return !key || !known.has(key)
-      })
+      const previousSize = workspaceOrders.value.length
       workspaceOrders.value = mergeOrders(workspaceOrders.value, incoming)
       workspaceCursor.value = payload.next_cursor_wsh || ''
       workspaceHasMore.value = Boolean(payload.has_more_wsh)
-      // 给刚追加的订单补摘要（每批最多 8 笔），已缓存的会跳过
-      if (added.length) hydrateWorkspaceSummaries(added)
+      hydrateWorkspaceSummaries(workspaceOrders.value.slice(previousSize))
     }
   } catch (e) {
     // 加载更多失败不打断当前操作，用户可再次点击
@@ -999,6 +988,10 @@ async function loadMoreWorkspaceOrders() {
 }
 
 async function refreshOrders() {
+  // 抢单、收宠和接走后，工作区的旧分类可能已失效，下次打开再加载。
+  workspaceStatusSeq++
+  workspaceLoaded.value = false
+  clearSelectedOrder()
   await Promise.all([loadMyOrders(), loadPoolOrders()])
 }
 
@@ -1103,13 +1096,8 @@ async function handleCheckout(payload) {
   }
 }
 
-/**
- * 工作区选中订单：同一订单区内切换「对话 / 照护动态」，
- * 选中时一次取会话、时间线与每日进度，切换 tab 不再重复请求。
- */
 function selectOrder(order) {
-  const key = String(order?.id_wsh ?? '')
-  if (!key) return
+  const key = String(order.id_wsh)
   selectedOrderId.value = key
   conversation.value = []
   chatText.value = ''
@@ -1118,10 +1106,11 @@ function selectOrder(order) {
   dailyStatus.value = Object.prototype.hasOwnProperty.call(dailyStatusCache.value, key)
     ? dailyStatusCache.value[key]
     : null
-  // 点开就把这笔订单的未读清掉：红点归零，服务端也一并标记已读
-  markOrderRead(key)
-  loadConversation()
-  loadSelectedOrderData()
+  loadSelectedOrderData().catch(() => appStore.addToast('照护动态加载失败，请重试', 'error'))
+  nextTick(() => {
+    detailPanel.value?.focus({ preventScroll: true })
+    detailPanel.value?.scrollIntoView?.({ block: 'nearest' })
+  })
 }
 
 /** 更换订单：回到「先选一笔订单」的状态，右侧详情清空 */
@@ -1144,6 +1133,7 @@ async function loadSelectedOrderData({ force = false } = {}) {
     getTimeline(orderId),
     force || !cached ? getDailyStatus(orderId) : Promise.resolve(null),
   ])
+  if (selectedOrderId.value !== orderId) return
   if (recordsRes?.code === 200) {
     careRecords.value = Array.isArray(recordsRes.data) ? recordsRes.data : []
   }
@@ -1170,6 +1160,7 @@ async function submitRecord(data) {
     const res = await uploadTimeline(data.orderId, formData)
     if (res.code === 200) {
       appStore.addToast('动态已上传', 'success')
+      if (String(data.orderId) !== selectedOrderId.value) return
       recordSubmitKey.value++
       await loadSelectedOrderData({ force: true })
     }
@@ -1178,27 +1169,26 @@ async function submitRecord(data) {
   }
 }
 
-async function loadConversation() {
-  if (!selectedOrderId.value) return
-  const res = await getConversation(selectedOrderId.value)
-  if (res.code === 200) {
-    conversation.value = Array.isArray(res.data) ? res.data : []
-    // 完整会话回来后同步摘要缓存，避免卡片还显示旧消息
-    chatSummaryCache.value = {
-      ...chatSummaryCache.value,
-      [selectedOrderId.value]: summarizeMessages(conversation.value),
-    }
+async function loadConversation(id) {
+  const res = await getConversation(id).catch(() => null)
+  if (visibleChatId.value !== id) return false
+  if (res?.code !== 200) {
+    appStore.addToast('对话加载失败，请重新打开', 'error')
+    return false
   }
+  conversation.value = Array.isArray(res.data) ? res.data : []
+  chatSummaryCache.value[id] = summarizeMessages(conversation.value)
+  return true
 }
 
 async function sendMessage() {
-  if (!selectedOrderId.value || !chatText.value.trim()) return
-  const res = await sendMessageApi(selectedOrderId.value, {
-    content_wsh: chatText.value,
-  })
-  if (res.code === 200) {
-    chatText.value = ''
-    await loadConversation()
+  const id = visibleChatId.value
+  const content = chatText.value.trim()
+  if (!id || !content) return
+  const res = await sendMessageApi(id, { content_wsh: content })
+  if (res.code === 200 && visibleChatId.value === id) {
+    if (chatText.value.trim() === content) chatText.value = ''
+    await loadConversation(id)
   }
 }
 
@@ -1262,14 +1252,8 @@ async function loadDailySummaries(orders) {
   }))
 }
 
-const ORDER_STATUS_LABELS = {
-  pending: '待付款', paid: '已支付', confirmed: '待接收', received: '已接收',
-  in_progress: '培养中', completed: '已完成', cancelled: '已取消',
-  refunding: '退款中', refunded: '已退款',
-}
-
 function orderStatusLabel(order) {
-  return ORDER_STATUS_LABELS[order?.status_wsh] || '进行中'
+  return getStatusLabel(OrderStatus, order.status_wsh)
 }
 
 function orderTitle(order) {
@@ -1386,29 +1370,15 @@ function formatDateTime(value) {
 .kw-card-label { margin: 0; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ref-muted); }
 .kw-onboard-text { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); }
 
-/* 左窄栏 + 主内容区 */
-.kw-layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 32px;
-  align-items: start;
-  margin-top: 20px;
-}
-.kw-nav { display: flex; flex-direction: column; gap: 4px; }
+/* 一级导航只分抢单与履约，横排给订单详情留出宽度。 */
+.kw-nav { display: flex; gap: 24px; margin: 18px 0 22px; border-bottom: 1px solid var(--ref-line); }
 .kw-nav-item {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; padding: 11px 14px;
-  border: 1px solid transparent; border-radius: var(--r-btn);
-  background: transparent; color: var(--ref-ink-soft);
-  font-size: 13.5px; text-align: left; cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  display: flex; align-items: center; gap: 8px; padding: 12px 2px; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--ref-ink-soft); font-size: 15px; cursor: pointer;
 }
-.kw-nav-item:hover { background: var(--ref-sand); color: var(--ref-ink); }
-.kw-nav-item.is-active {
-  background: var(--ref-surface); border-color: var(--ref-line);
-  color: var(--ref-ink); font-weight: 500;
-  box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.06);
-}
+.kw-nav-item:hover, .kw-nav-item.is-active { color: var(--ref-brand-deep); }
+.kw-nav-item.is-active { border-color: var(--ref-brand); font-weight: 600; }
 .kw-nav-count {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
@@ -1418,18 +1388,14 @@ function formatDateTime(value) {
 
 /* 订单分区 */
 .kw-block { min-width: 0; }
-.kw-block-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 24px; margin-bottom: 16px; }
+.kw-block-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; }
 .kw-block-title {
   margin: 0; display: flex; align-items: center; gap: 10px;
   font-family: var(--ref-font-display); font-size: 22px; font-weight: 400;
   line-height: 1.2; letter-spacing: -0.02em; color: var(--ref-ink);
 }
-.kw-block-count {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
-  background: var(--ref-brand); color: #fff; font-size: 12px;
-  font-family: var(--ref-font-sans); font-variant-numeric: tabular-nums;
-}
+.kw-pool-title { display: flex; gap: 14px; align-items: center; }
+.kw-block-head .kw-seg { margin: 0; }
 .kw-block-desc { margin: 8px 0 0; max-width: 560px; font-size: 12.5px; line-height: 1.7; color: var(--ref-muted); }
 .kw-block--pool {
   padding: 24px;
@@ -1457,14 +1423,23 @@ function formatDateTime(value) {
 }
 .kw-status-hint.is-busy { color: var(--ref-brand-deep); }
 
-/* 订单工作区：左侧摘要列表 + 右侧详情（窄屏堆叠） */
+/* 订单工作区：左侧摘要列表 + 右侧详情（窄屏单列） */
 .kw-workspace {
-  display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  display: grid; grid-template-columns: 340px minmax(0, 1fr);
   gap: 20px; align-items: start;
 }
-.kw-ws-list { display: grid; gap: 8px; min-width: 0; }
+.kw-ws-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 72vh; overflow-y: auto; padding: 1px 6px 4px 1px; }
+.kw-ws-list .kw-status-tabs { margin: 0; gap: 4px; }
+.kw-ws-list .kw-status-tab { padding-inline: 10px; }
+.kw-ws-list .kw-status-hint:empty { display: none; }
+.kw-ws-detail { scroll-margin-top: 90px; overflow-wrap: anywhere; }
+.kw-ws-detail:focus { outline: none; }
+.kw-ws-detail:focus-visible { outline: 2px solid var(--ref-brand); outline-offset: 2px; }
+.kw-ws-detail > .kw-empty-inline { text-align: center; margin: 96px 0; }
+.kw-ws-back { display: none; }
+.kw-ws-detail :deep(.records-grid--locked > .section-card) { padding: 0; border: 0; box-shadow: none; }
 .kw-ws-card {
-  display: grid; gap: 3px; width: 100%; padding: 12px 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; padding: 14px; overflow-wrap: anywhere;
   border: 1px solid var(--ref-line); border-radius: var(--r-card);
   background: var(--ref-surface); color: var(--ref-ink-soft);
   text-align: left; cursor: pointer;
@@ -1488,7 +1463,7 @@ function formatDateTime(value) {
   font-size: 11px; font-weight: 600; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.kw-ws-summary { display: grid; gap: 2px; margin-top: 4px; font-size: 11.5px; color: var(--ref-muted); }
+.kw-ws-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 4px; font-size: 11.5px; color: var(--ref-muted); }
 .kw-ws-summary-row { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kw-ws-summary-row b { font-weight: 500; color: var(--ref-ink-soft); }
 
@@ -1525,14 +1500,14 @@ function formatDateTime(value) {
   font-size: 12.5px; cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
-.kw-seg-btn.is-active {
-  background: var(--ref-surface); color: var(--ref-ink); font-weight: 500;
+.kw-seg-btn[aria-pressed="true"], .kw-seg-btn.is-active {
+  background: var(--ref-surface); color: var(--ref-brand-deep); font-weight: 600;
   box-shadow: 0 1px 2px rgba(13, 33, 26, 0.08);
 }
 
 /* 订单卡上的状态与时间（工作区摘要卡复用） */
-.kw-order-pick-no { font-size: 11.5px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
-.kw-order-pick-name { font-size: 13px; font-weight: 500; }
+.kw-order-pick-no { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
+.kw-order-pick-name { font-size: 15px; font-weight: 600; }
 .kw-order-pick-status {
   flex: none; padding: 1px 7px; border-radius: 999px;
   background: color-mix(in srgb, var(--ref-brand) 10%, transparent);
@@ -1562,7 +1537,7 @@ function formatDateTime(value) {
 .kw-msg.is-me { justify-self: end; background: var(--ref-brand); color: #fff; border-radius: 14px 4px 14px 14px; }
 .kw-msg-text { margin: 0; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .kw-msg-time { display: block; margin-top: 4px; font-size: 10.5px; opacity: 0.6; }
-.kw-chat-input { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.kw-chat-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
 
 /* CTA */
 .cta {
@@ -1659,15 +1634,17 @@ function formatDateTime(value) {
 :deep(.attendance-record) { display: grid; grid-template-columns: 1fr 1fr 72px; gap: 8px; font-size: 12px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
 
 /* orders tab */
-:deep(.order-list) { display: grid; gap: 14px; }
-:deep(.order-card) { padding: 20px; display: grid; gap: 0; }
+:deep(.order-list) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+:deep(.order-card) { padding: 18px 20px; overflow-wrap: anywhere; }
 :deep(.order-card__header) { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-:deep(.order-card__header h3) { margin: 4px 0 0; font-size: 16px; font-family: var(--ref-font-display); font-weight: 500; color: var(--ref-ink); }
+:deep(.order-card__header h3) { margin: 0 0 5px; font-size: 17px; font-family: var(--ref-font-display); font-weight: 500; color: var(--ref-ink); }
 :deep(.order-no) { color: var(--ref-muted); font-size: 11.5px; }
-:deep(.order-grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; margin: 16px 0; font-size: 13px; color: var(--ref-ink); }
+:deep(.order-grid) { display: grid; grid-template-columns: 1.25fr 1.5fr 1fr 1fr; gap: 12px 16px; margin: 16px 0; font-size: 13px; color: var(--ref-ink); }
 :deep(.order-grid span) { display: block; margin-bottom: 3px; color: var(--ref-muted); font-size: 11px; letter-spacing: 0.04em; }
 :deep(.order-waiting-note) { color: var(--ref-muted); font-size: 12.5px; align-self: center; }
-:deep(.order-actions) { display: flex; flex-wrap: wrap; gap: 8px; }
+:deep(.order-card .order-actions) { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--ref-line); }
+:deep(.order-card .order-actions:empty) { display: none; }
+:deep(.order-card .order-actions .btn-primary), :deep(.order-card .order-actions .btn-success) { margin-left: auto; order: 1; }
 :deep(.payment-countdown) {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 12px; padding: 10px 12px;
@@ -1678,25 +1655,7 @@ function formatDateTime(value) {
 :deep(.payment-countdown span), :deep(.payment-countdown small) { color: var(--ref-muted); }
 :deep(.payment-countdown strong) { color: #b45309; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
 
-/* modals inside orders tab (receive / start) */
-:deep(.modal-overlay) {
-  position: fixed; inset: 0; z-index: 2000;
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px; background: rgba(10, 8, 6, 0.5); backdrop-filter: blur(2px);
-  animation: kw-fade 0.15s ease;
-}
-:deep(.modal) {
-  width: 100%; max-width: 420px; max-height: min(90vh, 720px); overflow-y: auto;
-  padding: 24px; border-radius: var(--r-panel); background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  box-shadow: var(--shadow-pop);
-  animation: kw-pop 0.18s cubic-bezier(0.23, 1, 0.32, 1);
-}
-:deep(.modal h2) { margin: 0 0 8px; font-family: var(--ref-font-display); font-size: 20px; font-weight: 500; color: var(--ref-ink); }
 :deep(.modal-hint) { margin: 0 0 14px; color: var(--ref-muted); font-size: 12.5px; }
-:deep(.mini-modal) { display: grid; gap: 14px; }
-:deep(.modal-actions) { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 6px; }
-
 /* daily tab：列宽由 KeeperDailyTab 自己持有，页面不再覆盖，避免 locked 单列被压成 240–320px */
 :deep(.daily-card) { border: 1px solid var(--ref-line); border-radius: var(--r-card); padding: 14px; background: color-mix(in srgb, var(--ref-cream) 50%, var(--ref-surface)); }
 :deep(.daily-card strong) { font-size: 13px; color: var(--ref-ink); }
@@ -1712,37 +1671,33 @@ function formatDateTime(value) {
 /* empty / loading states inside panels */
 :deep(.loading) { text-align: center; padding: 44px 20px; color: var(--ref-muted); font-size: 13px; }
 :deep(.empty-state) { text-align: center; padding: 56px 24px; color: var(--ref-muted); }
-:deep(.empty-state .icon) { font-size: 40px; margin-bottom: 14px; opacity: 0.7; }
 :deep(.empty-state h3) { margin: 0 0 8px; font-family: var(--ref-font-display); font-size: 18px; font-weight: 500; color: var(--ref-ink); }
-:deep(.empty-state p) { margin: 0; font-size: 13px; color: var(--ref-muted); }
+:deep(.empty-state p) { margin: 0 auto; font-size: 13px; color: var(--ref-muted); }
 
-/* Animations */
-@keyframes kw-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes kw-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-
-/* Responsive：窄屏导航转横向，主体保持普通页面滚动 */
 @media (max-width: 900px) {
-  .kw-layout { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
-  .kw-workspace { grid-template-columns: 1fr; }
-  .kw-nav {
-    flex-direction: row; gap: 6px;
-    overflow-x: auto; padding-bottom: 4px;
-    scrollbar-width: thin;
-  }
-  .kw-nav-item { width: auto; flex: 0 0 auto; padding: 8px 14px; white-space: nowrap; }
+  .kw-workspace { grid-template-columns: minmax(0, 1fr); }
+  .kw-workspace.has-selection .kw-ws-list, .kw-workspace:not(.has-selection) .kw-ws-detail { display: none; }
+  .kw-ws-back { display: inline-block; }
+  :deep(.order-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   :deep(.attendance-main) { align-items: flex-start; flex-direction: column; }
   :deep(.attendance-record) { grid-template-columns: 1fr; }
-  :deep(.order-grid) { grid-template-columns: 1fr; }
+  :deep(.order-card) { padding: 14px; }
+  :deep(.order-grid) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  :deep(.order-grid > div) { display: grid; grid-template-columns: 66px 1fr; align-items: baseline; }
+  :deep(.order-grid span) { margin: 0; }
+  :deep(.order-actions .btn-sm) { padding-inline: 9px; }
 }
 @media (max-width: 520px) {
   .kw-shell { padding: 0 16px; }
-  .kw-block--pool { padding: 18px; }
-  .kw-chat-input { grid-template-columns: 1fr; }
+  .kw-block--mine .kw-status-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kw-block-head .kw-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .kw-seg-btn, .kw-status-tab { min-height: 36px; }
+  .kw-block--pool { padding: 0; background: transparent; border: 0; }
   .kw-ws-detail { padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .kw-msg, .kw-card, :deep(.modal), :deep(.modal-overlay) { animation: none !important; transition: none; }
+  .kw-msg, .kw-card { animation: none !important; transition: none; }
 }
 </style>

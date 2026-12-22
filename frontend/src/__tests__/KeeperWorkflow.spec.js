@@ -8,7 +8,7 @@ import { useAppStore } from '@/stores/app'
 /**
  * 照护师工作台测试。
  *
- * 工作台现在是「左侧三项导航 + 右侧单内容区」：可抢订单 / 我的订单 / 订单工作区。
+ * 工作台分为可抢订单和我的订单，订单工作区是我的订单的子视图。
  * 「我的订单」保留状态分类（全部 / 待接收 / 已接收 / 服务中 / 已完成 / 已退款）；
  * 「订单工作区」按 服务中 → 待接收 → 已接收 → 其他（已完成 + 已退款）推进，默认停在服务中，
  * 有未读消息的订单显示红色数字并排到最前。两处分类与游标互不影响，工作区把订单对话与上传动态
@@ -69,6 +69,7 @@ const OrdersTabStub = {
   emits: ['claim', 'reject', 'receive', 'start', 'checkout'],
   template: `
     <div class="orders-stub" :data-subtab="subTab">
+      <slot v-for="order in activeOrders" name="order-extra" :order="order" />
       <button class="t-claim" @click="$emit('claim', { order_no_wsh: 'ORD-1' })">claim</button>
       <button class="t-reject" @click="$emit('reject', { order_no_wsh: 'ORD-1' })">reject</button>
       <button class="t-receive" @click="$emit('receive', { order_no_wsh: 'ORD-1', code: '1234' })">receive</button>
@@ -138,7 +139,7 @@ function mountPage(stubOverrides = {}) {
   return { wrapper, addToast }
 }
 
-/** 左侧导航按钮（文字里带可选数量，所以按包含匹配） */
+/** 一级导航按钮（文字里带可选数量，所以按包含匹配） */
 function navButton(wrapper, label) {
   const button = wrapper.findAll('.kw-nav-item').find(item => item.text().includes(label))
   if (!button) throw new Error(`导航项「${label}」不存在`)
@@ -146,7 +147,12 @@ function navButton(wrapper, label) {
 }
 
 async function goTo(wrapper, label) {
-  await navButton(wrapper, label).trigger('click')
+  if (label === '订单工作区') {
+    if (!wrapper.find('.kw-block-head .kw-seg').exists()) await goTo(wrapper, '我的订单')
+    await wrapper.findAll('.kw-block-head .kw-seg-btn')[1].trigger('click')
+  } else {
+    await navButton(wrapper, label).trigger('click')
+  }
   await flushPromises()
 }
 
@@ -251,20 +257,20 @@ describe('照护师工作台', () => {
     expect(wrapper.get('.kw-crumb').text()).toContain('个人中心')
   })
 
-  it('左侧 3 项导航：默认可抢订单，订单工作区合并且不再有独立对话/动态菜单', async () => {
+  it('一级导航只保留抢单与我的订单，订单工作区属于我的订单', async () => {
     const { wrapper } = mountPage()
     await flushPromises()
 
     const items = wrapper.findAll('.kw-nav-item')
-    expect(items).toHaveLength(3)
+    expect(items).toHaveLength(2)
     expect(items[0].text()).toContain('可抢订单')
     expect(items[1].text()).toContain('我的订单')
-    expect(items[2].text()).toContain('订单工作区')
+    expect(wrapper.text()).not.toContain('订单工作区')
     expect(wrapper.text()).not.toContain('订单对话')
     expect(wrapper.text()).not.toContain('上传动态')
-    // 抢单数与进行中数量作为辅助值
+    // 我的订单按分类分页，当前页条数不能当作总数
     expect(items[0].text()).toContain('1')
-    expect(items[1].text()).toContain('1')
+    expect(items[1].text()).toBe('我的订单')
     expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('可抢订单')
 
     // 默认只渲染抢单列表，不再纵向叠着「我的订单」
@@ -280,7 +286,8 @@ describe('照护师工作台', () => {
 
     await goTo(wrapper, '订单工作区')
 
-    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('订单工作区')
+    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('我的订单')
+    expect(wrapper.get('.kw-seg-btn[aria-pressed="true"]').text()).toBe('订单工作区')
     expect(wrapper.find('.kw-workspace').exists()).toBe(true)
   })
 
@@ -512,6 +519,51 @@ describe('照护师工作台', () => {
     expect(wrapper.findAll('button').some(button => button.text() === '加载更多订单')).toBe(false)
   })
 
+  it('从我的订单直达动态，首屏以外的订单也能打开，只有进入对话才清未读', async () => {
+    mocks.getUnreadMessages.mockResolvedValue({ code: 200, data: [{ order_id_wsh: 55 }] })
+    const { wrapper } = mountPage()
+    await flushPromises()
+    await goTo(wrapper, '我的订单')
+    expect(wrapper.get('.kw-unread-badge').text()).toBe('1')
+    mocks.scrollKeeperOrders.mockResolvedValueOnce({ code: 200, data: { list_wsh: [], has_more_wsh: true, next_cursor_wsh: 'c2' } })
+    await wrapper.findAll('button').find(b => b.text() === '照护动态').trigger('click')
+    await flushPromises()
+    expect(mocks.scrollKeeperOrders).toHaveBeenLastCalledWith({ status: 'received', size: 20 })
+    expect(wrapper.get('.daily-stub').attributes('data-order-id')).toBe('55')
+    expect(mocks.markConversationRead).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-detail-tab="chat"]').text()).toContain('1')
+    await wrapper.get('[data-detail-tab="chat"]').trigger('click')
+    await flushPromises()
+    expect(mocks.markConversationRead).toHaveBeenCalledWith('55')
+    await wrapper.get('.kw-ws-back').trigger('click')
+    expect(wrapper.find('.kw-chat').exists()).toBe(false)
+    await wrapper.get('[aria-label="我的订单视图"] button').trigger('click')
+    await wrapper.findAll('button').find(b => b.text() === '联系主人').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.kw-ws-detail').text()).toContain('ORD-1')
+    expect(wrapper.find('.kw-chat').exists()).toBe(true)
+  })
+
+  it('快速切换订单时，旧会话和旧动态不能写入新订单', async () => {
+    const orders = [1, 2].map(id => ({ id_wsh: id, order_no_wsh: `O-${id}`, status_wsh: 'in_progress' }))
+    mocks.scrollKeeperOrders.mockResolvedValue({ code: 200, data: { list_wsh: orders } })
+    const { wrapper } = mountPage()
+    await flushPromises()
+    await goTo(wrapper, '订单工作区')
+    const chat = deferred(), records = deferred()
+    mocks.getConversation.mockReturnValueOnce(chat.promise)
+    mocks.getTimeline.mockReturnValueOnce(records.promise).mockResolvedValueOnce({ code: 200, data: [{ id_wsh: 2 }] })
+    await wrapper.get('[data-order-id="1"]').trigger('click')
+    await wrapper.get('[data-order-id="2"]').trigger('click')
+    chat.resolve({ code: 200, data: [{ content_wsh: '旧消息' }] })
+    records.resolve({ code: 200, data: [{ id_wsh: 1 }] })
+    await flushPromises()
+    expect(wrapper.get('.kw-ws-detail').text()).not.toContain('旧消息')
+    expect(mocks.markConversationRead).not.toHaveBeenCalledWith('1')
+    await wrapper.get('[data-detail-tab="daily"]').trigger('click')
+    expect(wrapper.getComponent(DailyTabStub).props('careRecords')).toEqual([{ id_wsh: 2 }])
+  })
+
   // ── 订单工作区：摘要 + 对话/动态 ──
   it('订单工作区：卡片同时展示最近消息与动态进度，选中后同区切换对话/照护动态', async () => {
     mocks.getConversation.mockResolvedValue({
@@ -688,7 +740,7 @@ describe('照护师工作台', () => {
     await flushPromises()
 
     expect(mocks.scrollKeeperOrders).toHaveBeenLastCalledWith({ size: 20, status: 'completed,refunded' })
-    expect(wrapper.find('.kw-ws-detail').text()).toContain('从左侧选择一笔订单')
+    expect(wrapper.find('.kw-ws-detail').text()).toContain('选择订单后')
     expect(wrapper.findAll('.kw-ws-card')).toHaveLength(1)
   })
 
@@ -811,6 +863,35 @@ describe('照护师工作台', () => {
   })
 
   // ── 游标分页（抢单池） ──
+  it('局部刷新仅请求抢单池，保留列表、禁用连点，成功替换第一页及游标', async () => {
+    const { wrapper } = mountPage()
+    await flushPromises()
+    const pending = deferred()
+    mocks.scrollPoolOrders.mockReturnValueOnce(pending.promise)
+    const refresh = wrapper.get('.kw-refresh')
+    await refresh.trigger('click')
+    await refresh.trigger('click')
+    expect(refresh.element.disabled).toBe(true)
+    expect(refresh.text()).toBe('刷新中…')
+    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')[0].order_no_wsh).toBe('ORD-1')
+    expect(mocks.scrollPoolOrders).toHaveBeenCalledTimes(2)
+    expect(mocks.scrollPoolOrders).toHaveBeenLastCalledWith({ size: 50 })
+    pending.resolve({ code: 200, data: { list_wsh: [{ id_wsh: 9 }], next_cursor_wsh: 'new', has_more_wsh: true } })
+    await flushPromises()
+    expect(refresh.element.disabled).toBe(false)
+    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')).toEqual([{ id_wsh: 9 }])
+    for (const fn of [mocks.getMyKeeperInfo, mocks.getCurrentAttendance, mocks.scrollKeeperOrders, mocks.getUnreadMessages]) {
+      expect(fn).toHaveBeenCalledTimes(1)
+    }
+    mocks.scrollPoolOrders.mockRejectedValueOnce(new Error('network'))
+    await refresh.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('刷新失败')
+    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')).toEqual([{ id_wsh: 9 }])
+    await wrapper.get('.kw-load-more button').trigger('click')
+    expect(mocks.scrollPoolOrders).toHaveBeenLastCalledWith({ size: 50, cursor: 'new' })
+  })
+
   it('加载更多：按游标继续拉取抢单池', async () => {
     mocks.scrollPoolOrders
       .mockResolvedValueOnce({
@@ -918,7 +999,7 @@ describe('照护师工作台', () => {
     // 更新成功之后才清掉不在新结果里的旧选中订单
     expect(wrapper.get('.kw-ws-list').attributes('aria-busy')).toBe('false')
     expect(wrapper.findAll('.kw-ws-card')).toHaveLength(1)
-    expect(wrapper.find('.kw-ws-detail').text()).toContain('从左侧选择一笔订单')
+    expect(wrapper.find('.kw-ws-detail').text()).toContain('选择订单后')
   })
 
   it('工作区切分类失败：保持旧分类与旧列表并提示', async () => {

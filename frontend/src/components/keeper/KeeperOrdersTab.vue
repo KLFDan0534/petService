@@ -2,18 +2,17 @@
   <section>
     <div v-if="loading" class="loading">加载中...</div>
     <div v-else-if="visibleOrders.length === 0" class="empty-state">
-      <div class="icon">📦</div>
       <h3>{{ emptyText }}</h3>
-      <p v-if="subTab === 'pool'" class="empty-hint">新订单支付后会进入这里，先抢先得；超过 30 分钟无人接单，系统会自动分配。</p>
+      <p v-if="subTab === 'pool'" class="empty-hint">新订单会自动出现。支付后 30 分钟无人接单，系统会尝试自动派单。</p>
     </div>
     <div v-else class="order-list">
       <article v-for="order in visibleOrders" :key="order.id_wsh" class="card order-card">
         <header class="order-card__header">
           <div>
-            <div class="order-no">{{ order.order_no_wsh }}</div>
-            <h3>{{ order.service_name_wsh || '寄养订单' }}</h3>
+            <h3>{{ order.pet_name_wsh || (order.pet_id_wsh ? '宠物 #' + order.pet_id_wsh : '宠物') }} · {{ order.service_name_wsh || '寄养订单' }}</h3>
+            <div class="order-no">{{ order.order_no_wsh }} · 主人 {{ order.owner_name_wsh || (order.owner_id_wsh ? '#' + order.owner_id_wsh : '未提供') }}</div>
           </div>
-          <span :class="['badge', statusBadge(order.status_wsh)]">{{ statusMap[order.status_wsh] || order.status_wsh }}</span>
+          <span :class="['badge', getStatusBadge(OrderStatus, order.status_wsh)]">{{ getStatusLabel(OrderStatus, order.status_wsh) }}</span>
         </header>
         <div v-if="showPaymentCountdown(order)" class="payment-countdown">
           <span>支付剩余</span>
@@ -21,8 +20,6 @@
           <small>未支付订单暂不能接单</small>
         </div>
         <div class="order-grid">
-          <div><span>宠物</span>{{ order.pet_name_wsh || '#' + order.pet_id_wsh }}</div>
-          <div><span>主人</span>{{ order.owner_name_wsh || '#' + order.owner_id_wsh }}</div>
           <div><span>服务时间</span>{{ order.start_date_wsh }} 至 {{ order.end_date_wsh }}</div>
           <div><span>送达门店</span>{{ order.merchant_address_wsh || order.delivery_address_wsh || '-' }}</div>
           <div><span>送养时间</span>{{ formatDateTime(order.delivery_time_wsh) }}</div>
@@ -38,13 +35,11 @@
               @click="$emit('claim', order)"
             >{{ processingOrderNo === order.order_no_wsh ? '抢单中...' : '抢单' }}</button>
           </template>
-          <!-- 非池子：按订单状态给出接单/拒单/履约动作。整块用 v-else 包住，
-               否则「拒单」会接在「接单」的 v-else-if 链上，永远渲染不出来 -->
           <template v-else>
             <button v-if="order.status_wsh === 'paid'" class="btn btn-danger btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="$emit('reject', order)">拒单</button>
             <span v-else-if="order.status_wsh === 'pending'" class="order-waiting-note">待付款，暂不能接单</span>
             <button v-if="order.status_wsh === 'confirmed'" class="btn btn-primary btn-sm" @click="openReceiveModal(order)">确认接收</button>
-            <button v-if="order.status_wsh === 'received'" class="btn btn-primary btn-sm" @click="openStartModal(order)">开始培养</button>
+            <button v-if="order.status_wsh === 'received'" class="btn btn-primary btn-sm" @click="openStartModal(order)">开始服务</button>
             <button v-if="order.status_wsh === 'in_progress'" class="btn btn-success btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="openCheckoutModal(order)">确认接走</button>
             <!-- 订单上下文的次要操作（发动态 / 聊天）由页面按订单注入，组件本身不关心 -->
             <slot name="order-extra" :order="order" />
@@ -75,7 +70,7 @@
       </template>
     </AppDialog>
 
-    <AppDialog :visible="startingOrder" :width="420" :title="'开始培养'" @close="closeStartModal">
+    <AppDialog :visible="startingOrder" :width="420" title="开始服务" @close="closeStartModal">
       <div class="dialog-body">
         <p class="modal-hint">{{ startingOrder.order_no_wsh }} · {{ startingOrder.pet_name_wsh || '宠物' }}</p>
         <input ref="startPhotoInput" type="file" accept="image/*" style="display:none" @change="onStartPhotoChange">
@@ -86,7 +81,7 @@
       </div>
       <template #footer>
         <button class="btn btn-secondary btn-sm" @click="closeStartModal">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="startUploading" @click="submitStart">{{ startUploading ? '上传中...' : '开始培养' }}</button>
+        <button class="btn btn-primary btn-sm" :disabled="startUploading" @click="submitStart">{{ startUploading ? '上传中...' : '开始服务' }}</button>
       </template>
     </AppDialog>
 
@@ -119,6 +114,7 @@
 
 <script setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { OrderStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { getCurrentAddress } from '@/composables/useAmapLocation'
 import { formatPaymentTimeoutRemaining, getPaymentTimeoutRemaining } from '@/utils/orderPaymentTimeout'
@@ -139,19 +135,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['reject', 'claim', 'receive', 'start', 'checkout'])
 
-const statusMap = {
-  pending: '待付款', paid: '已支付',   confirmed: '待接收',
-  received: '已接收', in_progress: '培养中',
-  completed: '已完成', cancelled: '已取消',
-}
-
-const visibleOrders = computed(() => {
-  if (props.subTab === 'pool') return props.poolOrders
-  return props.activeOrders
-})
+const visibleOrders = computed(() => props.subTab === 'pool' ? props.poolOrders : props.activeOrders)
 const emptyText = computed(() => {
   if (props.subTab === 'pool') return '暂无可抢订单'
-  return '暂无进行中的订单'
+  return '当前分类暂无订单'
 })
 
 // 父组件每次要关弹窗就把 modalKey 加一，这里跟着把三个弹窗的状态都清干净
@@ -300,16 +287,6 @@ function submitStart() {
   emit('start', startingOrder.value.order_no_wsh, startPhotoFile.value)
 }
 
-// 状态对应哪个颜色的标签，没登记的状态统一按蓝色处理
-function statusBadge(status) {
-  return {
-    pending: 'badge-warning', paid: 'badge-info',     confirmed: 'badge-info',
-    received: 'badge-primary',
-    in_progress: 'badge-info', completed: 'badge-success',
-    cancelled: 'badge-danger',
-  }[status] || 'badge-info'
-}
-
 function formatDateTime(value) {
   return utilFormatDateTime(value, { fallback: '-' })
 }
@@ -325,7 +302,6 @@ function paymentCountdownText(order) {
 </script>
 
 <style scoped>
-.order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty-hint {
   margin: 8px 0 0;
   color: var(--color-muted-foreground);
@@ -333,33 +309,6 @@ function paymentCountdownText(order) {
   max-width: 420px;
   text-align: center;
 }
-.order-list { display: grid; gap: 14px; }
-.order-card { padding: 18px; }
-.order-card__header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-.order-card__header h3 { margin: 4px 0 0; font-size: 18px; }
-.order-no { color: var(--color-muted-foreground); font-size: 12px; }
-.order-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 14px 0; font-size: 13px; }
-.order-grid span { display: block; margin-bottom: 3px; color: var(--color-muted-foreground); font-size: 12px; }
-.order-waiting-note { color: var(--color-muted-foreground); font-size: 13px; align-self: center; }
-.payment-countdown {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  padding: 8px 10px;
-  border: 1px solid rgba(245, 158, 11, .35);
-  border-radius: 8px;
-  background: rgba(245, 158, 11, .08);
-  font-size: 13px;
-}
-.payment-countdown span,
-.payment-countdown small { color: var(--color-muted-foreground); }
-.payment-countdown strong {
-  color: var(--color-warning, #b45309);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-.mini-modal { max-width: 420px; display: grid; gap: 12px; }
 .dialog-body { display: grid; gap: 12px; }
 .modal-hint { margin: 0; color: var(--color-muted-foreground); font-size: 13px; }
 .code-input { max-width: 180px; font-size: 22px; letter-spacing: 4px; text-align: center; }
