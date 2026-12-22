@@ -129,9 +129,6 @@ public class OrderServiceImpl implements OrderService {
     private static final Duration ACCEPT_TIMEOUT = Duration.ofMillis(RabbitMQConfig.ORDER_ACCEPT_TIMEOUT_TTL_MS);
     private static final int ACCEPT_TIMEOUT_SCAN_LIMIT = 100;
 
-    /** 待分配池单次返回上限：避免一次拉全库订单，也避免前端渲染上千张卡片。 */
-    private static final int ASSIGNABLE_POOL_LIMIT = 100;
-
     private static final List<String> LIST_EXCLUDED_COLUMNS = List.of("promotion_snapshot_wsh");
 
     /** 每页条数白名单：只允许 20/50/100 三档，防止前端传 size=99999 绕过分页。 */
@@ -263,25 +260,6 @@ public class OrderServiceImpl implements OrderService {
                         .notIn(PetOrder::getStatus_wsh, List.of(OrderStatus.PENDING, OrderStatus.PAID))
                         .orderByDesc(PetOrder::getCreated_at_wsh));
         return toDTOEnrichedList(orders);
-    }
-
-    /**
-     * 【待分配订单池（看护者视角）】
-     *
-     * 业务作用：
-     * 列出当前看护者所属商家名下、已支付但尚未分配负责人的订单，供其抢单。
-     *
-     * @param userId 当前登录用户ID
-     * @return 可抢订单列表；看护者未绑定商家时返回空列表
-     */
-    @Transactional(readOnly = true)
-    @Override
-    public List<OrderDTO> listAssignableForKeeper(Long userId) {
-        var pool = assignablePool(userId);
-        if (pool == null) return List.of();
-        return toDTOEnrichedList(orderMapper.selectList(listColumns(pool)
-                .orderByAsc(PetOrder::getCreated_at_wsh)
-                .last("LIMIT " + ASSIGNABLE_POOL_LIMIT)));
     }
 
     /**
@@ -2488,12 +2466,6 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(readOnly = true)
     public OrderScrollResult scrollAssignableForKeeper(Long userId, String cursor, Integer size) {
-        var pool = assignablePool(userId);
-        return pool == null ? OrderScrollResult.empty() : scroll(pool, cursor, size, true);
-    }
-
-    // 两个入口都只展示在职看护者所属门店的待抢订单，未绑定门店时不查订单。
-    private LambdaQueryWrapper<PetOrder> assignablePool(Long userId) {
         List<Long> merchantIds = keeperMapper.selectList(
                         new LambdaQueryWrapper<Keeper>()
                                 .eq(Keeper::getUser_id_wsh, userId)
@@ -2503,14 +2475,14 @@ public class OrderServiceImpl implements OrderService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        if (merchantIds.isEmpty()) {
-            return null;
-        }
-        return new LambdaQueryWrapper<PetOrder>()
+        if (merchantIds.isEmpty()) return OrderScrollResult.empty();
+
+        var pool = new LambdaQueryWrapper<PetOrder>()
                 .in(PetOrder::getMerchant_id_wsh, merchantIds)
                 .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
                 .isNull(PetOrder::getKeeper_id_wsh)
                 .ge(PetOrder::getEnd_date_wsh, LocalDate.now());
+        return scroll(pool, cursor, size, true);
     }
 
     @Override

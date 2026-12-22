@@ -295,7 +295,9 @@ class OrderAssignmentTest {
     @Test
     void assignablePoolOnlyVisibleToBookableKeepers() {
         lenient().when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-        service().listAssignableForKeeper(21L);
+        var result = service().scrollAssignableForKeeper(21L, null, 50);
+        assertTrue(result.getList_wsh().isEmpty());
+        verify(orderMapper, never()).selectList(any(LambdaQueryWrapper.class));
 
         ArgumentCaptor<LambdaQueryWrapper<Keeper>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
         verify(keeperMapper).selectList(captor.capture());
@@ -309,14 +311,15 @@ class OrderAssignmentTest {
         lenient().when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(me));
         lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
 
-        service().listAssignableForKeeper(21L);
+        service().scrollAssignableForKeeper(21L, null, 50);
 
         ArgumentCaptor<LambdaQueryWrapper<PetOrder>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
         verify(orderMapper).selectList(captor.capture());
         String sql = captor.getValue().getSqlSegment();
         assertTrue(sql.contains("merchant_id_wsh"), "可抢池必须限定在本商家范围内");
         assertTrue(sql.contains("end_date_wsh"), "服务已结束的订单不该再出现在可抢池");
-        assertTrue(sql.contains("LIMIT 100"), "可抢池必须限制单次返回量");
+        assertTrue(sql.contains("keeper_id_wsh IS NULL"), "已分配的订单不可抢");
+        assertTrue(sql.contains("LIMIT 51"), "每页 50 条，多查 1 条判断是否还有下一页");
     }
 
     @Test

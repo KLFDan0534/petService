@@ -139,17 +139,6 @@ public interface OrderService {
      */
     OrderCheckoutDTO completeOrder(Long userId, OrderCompleteRequestDTO request);
 
-
-    /**
-     * 【待分配订单池（看护者视角）】
-     *
-     * 业务作用：列出当前看护者所属商家名下、已支付但尚未分配负责人的订单，供其抢单。
-     *
-     * @param userId 当前登录用户ID
-     * @return 可抢订单列表；未绑定商家时返回空列表
-     */
-    List<OrderDTO> listAssignableForKeeper(Long userId);
-
     /**
      * 【看护者抢单】
      *

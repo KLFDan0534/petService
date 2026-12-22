@@ -163,7 +163,6 @@ public class OrderController {
     // 分页查询端点
     //
     // C 端四个走游标（滚动加载，恒定快），后台一个走页码（可跳页/对账）。
-    // 老接口（/、/merchant、/my-keeper、/pool）保留不动，前端切换完成后再清理。
     // =========================================================================
 
     /**
@@ -425,23 +424,6 @@ public class OrderController {
             orderService.cancelOrder(token.getUserId(), body.getOrder_no_wsh());
         }
         return Result.success();
-    }
-
-    /**
-     * 【待分配订单池】
-     *
-     * API: GET /api/orders/pool
-     * 权限：KEEPER
-     * 场景：看护者查看本商家名下已支付、尚无负责人的订单，用于抢单。
-     *
-     * @param token 当前用户认证信息
-     * @return 可抢订单列表
-     */
-    @GetMapping("/pool")
-    @PreAuthorize("hasRole('KEEPER')")
-    @Operation(summary = "待分配订单池", description = "看护者查看本商家名下待分配的已支付订单")
-    public Result<List<OrderDTO>> pool(@AuthenticationPrincipal JwtAuthenticationToken token) {
-        return Result.success(orderService.listAssignableForKeeper(token.getUserId()));
     }
 
     /**
