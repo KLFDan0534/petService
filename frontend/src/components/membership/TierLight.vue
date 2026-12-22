@@ -25,15 +25,13 @@ import { GRAIN_URL, lightVars } from '@/domain/MembershipTier'
  *
  * 所有参数来自 --l-* 变量（见 MembershipTier.lightVars），指针坐标来自宿主上的 --ms-* 变量
  * （见 useCardLight）。宿主需要 isolate，混合只发生在卡内。
- * scale=hero 用于身份卡（提亮半径 = 短边 × glowR），scale=plan 用于套餐卡（半径 = 短边 × 1.2，钟形包络、无硬核）。
  */
 const props = defineProps({
   tier: { type: Object, required: true },
-  scale: { type: String, default: 'hero' },
 })
 
 const vars = computed(() => ({
-  ...lightVars(props.tier, props.scale),
+  ...lightVars(props.tier),
   '--tl-grain': GRAIN_URL,
 }))
 </script>

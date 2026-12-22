@@ -13,7 +13,7 @@
         <div class="mi-base" />
         <div class="mi-grain" />
         <TierEmblem :tier="tier" outline :size="240" class="mi-watermark" />
-        <TierLight :tier="tier" scale="hero" />
+        <TierLight :tier="tier" />
       </div>
     </Transition>
 

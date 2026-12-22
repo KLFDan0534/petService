@@ -263,27 +263,37 @@
                   </div>
 
                   <div v-if="detailTab === 'chat'" class="kw-chat">
-                    <div class="kw-chat-box">
-                      <div v-if="conversation.length === 0" class="kw-chat-empty">暂无消息，先和主人打个招呼。</div>
+                    <div ref="chatBox" class="kw-chat-box" role="log" aria-label="订单对话">
+                      <div v-if="conversation.length === 0" class="kw-chat-empty"><ChatDotRound width="28" aria-hidden="true" />还没有消息，和主人打个招呼吧。</div>
                       <div
                         v-for="message in conversation"
                         :key="message.id_wsh"
-                        :class="['kw-msg', message.from_user_id_wsh === authStore.user?.id_wsh ? 'is-me' : '']"
+                        :class="['kw-msg-row', message.from_user_id_wsh != null && String(message.from_user_id_wsh) === String(authStore.user?.id_wsh) ? 'is-me' : '']"
                       >
-                        <p class="kw-msg-text">{{ message.content_wsh }}</p>
-                        <small class="kw-msg-time">{{ formatDateTime(message.created_at_wsh) }}</small>
+                        <div class="kw-msg">
+                          <img v-if="message.file_url_wsh" class="kw-msg-photo" :src="message.file_url_wsh" alt="聊天图片">
+                          <p v-if="message.content_wsh" class="kw-msg-text">{{ message.content_wsh }}</p>
+                        </div>
+                        <time v-if="message.created_at_wsh" class="kw-msg-time">{{ formatDateTime(message.created_at_wsh, { format: 'compact' }) }}</time>
                       </div>
                     </div>
 
                     <div class="kw-chat-input">
-                      <input
+                      <textarea
                         v-model="chatText"
                         data-testid="chat-input"
                         class="kw-input"
+                        rows="2"
+                        aria-label="消息内容"
                         placeholder="和主人沟通…"
-                        @keyup.enter="sendMessage"
-                      >
-                      <button type="button" data-testid="chat-send" class="cta cta-primary" @click="sendMessage">发送</button>
+                        @keydown.enter="handleChatKeydown"
+                      ></textarea>
+                      <div class="kw-chat-sendbar">
+                        <span class="kw-chat-hint">Enter 发送 · Shift+Enter 换行</span>
+                        <button type="button" data-testid="chat-send" class="cta cta-primary" :disabled="chatSending || !chatText.trim()" @click="sendMessage">
+                          <Position width="16" aria-hidden="true" />{{ chatSending ? '发送中…' : '发送' }}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -323,7 +333,7 @@
 </template>
 
 <script setup>
-import { Refresh } from '@element-plus/icons-vue'
+import { ChatDotRound, Position, Refresh } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -350,7 +360,7 @@ import AppDialog from '@/components/common/AppDialog.vue'
 import KeeperAttendancePanel from '@/components/keeper/KeeperAttendancePanel.vue'
 import KeeperOrdersTab from '@/components/keeper/KeeperOrdersTab.vue'
 import KeeperDailyTab from '@/components/keeper/KeeperDailyTab.vue'
-import { formatDateTime as utilFormatDateTime } from '@/utils/format'
+import { formatDateTime } from '@/utils/format'
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
@@ -376,6 +386,8 @@ const careRecords = ref([])
 const dailyStatus = ref(null)
 const conversation = ref([])
 const chatText = ref('')
+const chatSending = ref(false)
+const chatBox = ref(null)
 // 当前这条「还没下班」的考勤记录，决定页头按钮是上班还是下班打卡
 const currentAttendance = ref(null)
 // 对话摘要 / 每日上传进度都按订单 id 缓存：进入视图即可预览，点选时直接复用，不重复请求
@@ -697,7 +709,10 @@ function handleChatMessageEvent(event) {
   }
   if (visibleChatId.value === key) {
     if (!conversation.value.some(item => String(item.id_wsh) === String(message.id_wsh))) {
-      conversation.value = [...conversation.value, message]
+      const box = chatBox.value
+      conversation.value.push(message)
+      // 正在翻看历史消息时，保留当前阅读位置。
+      if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 48) scrollToLatest()
     }
     markOrderRead(key)
     return
@@ -1177,19 +1192,40 @@ async function loadConversation(id) {
     return false
   }
   conversation.value = Array.isArray(res.data) ? res.data : []
+  scrollToLatest()
   chatSummaryCache.value[id] = summarizeMessages(conversation.value)
   return true
+}
+
+async function scrollToLatest() {
+  await nextTick()
+  const box = chatBox.value
+  if (box) box.scrollTop = box.scrollHeight
 }
 
 async function sendMessage() {
   const id = visibleChatId.value
   const content = chatText.value.trim()
-  if (!id || !content) return
-  const res = await sendMessageApi(id, { content_wsh: content })
-  if (res.code === 200 && visibleChatId.value === id) {
-    if (chatText.value.trim() === content) chatText.value = ''
-    await loadConversation(id)
+  if (!id || !content || chatSending.value) return
+  chatSending.value = true
+  try {
+    const res = await sendMessageApi(id, { content_wsh: content })
+    if (res.code === 200 && visibleChatId.value === id) {
+      if (chatText.value.trim() === content) chatText.value = ''
+      await loadConversation(id)
+    }
+  } catch (error) {
+    if (!error.response?.data?.message) appStore.addToast('消息发送失败，请重试', 'error')
+  } finally {
+    chatSending.value = false
   }
+}
+
+function handleChatKeydown(event) {
+  // 中文输入法确认候选词时也会触发回车。
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey) return
+  event.preventDefault()
+  if (!event.repeat) sendMessage()
 }
 
 /** 后端最新一页按 id 升序返回，所以最后一条就是最近消息 */
@@ -1296,9 +1332,6 @@ function dailySummaryText(order) {
   return text
 }
 
-function formatDateTime(value) {
-  return utilFormatDateTime(value, { fallback: '-' })
-}
 </script>
 
 <style scoped>
@@ -1515,28 +1548,32 @@ function formatDateTime(value) {
 .kw-order-pick-sub { font-size: 11.5px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
 
 /* 对话 */
-.kw-chat { display: grid; gap: 14px; }
-.kw-input {
-  width: 100%; height: 42px; padding: 0 14px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-btn);
-  background: var(--ref-surface); color: var(--ref-ink); font-size: 14px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+.kw-chat {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 20px;
+  border-radius: 16px; background: color-mix(in srgb, var(--ref-sand) 40%, var(--ref-surface));
 }
-.kw-input:focus {
-  outline: none; border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent);
-}
-.kw-chat-box { display: grid; gap: 10px; max-height: 380px; overflow-y: auto; padding-right: 4px; }
-.kw-chat-empty { padding: 32px 0; text-align: center; font-size: 13px; color: var(--ref-muted); }
+.kw-chat-box { display: flex; flex-direction: column; gap: 16px; min-height: 154px; max-height: clamp(270px, 36vh, 420px); overflow-y: auto; padding: 2px 8px; }
+.kw-chat-empty { display: grid; justify-items: center; gap: 12px; margin: auto; font-size: 14px; color: var(--ref-ink-soft); }
+.kw-msg-row { display: flex; align-items: flex-end; gap: 10px; }
+.kw-msg-row.is-me { flex-direction: row-reverse; }
 .kw-msg {
-  max-width: 78%; justify-self: start;
-  padding: 10px 14px; border-radius: 4px 14px 14px 14px;
-  background: var(--ref-sand); color: var(--ref-ink-soft); font-size: 13px;
+  max-width: 72%; padding: 11px 16px; border: 1px solid var(--ref-line); border-radius: 4px 16px 16px;
+  background: var(--ref-surface); color: var(--ref-ink); font-size: 15px;
 }
-.kw-msg.is-me { justify-self: end; background: var(--ref-brand); color: #fff; border-radius: 14px 4px 14px 14px; }
-.kw-msg-text { margin: 0; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.kw-msg-time { display: block; margin-top: 4px; font-size: 10.5px; opacity: 0.6; }
-.kw-chat-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.kw-msg-row.is-me .kw-msg {
+  border-radius: 16px 4px 16px 16px; border-color: color-mix(in srgb, var(--ref-brand) 20%, var(--ref-surface));
+  background: color-mix(in srgb, var(--ref-brand) 12%, var(--ref-surface));
+}
+.kw-msg-text { margin: 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kw-msg-time, .kw-chat-hint { font-size: 12px; color: var(--ref-ink-soft); }
+.kw-msg-time { padding-bottom: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kw-msg-photo { display: block; width: min(220px, 100%); aspect-ratio: 3/2; object-fit: contain; border-radius: 9px; }
+.kw-msg-photo + p { margin-top: 8px; }
+.kw-chat-input { padding: 14px 16px 12px; border: 1px solid var(--ref-line); border-radius: 14px; background: var(--ref-surface); }
+.kw-chat-input:focus-within { border-color: var(--ref-brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 9%, transparent); }
+.kw-input { display: block; width: 100%; resize: none; border: 0; padding: 0; outline: none; background: transparent; color: var(--ref-ink); font: inherit; font-size: 15px; line-height: 1.65; }
+.kw-chat-sendbar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.kw-chat-sendbar .cta { height: 36px; border-radius: 10px; font-size: 14px; }
 
 /* CTA */
 .cta {

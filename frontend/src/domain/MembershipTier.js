@@ -43,7 +43,7 @@ export const TIERS = {
     ctaHover: '#3A414B',
     metal: ['#FBFCFD', '#C3CAD3', '#8D97A3'],
     facet: 'rgba(60, 70, 82, 0.22)',
-    brushed: 'linear-gradient(135deg, #F2F5F9 0%, #DCE1E8 32%, #B9C0CA 76%, #E2E7EE 100%)',
+    brushed: 'linear-gradient(116deg, #b2bac3, #e2e6e9 20%, #f4f5f5 32%, #c9cfd5 54%, #b4bdc6 73%, #e1e5e8 96%)',
     light: {
       rgb: '255, 255, 255',
       contrast: 1,
@@ -60,7 +60,6 @@ export const TIERS = {
       rim: 0.3,
       ambient: 0.08,
       grain: 0.03,
-      plan: { contrast: 0.62, glow: 0.1, streak: 0.09, rim: 0.1 },
     },
   },
   2: {
@@ -88,7 +87,7 @@ export const TIERS = {
     ctaHover: '#48320A',
     metal: ['#FFF4D8', '#DDB66E', '#9C7330'],
     facet: 'rgba(110, 76, 22, 0.28)',
-    brushed: 'linear-gradient(135deg, #FDF7E9 0%, #EBDCBC 32%, #CDB27C 76%, #F2E6D0 100%)',
+    brushed: 'linear-gradient(116deg, #b59a67, #e3c995 20%, #f6e7c6 33%, #dfc18b 53%, #c6a46a 74%, #f1dfb9 96%)',
     light: {
       rgb: '255, 236, 196',
       contrast: 0.78,
@@ -105,7 +104,6 @@ export const TIERS = {
       rim: 0.32,
       ambient: 0.1,
       grain: 0.04,
-      plan: { contrast: 0.55, glow: 0.12, streak: 0.09, rim: 0.1 },
     },
   },
   3: {
@@ -134,8 +132,7 @@ export const TIERS = {
     ctaHover: '#FFFFFF',
     metal: ['#F4FAFF', '#9FCBF0', '#3F78B3'],
     facet: 'rgba(210, 234, 255, 0.34)',
-    brushed:
-      'linear-gradient(135deg, #0D1A32 0%, #11203D 14%, #163058 31%, #102240 52%, #142B50 73%, #0E1C36 100%)',
+    brushed: 'linear-gradient(116deg, #172333, #304359 20%, #3e536b 31%, #203349 53%, #142438 72%, #30455a 97%)',
     light: {
       rgb: '200, 228, 255',
       contrast: 0.4,
@@ -152,7 +149,6 @@ export const TIERS = {
       rim: 0.35,
       ambient: 0.12,
       grain: 0.05,
-      plan: { contrast: 0.2, glow: 0.16, streak: 0.12, rim: 0.14 },
     },
   },
 }
@@ -207,69 +203,24 @@ export function tierVars(tier) {
   }
 }
 
-/**
- * 套餐卡提亮层的平滑包络（33 个色标）。
- * 单调三次 Hermite 过 4 个节点：半径 0 时 1、40% 处 0.32、60% 处 0.10、80% 归零，
- * 中心与 80% 处切线为 0，钟形、无硬核，只亮在指针附近。
- */
-const PLAN_KNOTS = [
-  [0, 1, 0],
-  [0.4, 0.32, -1.4],
-  [0.6, 0.1, -0.8],
-  [0.8, 0, 0],
-]
-
-export function planEnvelope(rgb) {
-  const stops = []
-  for (let i = 0; i <= 32; i++) {
-    const r = (i / 32) * 0.8
-    let k = 0
-    while (k < PLAN_KNOTS.length - 2 && r > PLAN_KNOTS[k + 1][0]) k++
-    const [x0, y0, m0] = PLAN_KNOTS[k]
-    const [x1, y1, m1] = PLAN_KNOTS[k + 1]
-    const h = x1 - x0
-    const t = (r - x0) / h
-    const t2 = t * t
-    const t3 = t2 * t
-    const a =
-      (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h * m1
-    stops.push(`rgba(${rgb}, ${clamp(a).toFixed(3)}) ${(r * 100).toFixed(2)}%`)
-  }
-  return stops.join(', ')
-}
-
-/**
- * 光照层变量。scale=hero 用于身份卡，scale=plan 用于套餐卡：
- * 套餐卡的对比/提亮/条带/边缘光直接取 tier.light.plan 的更克制参数，且不加暗肩。
- */
-export function lightVars(tier, scale = 'hero') {
+/** 身份卡保留跟随指针的光照，套餐卡使用独立的拉丝底色。 */
+export function lightVars(tier) {
   const l = tier.light
-  const plan = scale === 'plan'
-  const s = plan
-    ? { contrast: [39, 50], dark: 0, streak: 0.7, band: 0.7, rest: 0.45, peak: 1.08 }
-    : { contrast: [56, 72], dark: 0.6, streak: 1, band: 1, rest: 0.7, peak: 1 }
-  const ellipse = `${+(s.contrast[0] * l.field).toFixed(1)}% ${+(s.contrast[1] * l.field).toFixed(1)}%`
   return {
     '--l-rgb': l.rgb,
     '--l-a0': l.streakFrom,
     '--l-a1': l.streakTo,
-    '--l-streak': plan ? l.plan.streak : +(l.streak * s.streak * (0.6 + 0.8 * l.contrast)).toFixed(3),
-    '--l-shoulder': plan ? 0 : +(l.streak * s.streak * l.contrast * 0.5).toFixed(3),
-    '--l-band': `${+((l.band / 2) * s.band).toFixed(2)}%`,
-    '--l-glow': plan ? l.plan.glow : +Math.min(1, l.glow / 0.7).toFixed(3),
-    '--l-rim': plan ? l.plan.rim : Math.min(0.35, l.rim),
-    '--l-rim-max': plan ? 0.15 : 0.35,
-    '--l-rest': s.rest,
-    '--l-peak': s.peak,
-    '--l-contrast': plan ? l.plan.contrast : l.contrast,
-    '--l-ellipse': ellipse,
-    '--l-dark': s.dark,
-    '--l-glow-r': plan ? 1.2 : l.glowR,
+    '--l-streak': +(l.streak * (0.6 + 0.8 * l.contrast)).toFixed(3),
+    '--l-shoulder': +(l.streak * l.contrast * 0.5).toFixed(3),
+    '--l-band': `${l.band / 2}%`,
+    '--l-glow': +Math.min(1, l.glow / 0.7).toFixed(3),
+    '--l-rim': Math.min(0.35, l.rim),
+    '--l-rest': 0.7,
+    '--l-contrast': l.contrast,
+    '--l-ellipse': `${56 * l.field}% ${72 * l.field}%`,
     '--l-ambient': l.ambient,
     '--l-grain': l.grain,
-    '--l-glow-image': plan
-      ? `radial-gradient(circle var(--l-r, 320px) at var(--ms-mx, 72%) var(--ms-my, 24%), ${planEnvelope(l.rgb)})`
-      : `radial-gradient(circle var(--l-r, 240px) at var(--ms-mx, 72%) var(--ms-my, 24%), rgba(${l.rgb}, 1) 0%, rgba(${l.rgb}, ${l.glowMid}) 30%, rgba(${l.rgb}, 0) ${l.glowEnd}%)`,
+    '--l-glow-image': `radial-gradient(circle var(--l-r, 240px) at var(--ms-mx, 72%) var(--ms-my, 24%), rgba(${l.rgb}, 1) 0%, rgba(${l.rgb}, ${l.glowMid}) 30%, rgba(${l.rgb}, 0) ${l.glowEnd}%)`,
   }
 }
 

@@ -1,6 +1,5 @@
 <template>
   <div
-    ref="cardRef"
     class="mp"
     :class="{ 'is-selected': selected, 'is-current': isCurrent, 'is-featured': featured }"
     :style="cardStyle"
@@ -10,15 +9,7 @@
     @click="emit('select')"
     @keydown.enter.prevent="emit('select')"
     @keydown.space.prevent="emit('select')"
-    @pointermove="light.onPointerMove"
-    @pointerleave="light.onPointerLeave"
   >
-    <!-- 底色与光照同一层：带 z-index 的层自成混合组，overlay / screen 要和底色在同一组里才看得见 -->
-    <div class="mp-material" aria-hidden="true">
-      <div class="mp-base" />
-      <TierLight :tier="tier" scale="plan" />
-    </div>
-
     <!-- 选中：卡内左缘一条 2px 指示线 -->
     <span v-if="selected" class="mp-rail" aria-hidden="true" />
 
@@ -63,19 +54,11 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { useCardLight } from '@/composables/useCardLight'
+import { computed } from 'vue'
 import { EMBLEM, perDay, planExtras, tierOf, tierVars } from '@/domain/MembershipTier'
 import RollingNumber from './RollingNumber.vue'
 import TierEmblem from './TierEmblem.vue'
-import TierLight from './TierLight.vue'
 
-/**
- * 套餐卡：等级徽记 + 名称 + 一句话定位 + 价格 + 日均 + 赠券。
- * 底色、正文、按钮全部取自本档的 --t-*：挚爱档深底浅字、相伴守护浅底深字，不跟随页面主题变化。
- * 材质：缎面金属底 → 光照（参数取本档 plan 档：overlay 对比 · screen 提亮 · conic 边缘光 · 噪点）。
- * 悬停时光照强度升到 1.08 倍，离开时同一插值回落；减少动态效果时不倾斜、不跟随。
- */
 const props = defineProps({
   plan: { type: Object, required: true },
   featured: { type: Boolean, default: false },
@@ -87,8 +70,6 @@ const props = defineProps({
 
 const emit = defineEmits(['select', 'open'])
 
-const cardRef = ref(null)
-const light = useCardLight()
 const tier = computed(() => tierOf(props.plan?.level_wsh))
 const isCurrent = computed(() => Boolean(props.current) && props.current.id_wsh === props.plan?.id_wsh)
 const perks = computed(() => planExtras(props.plan))
@@ -122,12 +103,6 @@ const cardStyle = computed(() => ({
     ? '0 0 0 3px color-mix(in srgb, var(--t-border-hover) 24%, transparent), 0 22px 44px -30px var(--t-drop)'
     : '0 18px 40px -34px var(--t-drop)',
 }))
-
-watch(cardRef, (node) => {
-  if (!node) return
-  light.configure({ tilt: tier.value.light.tilt, glow: 1.2 })
-  light.attach(node)
-}, { immediate: true })
 </script>
 
 <style scoped>
@@ -143,28 +118,29 @@ watch(cardRef, (node) => {
   border-radius: var(--radius-card);
   padding: 20px;
   outline: none;
-  will-change: transform;
+  background: var(--t-surface) var(--t-brushed) 44% 50% / 122% 100%;
   transition:
+    background-position 600ms ease-out,
     border-color 360ms cubic-bezier(0.23, 1, 0.32, 1),
     box-shadow 360ms cubic-bezier(0.23, 1, 0.32, 1),
     transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.mp:hover { border-color: var(--t-border-hover); transform: translateY(-4px); }
+.mp:hover { border-color: var(--t-border-hover); transform: translateY(-2px); background-position: 57% 50%; }
 .mp.is-selected { transform: translateY(-3px); }
-.mp:focus-visible { box-shadow: 0 0 0 2px var(--t-border-hover); }
+.mp:focus-visible { outline: 2px solid var(--t-border-hover); outline-offset: 3px; }
 
-.mp-material {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  border-radius: inherit;
+/* 横向纤维与卡边固定，悬停只轻移宽幅反光。 */
+.mp::before, .mp::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
 }
-.mp-base {
-  position: absolute;
-  inset: 0;
-  background-image: var(--t-brushed, none);
-  background-color: var(--t-surface);
+.mp::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.88' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: .55; mix-blend-mode: soft-light;
+}
+.mp::after {
+  background: radial-gradient(120% 42% at 3% 0%, #ffffff24, transparent 75%),
+              radial-gradient(95% 30% at 98% 82%, #ffffff0f, transparent 75%);
+  box-shadow: inset 0 1px 0 var(--t-edge), inset 1px 0 #ffffff36, inset 0 -1px #0002;
 }
 
 .mp-rail {
@@ -316,7 +292,7 @@ watch(cardRef, (node) => {
 
 @media (prefers-reduced-motion: reduce) {
   .mp, .mp-cta { transition: none; }
-  .mp:hover, .mp.is-selected { transform: none; }
+  .mp:hover, .mp.is-selected { transform: none; background-position: 44% 50%; }
   .mp-rail { animation: none; }
 }
 </style>
