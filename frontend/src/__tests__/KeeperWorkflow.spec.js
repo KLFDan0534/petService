@@ -1303,6 +1303,51 @@ describe('照护师工作台', () => {
 })
 
 describe('KeeperDailyTab 订单锁定', () => {
+  it('分批添加并移除照片，收起编辑保留草稿，上传成功或切换订单清空草稿', async () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL(file) { return `blob:${file.name}` }
+      static revokeObjectURL = revoke
+    })
+    const wrapper = mount(KeeperDailyTab, { props: { orderId: '55', orderLocked: true } })
+    const toggle = () => wrapper.get('[aria-expanded]').trigger('click')
+    async function addPhoto(name) {
+      const input = wrapper.get('input[type=file]')
+      const file = new File(['image'], name, { type: 'image/jpeg' })
+      Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+      await input.trigger('change')
+      return file
+    }
+    try {
+      await toggle()
+      await wrapper.get('textarea').setValue('已喂食')
+      await addPhoto('a.jpg')
+      const kept = await addPhoto('b.jpg')
+      await wrapper.get('.remove-photo').trigger('click')
+      expect(revoke).toHaveBeenCalledWith('blob:a.jpg')
+      await toggle()
+      await toggle()
+      expect(wrapper.get('.draft-photos img').attributes('src')).toBe('blob:b.jpg')
+      await wrapper.get('form').trigger('submit')
+      expect(wrapper.emitted('upload-timeline')[0][0]).toEqual({ orderId: '55', type: 'feed', content: '已喂食', files: [kept] })
+      await wrapper.setProps({ recordUploading: true })
+      expect(wrapper.get('form').element.hasAttribute('inert')).toBe(true)
+      await wrapper.setProps({ recordUploading: false })
+      expect(wrapper.get('textarea').element.value).toBe('已喂食')
+      await wrapper.setProps({ submitKey: 1 })
+      expect(revoke).toHaveBeenCalledWith('blob:b.jpg')
+      await toggle()
+      expect(wrapper.get('textarea').element.value).toBe('')
+      await addPhoto('c.jpg')
+      await wrapper.setProps({ orderId: '56' })
+      expect(revoke).toHaveBeenCalledWith('blob:c.jpg')
+      expect(wrapper.find('form').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('默认（未锁定）仍保留订单选择器与侧栏进度', () => {
     const wrapper = mount(KeeperDailyTab, {
       props: {

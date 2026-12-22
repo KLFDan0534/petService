@@ -5,140 +5,135 @@
       <select :value="orderId" class="form-control" @change="$emit('update:orderId', $event.target.value)">
         <option value="">请选择订单</option>
         <option v-for="order in myOrders" :key="order.id_wsh" :value="String(order.id_wsh)">
-          {{ order.service_name_wsh || '订单#' + order.id_wsh }} · {{ statusMap[order.status_wsh] || order.status_wsh }}
+          {{ order.service_name_wsh || '订单#' + order.id_wsh }} · {{ getStatusLabel(OrderStatus, order.status_wsh) }}
         </option>
       </select>
-      <div v-if="dailyStatus" class="daily-card">
-        <strong>每日上传进度</strong>
-        <p>已上传 {{ dailyStatus.uploaded_days_wsh?.length || 0 }}/{{ dailyStatus.required_days_wsh?.length || 0 }}</p>
-        <p v-if="dailyStatus.missing_days_wsh?.length">缺少：{{ dailyStatus.missing_days_wsh.join('、') }}</p>
-      </div>
+      <p v-if="dailyStatus">每日上传进度 · {{ progress }}</p>
     </aside>
 
-    <main v-if="orderId" class="card section-card">
-      <!-- 订单已由上层锁定（订单抽屉）时，选择器不出现，进度改在右侧展示 -->
-      <div v-if="orderLocked && dailyStatus" class="daily-card">
-        <strong>每日上传进度</strong>
-        <p>已上传 {{ dailyStatus.uploaded_days_wsh?.length || 0 }}/{{ dailyStatus.required_days_wsh?.length || 0 }}</p>
-        <p v-if="dailyStatus.missing_days_wsh?.length">缺少：{{ dailyStatus.missing_days_wsh.join('、') }}</p>
-      </div>
-      <h3>上传今日动态</h3>
-      <div class="record-tabs">
-        <button v-for="tab in recordTabs" :key="tab.key" :class="['btn', recordType === tab.key ? 'btn-primary' : 'btn-outline', 'btn-sm']" @click="recordType = tab.key">
-          {{ tab.label }}
+    <main v-if="orderId">
+      <header class="daily-tools">
+        <span v-if="orderLocked && dailyStatus">{{ progress }}</span>
+        <button type="button" class="btn btn-sm btn-outline" @click="$emit('refresh')">刷新</button>
+        <button type="button" class="btn btn-sm btn-primary" :aria-expanded="editing" @click="editing = !editing">
+          <EditPen v-if="!editing" width="16" aria-hidden="true" />{{ editing ? '收起编辑' : '写动态' }}
         </button>
-      </div>
-      <textarea v-model="recordForm.content_wsh" class="form-control" rows="4" :placeholder="recordPlaceholder"></textarea>
-      <div class="upload-field">
-        <input ref="recordFileInput" type="file" accept="image/*" multiple style="display:none" @change="onRecordFilesChange">
-        <button class="btn btn-outline btn-sm" @click="recordFileInput?.click()">选择照片</button>
-        <span>{{ recordFiles.length ? `已选择 ${recordFiles.length} 张` : '未选择照片' }}</span>
-      </div>
-      <div v-if="recordFilePreviews.length" class="photo-preview-grid">
-        <img v-for="preview in recordFilePreviews" :key="preview" :src="preview" alt="动态照片预览">
-      </div>
-      <div class="order-actions">
-        <button class="btn btn-primary btn-sm" :disabled="recordUploading" @click="submitRecord">{{ recordUploading ? '上传中...' : '提交动态' }}</button>
-        <button class="btn btn-outline btn-sm" @click="$emit('refresh')">刷新</button>
-      </div>
+      </header>
+      <details v-if="dailyStatus?.missing_days_wsh?.length" class="missing-days">
+        <summary>还有 {{ dailyStatus.missing_days_wsh.length }} 天未上传</summary>
+        {{ dailyStatus.missing_days_wsh.join('、') }}
+      </details>
 
-      <div class="timeline">
-        <div v-if="careRecords.length === 0" class="empty-inline">暂无动态</div>
-        <article v-for="record in careRecords" :key="record.id_wsh" class="timeline-item">
-          <div class="timeline-item__meta">{{ recordTypeMap[record.type_wsh] || record.type_wsh }} · {{ formatDateTime(record.record_time_wsh || record.created_at_wsh) }}</div>
-          <p>{{ record.content_wsh }}</p>
-          <div v-if="record.images_wsh" class="photo-preview-grid timeline-photos">
-            <img v-for="url in parseImageUrls(record.images_wsh)" :key="url" :src="url" alt="动态照片">
+      <form v-if="editing" class="daily-editor" :inert="recordUploading" @submit.prevent="submitRecord">
+        <div class="record-tabs" role="group" aria-label="动态类型">
+          <button v-for="(label, type) in recordTypes" :key="type" type="button"
+            :aria-pressed="recordType === type" @click="recordType = type">{{ label }}</button>
+        </div>
+        <textarea v-model="content" class="form-control" rows="4" aria-label="动态内容" :placeholder="placeholders[recordType]"></textarea>
+        <input ref="fileInput" hidden type="file" accept="image/*" multiple @change="addPhotos">
+        <div v-if="photos.length" class="draft-photos">
+          <div v-for="(photo, index) in photos" :key="photo.url">
+            <img :src="photo.url" alt="动态照片预览">
+            <button type="button" class="remove-photo" :aria-label="`移除第 ${index + 1} 张照片`" @click="removePhoto(index)">×</button>
           </div>
-        </article>
-      </div>
+        </div>
+        <div class="daily-tools">
+          <button type="button" class="btn btn-outline btn-sm" @click="fileInput.click()">
+            <Camera width="17" aria-hidden="true" />{{ photos.length ? '继续添加' : '选择照片' }}
+          </button>
+          <span>{{ photos.length ? `已选 ${photos.length} 张` : '至少 1 张' }}</span>
+          <button class="btn btn-primary" :disabled="!canSubmit">{{ recordUploading ? '上传中…' : '提交动态' }}</button>
+        </div>
+      </form>
+
+      <p v-if="!careRecords.length && !editing" class="daily-empty">还没有照护动态，点击「写动态」记录今天的照护情况。</p>
+      <article v-for="record in careRecords" :key="record.id_wsh" class="timeline-item">
+        <header>
+          <strong>{{ recordTypes[record.type_wsh] || record.type_wsh }}</strong>
+          <time>{{ formatDateTime(record.record_time_wsh || record.created_at_wsh, { format: 'compact' }) }}</time>
+        </header>
+        <p>{{ record.content_wsh }}</p>
+        <div v-if="record.images_wsh" class="care-gallery">
+          <button v-for="(url, index) in parseImageUrls(record.images_wsh)" :key="index" type="button"
+            :aria-label="`查看第 ${index + 1} 张照片`" @click="preview = url">
+            <img :src="url" loading="lazy" alt="照护照片">
+          </button>
+        </div>
+      </article>
+      <AppDialog v-if="preview" visible size="xl" title="照护照片" @close="preview = ''">
+        <img class="photo-full" :src="preview" alt="照护照片原图">
+      </AppDialog>
     </main>
   </section>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
-import { formatDateTime as utilFormatDateTime } from '@/utils/format'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Camera, EditPen } from '@element-plus/icons-vue'
+import AppDialog from '@/components/common/AppDialog.vue'
+import { getStatusLabel, OrderStatus } from '@/constants/statusMaps'
+import { formatDateTime } from '@/utils/format'
 
 const props = defineProps({
   orderId: { type: String, default: '' },
   myOrders: { type: Array, default: () => [] },
   dailyStatus: { type: Object, default: null },
   careRecords: { type: Array, default: () => [] },
-  recordUploading: { type: Boolean, default: false },
+  recordUploading: Boolean,
   submitKey: { type: Number, default: 0 },
-  // 上层已锁定订单（如订单抽屉）时置 true：隐藏订单选择器，只留动态与进度
-  orderLocked: { type: Boolean, default: false },
-})
-
-// 为什么靠 submitKey 清空？这个组件不知道上传成没成功，只能等父组件改一下这个数字来通知它
-watch(() => props.submitKey, () => {
-  recordForm.content_wsh = ''
-  clearRecordFiles()
+  orderLocked: Boolean,
 })
 const emit = defineEmits(['update:orderId', 'upload-timeline', 'refresh'])
-
-// 状态和动态类型的中文名都写死在前端，接口只给英文 key
-const statusMap = {
-  pending: '待付款', paid: '已支付', confirmed: '待接收',
-  received: '已接收', in_progress: '培养中',
-  completed: '已完成', cancelled: '已取消',
-}
-
+const editing = ref(false)
 const recordType = ref('feed')
-const recordFileInput = ref(null)
-const recordFiles = ref([])
-const recordFilePreviews = ref([])
-const recordForm = reactive({ content_wsh: '' })
-
-const recordTabs = [
-  { key: 'feed', label: '喂食' },
-  { key: 'activity', label: '活动' },
-  { key: 'medication', label: '用药' },
-  { key: 'health', label: '健康' },
-  { key: 'note', label: '日志' },
-]
-
-const recordTypeMap = { feed: '喂食', activity: '活动', medication: '用药', health: '健康', note: '日志' }
-
-// 每种动态类型配一句示例，用户照着改就行，不用自己想怎么写
-const recordPlaceholder = computed(() => ({
+const content = ref('')
+const fileInput = ref(null)
+const photos = ref([])
+const preview = ref('')
+const progress = computed(() => {
+  const total = props.dailyStatus?.required_days_wsh?.length
+  return total ? `已上传 ${props.dailyStatus.uploaded_days_wsh?.length || 0} / ${total} 天` : '暂无上传计划'
+})
+const canSubmit = computed(() => !props.recordUploading && props.orderId && content.value.trim() && photos.value.length > 0)
+const recordTypes = { feed: '喂食', activity: '活动', medication: '用药', health: '健康', note: '日志' }
+const placeholders = {
   feed: '例如：上午 8 点喂食 100g，食欲正常',
   activity: '例如：下午散步 40 分钟，精神状态良好',
   medication: '例如：已按主人要求服药',
   health: '例如：体温正常，无异常情况',
-  note: '例如：今日护理日志',
-}[recordType.value]))
-
-// 选完照片马上生成本地预览地址，不用等上传完才看得见
-function onRecordFilesChange(event) {
-  const files = Array.from(event.target.files || [])
-  recordFiles.value = files
-  recordFilePreviews.value = files.map(file => URL.createObjectURL(file))
+  note: '记录今天的照护情况',
 }
 
-function clearRecordFiles() {
-  recordFiles.value = []
-  recordFilePreviews.value = []
-  if (recordFileInput.value) recordFileInput.value.value = ''
+function addPhotos(event) {
+  for (const file of event.target.files) photos.value.push({ file, url: URL.createObjectURL(file) })
+  event.target.value = ''
 }
 
-// 三个条件缺一不可：选了订单、写了内容、至少一张照片
+function removePhoto(index) {
+  URL.revokeObjectURL(photos.value[index].url)
+  photos.value.splice(index, 1)
+}
+
+function resetDraft() {
+  for (const photo of photos.value) URL.revokeObjectURL(photo.url)
+  photos.value = []
+  content.value = ''
+  preview.value = ''
+  editing.value = false
+}
+
+// 上传成功或切换订单才清稿，收起编辑时保留选好的照片。
+watch([() => props.submitKey, () => props.orderId], resetDraft)
+onBeforeUnmount(resetDraft)
+
 function submitRecord() {
-  if (!props.orderId || !recordForm.content_wsh.trim() || recordFiles.value.length === 0) return
+  if (!canSubmit.value) return
   emit('upload-timeline', {
-    orderId: props.orderId,
-    type: recordType.value,
-    content: recordForm.content_wsh,
-    files: [...recordFiles.value],
+    orderId: props.orderId, type: recordType.value, content: content.value.trim(),
+    files: photos.value.map(photo => photo.file),
   })
 }
 
-function formatDateTime(value) {
-  return utilFormatDateTime(value, { fallback: '-' })
-}
-
-// 后端把多张图用逗号拼成一个字符串，这里再拆回数组
 function parseImageUrls(value) {
   return String(value || '').split(',').map(url => url.trim()).filter(Boolean)
 }
@@ -146,24 +141,35 @@ function parseImageUrls(value) {
 
 <style scoped>
 .records-grid { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
-/* 两列都必须能收缩，否则长日期/正文会把内容顶出容器 */
 .records-grid > * { min-width: 0; }
-/* 没有侧栏时让 main 独占整行并随容器收缩，不能退回 240–320px 的窄列 */
 .records-grid--locked { grid-template-columns: minmax(0, 1fr); }
 .section-card { padding: 22px; display: grid; gap: 14px; }
-.daily-card { border: 1px solid var(--color-border); border-radius: var(--radius-inline); padding: 12px; background: var(--color-muted); }
-.daily-card p { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; }
-.record-tabs, .order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.upload-field { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--color-muted-foreground); font-size: 13px; }
-/* 最小列宽跟随容器收缩：容器不足 88px 时按容器宽度排，不横向溢出 */
-.photo-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(88px, 100%), 1fr)); gap: 8px; }
-.photo-preview-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-inline); border: 1px solid var(--color-border); background: var(--color-muted); }
-.timeline-photos { margin-top: 8px; max-width: 420px; }
-.timeline { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
-.timeline-item { border: 1px solid var(--color-border); border-radius: var(--radius-inline); padding: 12px; min-width: 0; }
-.timeline-item p { margin: 6px 0; overflow-wrap: anywhere; }
-.timeline-item small, .timeline-item__meta { color: var(--color-muted-foreground); font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
-.empty-inline { color: var(--color-muted-foreground); font-size: 13px; }
+.daily-tools, .timeline-item header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.daily-tools span { margin-right: auto; font-size: 14px; color: var(--ref-ink-soft); }
+.missing-days { margin-top: 6px; font-size: 13px; line-height: 1.8; color: var(--ref-muted); }
+.missing-days summary { cursor: pointer; width: fit-content; }
+.daily-empty { margin: 42px auto; text-align: center; color: var(--ref-muted); font-size: 14px; }
+.daily-editor { display: grid; gap: 18px; padding: 24px 0 8px; }
+.record-tabs { display: flex; flex-wrap: wrap; gap: 24px; }
+.record-tabs button { padding: 6px 2px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ref-muted); cursor: pointer; }
+.record-tabs [aria-pressed=true] { color: var(--ref-brand-deep); border-color: currentColor; font-weight: 600; }
+.draft-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 14px; }
+.draft-photos > div { position: relative; }
+.remove-photo { position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border: 0; background: #211910bd; color: white; border-radius: 50%; font-size: 19px; cursor: pointer; }
+.timeline-item { margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--ref-line); }
+.timeline-item strong { font-size: 17px; font-weight: 600; }
+.timeline-item time { font-size: 13px; color: var(--ref-muted); }
+.timeline-item p { margin: 12px 0 18px; color: var(--ref-ink-soft); font-size: 15px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.care-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.care-gallery button { padding: 0; border: 0; background: var(--ref-sand); border-radius: 14px; overflow: hidden; cursor: zoom-in; aspect-ratio: 4/3; }
+.care-gallery img, .draft-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.draft-photos img { height: auto; aspect-ratio: 4/3; border-radius: 12px; }
+.care-gallery button:only-child { grid-column: 1 / -1; aspect-ratio: 2/1; }
+/* 三张照片时，左边的主图占两行，右边两张等高。 */
+.care-gallery:has(> :nth-child(3):last-child) { grid-template-columns: 2fr 1fr; }
+.care-gallery > :first-child:nth-last-child(3) { grid-row: span 2; aspect-ratio: auto; min-height: 0; position: relative; }
+.care-gallery > :first-child:nth-last-child(3) img { position: absolute; inset: 0; }
+.photo-full { display: block; width: 100%; max-height: min(70vh, 590px); object-fit: contain; }
 @media (max-width: 760px) {
   .records-grid { grid-template-columns: minmax(0, 1fr); }
 }

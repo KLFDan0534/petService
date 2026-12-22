@@ -190,7 +190,7 @@
                   <span v-if="workspaceStatusLoading">正在筛选订单…</span>
                 </p>
 
-                <p v-if="sortedWorkspaceOrders.length === 0" class="kw-empty-inline">当前分类暂无订单</p>
+                <p v-if="!workspaceStatusLoading && sortedWorkspaceOrders.length === 0" class="kw-empty-inline">当前分类暂无订单</p>
                 <button
                   v-for="order in sortedWorkspaceOrders"
                   :key="order.id_wsh"
@@ -234,8 +234,8 @@
                 <template v-if="selectedOrder">
                   <header class="kw-ws-detail-head">
                     <div>
-                      <p class="kw-ws-detail-no">{{ selectedOrder.order_no_wsh }}</p>
                       <h3 class="kw-ws-detail-title">{{ orderTitle(selectedOrder) }}</h3>
+                      <p class="kw-ws-detail-no">{{ selectedOrder.order_no_wsh }}</p>
                       <p class="kw-ws-detail-sub">
                         {{ orderStatusLabel(selectedOrder) }} · {{ orderPeriod(selectedOrder) }}
                       </p>
@@ -1423,12 +1423,12 @@ function formatDateTime(value) {
 }
 .kw-status-hint.is-busy { color: var(--ref-brand-deep); }
 
-/* 订单工作区：左侧摘要列表 + 右侧详情（窄屏单列） */
+/* 订单工作区：左侧摘要列表 + 右侧详情 */
 .kw-workspace {
   display: grid; grid-template-columns: 340px minmax(0, 1fr);
   gap: 20px; align-items: start;
 }
-.kw-ws-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 72vh; overflow-y: auto; padding: 1px 6px 4px 1px; }
+.kw-ws-list { position: sticky; top: 90px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 72vh; overflow-y: auto; padding: 1px 6px 4px 1px; }
 .kw-ws-list .kw-status-tabs { margin: 0; gap: 4px; }
 .kw-ws-list .kw-status-tab { padding-inline: 10px; }
 .kw-ws-list .kw-status-hint:empty { display: none; }
@@ -1437,9 +1437,8 @@ function formatDateTime(value) {
 .kw-ws-detail:focus-visible { outline: 2px solid var(--ref-brand); outline-offset: 2px; }
 .kw-ws-detail > .kw-empty-inline { text-align: center; margin: 96px 0; }
 .kw-ws-back { display: none; }
-.kw-ws-detail :deep(.records-grid--locked > .section-card) { padding: 0; border: 0; box-shadow: none; }
 .kw-ws-card {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; padding: 14px; overflow-wrap: anywhere;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; padding: 17px; overflow-wrap: anywhere;
   border: 1px solid var(--ref-line); border-radius: var(--r-card);
   background: var(--ref-surface); color: var(--ref-ink-soft);
   text-align: left; cursor: pointer;
@@ -1463,12 +1462,12 @@ function formatDateTime(value) {
   font-size: 11px; font-weight: 600; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.kw-ws-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 4px; font-size: 11.5px; color: var(--ref-muted); }
+.kw-ws-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; line-height: 1.5; font-size: 12px; color: var(--ref-muted); }
 .kw-ws-summary-row { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kw-ws-summary-row b { font-weight: 500; color: var(--ref-ink-soft); }
 
 .kw-ws-detail {
-  min-width: 0; min-height: 280px; padding: 18px;
+  min-width: 0; min-height: 280px; padding: clamp(20px, 2.4vw, 32px);
   border: 1px solid var(--ref-line); border-radius: var(--r-panel);
   background: var(--ref-surface);
 }
@@ -1476,9 +1475,9 @@ function formatDateTime(value) {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   padding-bottom: 12px; border-bottom: 1px solid var(--ref-line);
 }
-.kw-ws-detail-no { margin: 0; font-size: 11.5px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
+.kw-ws-detail-no { margin: 7px 0; font-size: 11.5px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
 .kw-ws-detail-title {
-  margin: 4px 0 0; font-family: var(--ref-font-display); font-size: 17px; font-weight: 500; color: var(--ref-ink);
+  margin: 0; font-family: var(--ref-font-display); font-size: 20px; font-weight: 500; color: var(--ref-ink);
 }
 .kw-ws-detail-sub { margin: 4px 0 0; font-size: 12px; color: var(--ref-muted); }
 .kw-ws-back {
@@ -1491,7 +1490,7 @@ function formatDateTime(value) {
 
 /* 详情区「对话 / 照护动态」分段切换 */
 .kw-seg {
-  display: inline-flex; gap: 2px; margin: 14px 0;
+  display: inline-flex; gap: 2px; margin: 20px 0;
   padding: 3px; border-radius: 999px; background: var(--ref-sand);
 }
 .kw-seg-btn {
@@ -1617,11 +1616,6 @@ function formatDateTime(value) {
 :deep(textarea.form-control) { padding: 10px 14px; resize: vertical; line-height: 1.6; }
 :deep(.code-input) { max-width: 180px; font-size: 22px; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
 
-/* 动态上传与时间线 */
-:deep(.upload-field) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--ref-muted); font-size: 12.5px; }
-/* 照片网格的列宽与最大宽度由各 keeper 组件自己定义，这里只补 warm 边框与圆角 */
-:deep(.photo-preview-grid img) { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-btn); border: 1px solid var(--ref-line); background: var(--ref-sand); }
-
 /* attendance panel（只在对话框里出现） */
 :deep(.attendance-panel) {
   display: grid; gap: 12px; padding: 4px 0 0; margin: 0;
@@ -1656,18 +1650,6 @@ function formatDateTime(value) {
 :deep(.payment-countdown strong) { color: #b45309; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
 
 :deep(.modal-hint) { margin: 0 0 14px; color: var(--ref-muted); font-size: 12.5px; }
-/* daily tab：列宽由 KeeperDailyTab 自己持有，页面不再覆盖，避免 locked 单列被压成 240–320px */
-:deep(.daily-card) { border: 1px solid var(--ref-line); border-radius: var(--r-card); padding: 14px; background: color-mix(in srgb, var(--ref-cream) 50%, var(--ref-surface)); }
-:deep(.daily-card strong) { font-size: 13px; color: var(--ref-ink); }
-:deep(.daily-card p) { margin: 6px 0 0; font-size: 12.5px; color: var(--ref-ink-soft); }
-:deep(.record-tabs) { display: flex; flex-wrap: wrap; gap: 8px; }
-:deep(.timeline) { display: grid; gap: 10px; margin-top: 8px; }
-:deep(.timeline-item) { border: 1px solid var(--ref-line); border-radius: var(--r-card); padding: 14px; background: var(--ref-surface); }
-:deep(.timeline-item p) { margin: 6px 0; font-size: 13px; color: var(--ref-ink-soft); line-height: 1.6; }
-:deep(.timeline-item small), :deep(.timeline-item__meta) { color: var(--ref-muted); font-size: 11.5px; word-break: break-all; }
-:deep(.timeline-photos) { margin-top: 8px; max-width: 420px; }
-:deep(.empty-inline) { color: var(--ref-muted); font-size: 13px; padding: 12px 0; }
-
 /* empty / loading states inside panels */
 :deep(.loading) { text-align: center; padding: 44px 20px; color: var(--ref-muted); font-size: 13px; }
 :deep(.empty-state) { text-align: center; padding: 56px 24px; color: var(--ref-muted); }
@@ -1677,6 +1659,7 @@ function formatDateTime(value) {
 @media (max-width: 900px) {
   .kw-workspace { grid-template-columns: minmax(0, 1fr); }
   .kw-workspace.has-selection .kw-ws-list, .kw-workspace:not(.has-selection) .kw-ws-detail { display: none; }
+  .kw-ws-list { position: static; padding: 0; }
   .kw-ws-back { display: inline-block; }
   :deep(.order-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1691,11 +1674,13 @@ function formatDateTime(value) {
 }
 @media (max-width: 520px) {
   .kw-shell { padding: 0 16px; }
+  .kw-ws-list .kw-status-tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .kw-ws-list .kw-status-tab { padding-inline: 2px; }
   .kw-block--mine .kw-status-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .kw-block-head .kw-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .kw-seg-btn, .kw-status-tab { min-height: 36px; }
   .kw-block--pool { padding: 0; background: transparent; border: 0; }
-  .kw-ws-detail { padding: 14px; }
+  .kw-ws-detail { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .kw-msg, .kw-card { animation: none !important; transition: none; }

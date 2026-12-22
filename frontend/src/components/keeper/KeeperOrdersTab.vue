@@ -48,7 +48,7 @@
       </article>
     </div>
 
-    <AppDialog :visible="receivingOrder" :width="420" :title="'确认接收宠物'" @close="closeReceiveModal">
+    <AppDialog :visible="!!receivingOrder" :width="420" :title="'确认接收宠物'" @close="closeReceiveModal">
       <div class="dialog-body">
         <p class="modal-hint">{{ receivingOrder.order_no_wsh }} · {{ receivingOrder.pet_name_wsh || '宠物' }}</p>
         <input v-model="receiveForm.handover_code_wsh" class="form-control code-input" inputmode="numeric" maxlength="4" placeholder="输入4位交接码">
@@ -70,23 +70,23 @@
       </template>
     </AppDialog>
 
-    <AppDialog :visible="startingOrder" :width="420" title="开始服务" @close="closeStartModal">
+    <AppDialog :visible="!!startingOrder" :width="500" title="开始服务" @close="closeStartModal">
       <div class="dialog-body">
         <p class="modal-hint">{{ startingOrder.order_no_wsh }} · {{ startingOrder.pet_name_wsh || '宠物' }}</p>
         <input ref="startPhotoInput" type="file" accept="image/*" style="display:none" @change="onStartPhotoChange">
-        <button class="btn btn-outline btn-sm" @click="startPhotoInput?.click()">选择开始照片</button>
-        <div v-if="startPhotoPreview" class="photo-preview-grid single">
-          <img :src="startPhotoPreview" alt="开始照片预览">
-        </div>
+        <img v-if="startPhotoPreview" class="start-photo" :src="startPhotoPreview" alt="开始照片预览">
+        <button type="button" class="btn btn-outline" :disabled="startUploading" @click="startPhotoInput?.click()">
+          {{ startPhotoPreview ? '更换照片' : '选择开始照片' }}
+        </button>
       </div>
       <template #footer>
         <button class="btn btn-secondary btn-sm" @click="closeStartModal">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="startUploading" @click="submitStart">{{ startUploading ? '上传中...' : '开始服务' }}</button>
+        <button class="btn btn-primary btn-sm" :disabled="startUploading || !startPhotoFile" @click="submitStart">{{ startUploading ? '上传中...' : '开始服务' }}</button>
       </template>
     </AppDialog>
 
     <!-- 确认接走：必须由主人出示独立 4 位接走码（送达码不能用于接走） -->
-    <AppDialog :visible="checkoutOrder" :width="420" :title="'确认接走'" @close="closeCheckoutModal">
+    <AppDialog :visible="!!checkoutOrder" :width="420" :title="'确认接走'" @close="closeCheckoutModal">
       <div class="dialog-body">
         <p class="modal-hint">{{ checkoutOrder.order_no_wsh }} · {{ checkoutOrder.pet_name_wsh || '宠物' }}</p>
         <input
@@ -312,8 +312,6 @@ function paymentCountdownText(order) {
 .dialog-body { display: grid; gap: 12px; }
 .modal-hint { margin: 0; color: var(--color-muted-foreground); font-size: 13px; }
 .code-input { max-width: 180px; font-size: 22px; letter-spacing: 4px; text-align: center; }
-.photo-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
-.photo-preview-grid.single { max-width: 180px; }
-.photo-preview-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-inline); border: 1px solid var(--color-border); background: var(--color-muted); }
+.start-photo { width: 100%; max-height: 42vh; object-fit: contain; background: var(--ref-sand); border-radius: 14px; }
 .loading, .empty-state { text-align: center; padding: 40px 20px; }
 </style>
