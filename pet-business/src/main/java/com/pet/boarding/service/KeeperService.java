@@ -34,14 +34,8 @@ public interface KeeperService {
      */
     int OFFLINE_SOURCE_MANUAL = 1;
 
-    /**
-     * 业务作用：获取系统中所有看护者的全量列表。
-     * 业务规则：返回所有状态的看护者（含待审核、已通过、已驳回、已离职等）。
-     * 注意事项：数据量大时需要考虑分页。
-     *
-     * @return 所有看护者实体列表
-     */
-    List<Keeper> listAll();
+    /** 公开列表仅展示通过审核的照护师，管理员可查看全部状态。 */
+    List<Keeper> listAll(boolean includeAll);
 
     /**
      * 业务作用：查询所有待审核的看护者申请，供平台管理员审核使用。

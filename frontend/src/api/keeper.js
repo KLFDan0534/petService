@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 // 宠托师列表，用户挑人时用，只出通过审核的
-export const getKeepers = () => request.get('/keepers')
+export const getKeepers = params => request.get('/keepers', { params })
 export const getKeeper = (id) => request.get(`/keepers/${id}`)
 
 // 我自己作为宠托师的那份资料，工作台首页读它

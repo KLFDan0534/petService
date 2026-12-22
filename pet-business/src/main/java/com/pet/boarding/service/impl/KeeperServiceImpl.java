@@ -70,15 +70,11 @@ public class KeeperServiceImpl implements KeeperService {
     private final FileRecordService fileRecordService;
     private final com.pet.boarding.mapper.ServiceItemMapper serviceItemMapper;
 
-    /**
-     * 业务作用：获取系统中所有看护者的全量列表。
-     * 业务规则：返回所有状态的看护者（含待审核、已通过、已驳回等）。
-     */
     @Override
-    public List<Keeper> listAll() {
-        log.info("listAll() 被调用");
-        return keeperMapper.selectList(
-                new LambdaQueryWrapper<Keeper>().orderByDesc(Keeper::getCreated_at_wsh));
+    public List<Keeper> listAll(boolean includeAll) {
+        return keeperMapper.selectList(new LambdaQueryWrapper<Keeper>()
+                .in(!includeAll, Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES)
+                .orderByDesc(Keeper::getCreated_at_wsh));
     }
 
     /**
@@ -130,6 +126,7 @@ public class KeeperServiceImpl implements KeeperService {
         return keeperMapper.selectList(
                 new LambdaQueryWrapper<Keeper>()
                         .eq(Keeper::getMerchant_id_wsh, merchantId)
+                        .in(Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES)
                         .eq(Keeper::getDeleted_wsh, 0));
     }
 

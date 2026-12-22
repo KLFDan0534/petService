@@ -53,17 +53,6 @@ public class KeeperController {
     private final KeeperService keeperService;
     private final MerchantService merchantService;
 
-    /**
-     * 【获取所有已审核看护者列表】
-     *
-     * API: GET /api/keepers
-     *
-     * 权限：公开（无需登录）
-     *
-     * 场景：用户在首页浏览所有已审核通过的看护者。
-     *
-     * 返回：仅返回 status = KEEPER_APPROVED 的看护者。
-     */
     @GetMapping
     @Operation(summary = "获取所有已审核看护者", description = "获取平台上所有已审核通过的看护者列表")
     @ApiResponses({
@@ -72,9 +61,9 @@ public class KeeperController {
         @ApiResponse(responseCode = "403", description = "权限不足"),
         @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
-    public Result<List<KeeperVO>> listAll() {
-        log.info("调用 listAll()");
-        List<KeeperVO> vos = keeperService.listAll().stream().map(keeperService::toDTO).collect(Collectors.toList());
+    public Result<List<KeeperVO>> listAll(@RequestParam(defaultValue = "false") boolean includeAll) {
+        List<KeeperVO> vos = keeperService.listAll(includeAll && JwtAuthenticationToken.isAdmin(currentToken()))
+                .stream().map(keeperService::toDTO).collect(Collectors.toList());
         keeperService.fillMinServicePrice(vos);
         return Result.success(vos);
     }

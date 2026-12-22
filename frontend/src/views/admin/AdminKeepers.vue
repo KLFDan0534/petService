@@ -64,7 +64,7 @@ function enrichKeeper(k) {
 // 接口有时给 { list: [...] }，有时直接给数组，两种都得认
 async function loadKeepers() {
   try {
-    const r = await getKeepers()
+    const r = await getKeepers({ includeAll: true })
     if (r.code === 200) {
       const raw = r.data.list || r.data
       keepers.value = Array.isArray(raw) ? raw.map(enrichKeeper) : []
