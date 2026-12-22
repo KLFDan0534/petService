@@ -225,9 +225,11 @@ public class TicketServiceImpl implements TicketService {
         ticket.setPriority_wsh(request.getPriority_wsh() == null ? "medium" : request.getPriority_wsh());
         ticket.setStatus_wsh(STATUS_PENDING);
         ticketMapper.insert(ticket);
-        // 工单落库后提醒该商家的授权客服
-        issueNotifier.notifyCustomerService("ticket", merchantId, ticket.getId_wsh(),
-                "新工单待处理", "收到新工单：「" + ticket.getTitle_wsh() + "」，请及时处理。");
+        // 工单落库后提醒全部相关方：发起人、商家所有人、授权客服与实际指派人（去重且排除发送人）
+        issueNotifier.notifyIssueParties("ticket", merchantId, ticket.getAssignee_id_wsh(),
+                ticket.getUser_id_wsh(), userId, ticket.getId_wsh(),
+                "新工单待处理", "收到新工单：「" + ticket.getTitle_wsh() + "」，请及时处理。",
+                ticket.getTitle_wsh(), null, ticket.getCreated_at_wsh());
         return toDTO(ticket);
     }
 
@@ -344,10 +346,10 @@ public class TicketServiceImpl implements TicketService {
         ticket.setStatus_wsh(STATUS_RESOLVED);
         ticket.setResult_wsh(result);
         // 解决时自动补一条处理结果留言（仅在真正迁移成功时执行）
-        addMessage(id,
+        addMessageInternal(id,
                 ticket.getAssignee_id_wsh() != null ? ticket.getAssignee_id_wsh() : ticket.getUser_id_wsh(),
                 result != null ? result : "工单已处理完成",
-                null);
+                null, false);
         issueNotifier.notifyUser("ticket", ticket.getUser_id_wsh(), ticket.getId_wsh(),
                 "工单处理完成",
                 "您的工单「" + ticket.getTitle_wsh() + "」已处理完成");
@@ -436,6 +438,11 @@ public class TicketServiceImpl implements TicketService {
     @Transactional
     @Override
     public TicketMessageDTO addMessage(Long ticketId, Long userId, String content, String fileUrl) {
+        return addMessageInternal(ticketId, userId, content, fileUrl, true);
+    }
+
+    private TicketMessageDTO addMessageInternal(Long ticketId, Long userId, String content, String fileUrl,
+                                                boolean notifyParties) {
         String text = content == null ? null : content.trim();
         String file = fileUrl == null ? null : fileUrl.trim();
         // 文字与附件至少填一项
@@ -449,8 +456,31 @@ public class TicketServiceImpl implements TicketService {
         msg.setFile_url_wsh(file);
         msg.setIs_read_wsh(0);
         ticketMessageMapper.insert(msg);
-        broadcastTicketMessage(ticketId, userId, text, file, msg.getCreated_at_wsh());
+        if (notifyParties) {
+            notifyTicketParties(ticketId, userId, text, file, msg.getCreated_at_wsh());
+        } else {
+            broadcastTicketMessage(ticketId, userId, text, file, msg.getCreated_at_wsh());
+        }
         return toMessageDTO(msg);
+    }
+
+    /**
+     * 追加留言时通知工单全部相关方，站内通知与 SSE 使用同一份去重后的接收人集合。
+     */
+    private void notifyTicketParties(Long ticketId, Long userId, String content, String fileUrl,
+                                     LocalDateTime createdAt) {
+        try {
+            Ticket ticket = ticketMapper.selectById(ticketId);
+            if (ticket == null) {
+                return;
+            }
+            issueNotifier.notifyIssueParties("ticket", ticket.getMerchant_id_wsh(),
+                    ticket.getAssignee_id_wsh(), ticket.getUser_id_wsh(), userId, ticketId,
+                    "工单新消息", "工单「" + ticket.getTitle_wsh() + "」有新的留言，请及时查看。",
+                    content, fileUrl, createdAt);
+        } catch (Exception e) {
+            log.warn("通知工单相关方失败: {}", e.getMessage());
+        }
     }
 
     /**

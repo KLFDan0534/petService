@@ -48,7 +48,7 @@
                     aria-label="更换头像"
                     @click="triggerAvatarInput"
                   >
-                    <img v-if="avatarUrl" :src="avatarUrl" :alt="`${displayName} 的头像`" class="ph-avatar-img">
+                    <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" :alt="`${displayName} 的头像`" class="ph-avatar-img">
                     <span v-else class="ph-avatar-initial">{{ avatarInitial }}</span>
                     <span class="ph-avatar-overlay">
                       <AppIcon aria-hidden="true"><Camera /></AppIcon>
@@ -251,7 +251,7 @@
         <div class="dlg-body">
           <div class="dlg-avatar-row">
             <button type="button" class="dlg-avatar" :disabled="avatarUploading" @click="triggerAvatarInput">
-              <img v-if="avatarUrl" :src="avatarUrl" alt="头像">
+              <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="头像">
               <span v-else>{{ avatarInitial }}</span>
               <span class="dlg-avatar-overlay"><AppIcon aria-hidden="true"><Camera /></AppIcon></span>
             </button>
@@ -353,6 +353,7 @@
 </template>
 
 <script setup>
+import { useAvatar } from '@/composables/useAvatar'
 import { computed, ref, reactive, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -454,7 +455,7 @@ const historyError = ref(false)
 const historyOpen = ref(false)
 
 /* computed */
-const avatarUrl = computed(() => profile.avatar_wsh || authStore.user?.avatar_wsh || '')
+const { avatarUrl, avatarFailed } = useAvatar(() => profile.avatar_wsh || authStore.user?.avatar_wsh || '')
 const displayName = computed(() => profile.nickname_wsh || authStore.user?.nickname_wsh || authStore.user?.username_wsh || '宠物家长')
 const avatarInitial = computed(() => displayName.value.slice(0, 1).toUpperCase())
 const joinedLabel = computed(() => {
@@ -615,12 +616,12 @@ async function uploadAvatar(file) {
     const formData = new FormData()
     formData.append('file', file)
     const r = await uploadFileToDirectory('avatars', formData)
-    if (r.code === 200 && r.data?.url_wsh) {
-      profile.avatar_wsh = r.data.url_wsh
-      const updateRes = await updateCurrentUser({ avatar_wsh: profile.avatar_wsh })
-      if (updateRes.code === 200) syncUser(updateRes.data || { avatar_wsh: profile.avatar_wsh })
-      appStore.addToast('头像上传成功', 'success')
-    }
+    if (r.code !== 200 || !r.data?.url_wsh) throw new Error('上传失败')
+    const avatar_wsh = r.data.url_wsh
+    const updateRes = await updateCurrentUser({ avatar_wsh })
+    if (updateRes.code !== 200) throw new Error('保存失败')
+    syncUser({ ...updateRes.data, avatar_wsh })
+    appStore.addToast('头像上传成功', 'success')
   } catch (error) { appStore.addToast('头像上传失败', 'error') } finally { avatarUploading.value = false }
 }
 

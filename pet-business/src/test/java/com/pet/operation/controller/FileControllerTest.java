@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class FileControllerTest {
 
+    @Mock private com.pet.operation.service.impl.ProductImageValidator imageValidator;
     @Mock private MinIoService minIoService;
     @Mock private FileRecordService fileRecordService;
     @Mock private ServiceMediaService serviceMediaService;
@@ -44,7 +45,7 @@ class FileControllerTest {
     @BeforeEach
     void setUp() {
         MerchantScopeResolver scopeResolver = new MerchantScopeResolver(merchantService);
-        controller = new FileController(minIoService, fileRecordService, serviceMediaService, scopeResolver);
+        controller = new FileController(minIoService, fileRecordService, serviceMediaService, scopeResolver, imageValidator);
     }
 
     private JwtAuthenticationToken merchantToken(long userId) {

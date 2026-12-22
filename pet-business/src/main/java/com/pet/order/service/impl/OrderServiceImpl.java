@@ -78,6 +78,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -2048,13 +2049,23 @@ public class OrderServiceImpl implements OrderService {
                 Merchant::getId_wsh, Merchant::getName_wsh, Merchant::getPhone_wsh, Merchant::getAddress_wsh);
         Set<Long> orderIds = collectIds(orders, PetOrder::getId_wsh);
         var snapshotMap = orderSnapshotService.findDTOMapByOrderIds(orderIds);
-        Set<Long> ratedOrderIds = new HashSet<>(ratingMapper.selectOrderIdsWithRatings(orderIds));
+        Map<Long, Set<String>> ratedTypesByOrder = new HashMap<>();
+        for (Map<String, Object> row : ratingMapper.selectOrderRatingTypes(orderIds)) {
+            Object orderId = row.get("orderId");
+            Object targetType = row.get("targetType");
+            if (orderId == null || targetType == null) continue;
+            ratedTypesByOrder.computeIfAbsent(((Number) orderId).longValue(), k -> new HashSet<>())
+                    .add(String.valueOf(targetType));
+        }
         return orders.stream()
                 .map(order -> {
                     OrderDTO dto = toDTO(order);
                     fillDTO(dto, order, serviceMap, userMap, petMap, keeperMap, merchantMap);
                     dto.setSnapshot_wsh(snapshotMap.get(order.getId_wsh()));
-                    dto.setHas_feedback_wsh(ratedOrderIds.contains(order.getId_wsh()));
+                    Set<String> ratedTypes = ratedTypesByOrder.getOrDefault(order.getId_wsh(), Set.of());
+                    boolean serviceRated = ratedTypes.contains("service");
+                    boolean keeperRated = ratedTypes.contains("keeper");
+                    dto.setHas_feedback_wsh(serviceRated && (order.getKeeper_id_wsh() == null || keeperRated));
                     return dto;
                 })
                 .collect(Collectors.toList());

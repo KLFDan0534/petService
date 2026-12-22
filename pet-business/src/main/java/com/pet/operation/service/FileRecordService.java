@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pet.common.PageRequestDTO;
 import com.pet.operation.entity.FileRecord;
+import com.pet.common.BusinessException;
+import com.pet.operation.service.impl.MinIoService;
+import java.util.Arrays;
 import com.pet.operation.mapper.FileRecordMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -15,6 +18,23 @@ import org.springframework.util.StringUtils;
 public class FileRecordService {
 
     private final FileRecordMapper fileRecordMapper;
+    private final MinIoService minIoService;
+
+    // 只接受当前申请人经图片校验上传的资质，保留原始访问地址。
+    public void requireQualificationImages(Long userId, String images) {
+        String prefix = minIoService.getFileUrl("qualifications/");
+        var urls = Arrays.stream(images == null ? new String[0] : images.split(",", -1)).distinct().toList();
+        if (urls.size() < 2 || urls.stream().anyMatch(url -> !url.startsWith(prefix))) {
+            throw new BusinessException("请上传至少两张不同的资质图片");
+        }
+        var objects = urls.stream().map(url -> "qualifications/" + url.substring(prefix.length())).toList();
+        var records = fileRecordMapper.selectList(new LambdaQueryWrapper<FileRecord>()
+                .select(FileRecord::getObject_name_wsh).eq(FileRecord::getUser_id_wsh, userId)
+                .eq(FileRecord::getPurpose_wsh, "qualification").in(FileRecord::getObject_name_wsh, objects));
+        if (!records.stream().map(FileRecord::getObject_name_wsh).toList().containsAll(objects)) {
+            throw new BusinessException("请使用本人上传的资质图片");
+        }
+    }
 
     /**
      * 根据主键ID获取单条文件上传记录

@@ -7,6 +7,7 @@ import com.pet.boarding.mapper.BusinessHoursMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
+import com.pet.customer.mapper.RatingMapper;
 import com.pet.common.StatusCode;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.mapper.UserMapper;
@@ -31,6 +32,7 @@ class MerchantStoreStateTest {
     @Mock private BusinessHoursMapper businessHoursMapper;
     @Mock private KeeperService keeperService;
     @Mock private UserMapper userMapper;
+    @Mock private RatingMapper ratingMapper;
 
     @Test
     void approvedMerchantWithoutBusinessHoursStaysClosedByDefault() {
@@ -51,6 +53,6 @@ class MerchantStoreStateTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper);
     }
 }

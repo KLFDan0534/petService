@@ -118,7 +118,7 @@ class ServicePublicQueryTest {
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection())).thenReturn(List.of());
+        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -144,7 +144,7 @@ class ServicePublicQueryTest {
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection())).thenReturn(List.of());
+        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -166,7 +166,7 @@ class ServicePublicQueryTest {
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), pending));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection())).thenReturn(List.of());
+        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -202,7 +202,7 @@ class ServicePublicQueryTest {
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection()))
                 .thenReturn(List.of(agg(301L, new BigDecimal("4.8"), 36L)));
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection()))
+        when(ratingMapper.aggregateMerchantByServices(anyCollection()))
                 .thenReturn(List.of(agg(101L, new BigDecimal("4.7"), 120L)));
 
         ServiceQueryResultVO vo = service.queryPublic(query());
@@ -290,7 +290,7 @@ class ServicePublicQueryTest {
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection())).thenReturn(List.of());
+        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         service.queryPublic(query());
 
@@ -298,7 +298,7 @@ class ServicePublicQueryTest {
         verify(categoryMapper).selectBatchIds(anyCollection());
         verify(merchantMapper).selectBatchIds(anyCollection());
         verify(ratingMapper).aggregateByTargets(eq("service"), anyCollection());
-        verify(ratingMapper).aggregateByTargets(eq("merchant"), anyCollection());
+        verify(ratingMapper).aggregateMerchantByServices(anyCollection());
     }
 
     /**
@@ -420,7 +420,7 @@ class ServicePublicQueryTest {
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
         when(ratingMapper.aggregateByTargets(eq("service"), anyCollection()))
                 .thenReturn(List.of(agg(301L, new BigDecimal("4.2"), 5L), agg(302L, new BigDecimal("4.9"), 50L)));
-        when(ratingMapper.aggregateByTargets(eq("merchant"), anyCollection())).thenReturn(List.of());
+        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceItemQueryDTO q = query();
         q.setSort_wsh("rating_desc");

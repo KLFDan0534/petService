@@ -7,17 +7,18 @@ import java.util.List;
 
 /**
  * 【业务模块】评价管理
- * 业务作用：提供用户对商家/照看者的评价功能，包括打分、评论内容管理和评价汇总。
- * 支持三种评价目标类型：merchant（商家）、keeper（照看者）、service（服务）。
+ * 业务作用：提供用户对服务和照护者的评价功能，包括打分、评论内容管理和评价汇总。
+ * 只允许 service（服务）和 keeper（照护者）两种评价目标；商家评分由其旗下服务评价汇总。
  */
 public interface RatingService {
     /**
      * 按目标查询评价列表
      *
      * 业务作用：根据目标对象 ID 和类型查询评价列表。
+     * 查询 merchant 时返回该商家旗下所有服务的评价（只读汇总，不再产生新的商家评价）。
      *
-     * @param targetId   目标对象 ID（商家ID/照看者ID/服务ID）
-     * @param targetType 目标类型（merchant/keeper/service）
+     * @param targetId   目标对象 ID（服务ID/照护者ID；merchant 作为只读汇总入口）
+     * @param targetType 目标类型（service/keeper/merchant）
      * @return 评价DTO列表，按创建时间倒序
      */
     List<RatingDTO> getRatingsByTarget(Long targetId, String targetType);
@@ -25,10 +26,10 @@ public interface RatingService {
     /**
      * 创建评价
      *
-     * 业务作用：用户为指定订单或服务创建评价。
-     * 业务规则：同一订单不可重复评价；订单需已完成。
-     * 异常情况：目标为空抛异常；评分越界抛异常；订单未完成抛异常；重复评价抛异常。
-     * 注意事项：服务维度评价自动查找最近已完成订单。
+     * 业务作用：用户为指定已完成订单的服务或照护者创建评价。
+     * 业务规则：同一订单同一维度不可重复评价；订单需已完成；评价后同步刷新照护者/商家评分。
+     * 异常情况：目标为空或为商家抛异常；评分越界抛异常；订单未完成抛异常；重复评价抛异常。
+     * 注意事项：服务维度评价未传订单时自动查找最近已完成订单。
      *
      * @param userId  评价人用户 ID
      * @param request 评价创建请求
@@ -40,7 +41,7 @@ public interface RatingService {
      * 回复评价
      *
      * 业务作用：商家或照看者回复一条评价。
-     * 业务规则：商家只能回复 merchant 类型评价；照看者只能回复 keeper 类型评价。
+     * 业务规则：商家可回复自己旗下服务的评价；照看者只能回复 keeper 类型评价；历史商家评价不支持回复。
      * 异常情况：评价不存在抛异常；无权回复抛 BusinessException(403)。
      *
      * @param id     评价 ID
@@ -51,9 +52,9 @@ public interface RatingService {
     RatingDTO replyRating(Long id, String reply, Long userId);
 
     /**
-     * 查询当前用户对指定订单的评价
+     * 查询当前用户的评价（可按订单过滤）
      *
-     * 业务作用：返回当前用户对某订单已提交的所有评价维度，用于前端展示已评价状态。
+     * 业务作用：返回当前用户对某订单的评价；orderId 为空时返回本人全部 service/keeper 评价。
      * 业务规则：仅返回当前用户自己的评价。
      */
     List<RatingDTO> getMyRatingsByOrder(Long userId, Long orderId);

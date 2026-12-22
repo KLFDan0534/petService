@@ -158,7 +158,7 @@
               <span>资质</span>
             </p>
             <h2 class="ka-sec-title">资质证明</h2>
-            <p class="ka-sec-desc">请上传资格证正面和反面，至少 2 张。资质图片仅用于门店与平台核验，不会公开展示原件。</p>
+            <p class="ka-sec-desc">请上传资格证正面和反面，至少 2 张。审核通过后将公开展示原件，请先遮挡与资质无关的隐私信息。</p>
           </header>
 
           <div class="ka-card">
@@ -171,7 +171,7 @@
                     <button type="button" class="ka-qual-remove" :aria-label="`删除资质${index === 0 ? '正面' : '反面'}`" @click="qualImages[index] = ''">✕</button>
                   </div>
                   <label class="ka-qual-btn" :class="{ uploading: uploadingIdx === index }">
-                    <input type="file" accept="image/*" hidden @change="uploadQualImage(index, $event)">
+                    <input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" hidden @change="uploadQualImage(index, $event)">
                     <span class="ka-qual-plus" aria-hidden="true">+</span>
                     <span>{{ uploadingIdx === index ? '上传中...' : (image ? '重选图片' : '选择图片') }}</span>
                   </label>

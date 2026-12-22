@@ -119,4 +119,14 @@ public interface ChatService {
      * @return 随机分配的客服信息（用户ID/名称/头像）
      */
     ChatAgentAssignDTO assignCustomerServiceAgent(Long userId);
+
+    /**
+     * AI 对话转人工：仅从指定商家已授权且真实在线的客服中分配，并把当前 AI 对话原文带入普通客服会话。
+     *
+     * @param userId       当前用户ID
+     * @param merchantId   当前相关商家ID
+     * @param contextLines 当前用户当前 AI 会话的原文上下文（已按角色标注）
+     * @return 分配的客服信息
+     */
+    ChatAgentAssignDTO handoffFromAi(Long userId, Long merchantId, List<String> contextLines);
 }

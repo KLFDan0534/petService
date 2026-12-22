@@ -14,6 +14,7 @@ import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
+import com.pet.operation.service.FileRecordService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.qualification.service.QualificationService;
@@ -66,6 +67,7 @@ public class KeeperServiceImpl implements KeeperService {
     private final QualificationService qualificationService;
     private final OrderMapper orderMapper;
     private final UserMapper userMapper;
+    private final FileRecordService fileRecordService;
     private final com.pet.boarding.mapper.ServiceItemMapper serviceItemMapper;
 
     /**
@@ -182,6 +184,7 @@ public class KeeperServiceImpl implements KeeperService {
         if (merchant == null) {
             throw new BusinessException("所选商家不存在");
         }
+        fileRecordService.requireQualificationImages(userId, dto.getQualification_image_wsh());
         // 用户端 /users/me 返回的是脱敏手机号，提交值可能带 * 或为空；
         // 此时回退到当前登录用户在数据库里的真实手机号，避免把掩码写入 keeper 表。
         String applicantPhone = resolveApplicantPhone(dto.getPhone_wsh(), userId);
@@ -204,7 +207,6 @@ public class KeeperServiceImpl implements KeeperService {
             existing.setMax_pets_wsh(dto.getMax_pets_wsh());
             existing.setBio_wsh(dto.getBio_wsh());
             existing.setStatus_wsh(StatusCode.KEEPER_PENDING.getValue());
-            existing.setRating_wsh(java.math.BigDecimal.valueOf(5.0));
             keeperMapper.updateById(existing);
             qualificationService.createOrUpdatePending(
                     QualificationService.OWNER_TYPE_KEEPER,

@@ -8,15 +8,11 @@
         <span class="ch-crumb-here">消息</span>
       </nav>
 
-      <!-- ═══ Hero ═══ -->
+      <!-- ═══ 页头 ═══ -->
       <header class="ch-head">
         <div class="ch-head-copy">
-          <div class="ch-eyebrow" aria-hidden="true">
-            <span class="ch-eyebrow-line"></span>
-            <span>消息</span>
-          </div>
           <h1 class="ch-title">消息</h1>
-          <p class="ch-sub">与照护师、门店和客服的沟通都在这里。照护期间的临时安排建议直接在会话里说明。</p>
+          <p class="ch-sub">与照护师、门店和客服的沟通都在这里，照护期间的临时安排可直接在会话中确认。</p>
 
           <p class="ch-facts">
             <span class="ch-fact"><span class="ch-fact-num tabular">{{ conversations.length }}</span><span class="ch-fact-label">会话</span></span>
@@ -34,23 +30,24 @@
         </div>
       </header>
 
-      <!-- ═══ 01 · 会话 ═══ -->
+      <!-- ═══ 会话工作区 ═══ -->
       <section class="ch-section" aria-label="会话">
-        <header class="ch-sec-head">
-          <div class="ch-head-copy">
-            <p class="ch-eyebrow ch-sec-eyebrow">
-              <span class="ch-idx">01</span>
-              <span class="ch-line" aria-hidden="true"></span>
-              <span>收件箱</span>
-            </p>
-            <h2 class="ch-sec-title">会话</h2>
-            <p class="ch-sec-desc">下单后照护师会主动联系你，也可以先向客服咨询。</p>
-          </div>
-        </header>
-
         <!-- 加载中 -->
         <div v-if="convLoading" class="ch-skeletons">
           <div v-for="i in 3" :key="i" class="ch-skeleton"></div>
+        </div>
+
+        <!-- 加载失败 -->
+        <div v-else-if="convError" class="ch-empty ch-error" role="alert">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><path d="M12 8v4" /><path d="M12 16h.01" />
+          </svg>
+          <p class="ch-empty-title">会话加载失败</p>
+          <p class="ch-empty-desc">{{ convError }}</p>
+          <div class="ch-empty-actions">
+            <button type="button" class="cta cta-primary" :disabled="convLoading" @click="loadConversations">重新加载</button>
+            <router-link to="/services" class="cta cta-outline">浏览照护服务</router-link>
+          </div>
         </div>
 
         <!-- 空状态 -->
@@ -207,6 +204,7 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const conversations = ref([])
 const convLoading = ref(true)
+const convError = ref('')
 const activeUserId = ref(null)
 const activeUserName = ref('')
 const messages = ref([])
@@ -227,11 +225,15 @@ const activeLastTime = computed(() => conversations.value.find(c => c.other_user
 
 async function loadConversations() {
   convLoading.value = true
+  convError.value = ''
   try {
     const r = await getCsConversations()
-    if (r.code === 200) conversations.value = r.data || []
+    if (r.code !== 200) throw new Error(r.message || '会话加载失败，请稍后重试')
+    conversations.value = r.data || []
   } catch (e) {
-    appStore.addToast('会话加载失败', 'error')
+    const message = e?.response?.data?.message || e?.message || '会话加载失败，请检查网络后重试'
+    if (!conversations.value.length) convError.value = message
+    appStore.addToast(message, 'error')
   } finally {
     convLoading.value = false
   }
@@ -463,52 +465,38 @@ onBeforeUnmount(() => {
 .ch-crumb-sep { color: var(--ref-line); }
 .ch-crumb-here { color: var(--ref-ink-soft); }
 
-/* Eyebrow */
-.ch-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 9.5px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.ch-eyebrow-line { width: 32px; height: 1px; background: var(--ref-line); }
-.ch-idx { font-variant-numeric: tabular-nums; }
-.ch-line { width: 24px; height: 1px; background: var(--ref-line); }
-
-/* Hero */
+/* 页头 */
 .ch-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 20px 24px;
-  padding: 40px 0 28px;
+  gap: 14px 24px;
+  padding: 14px 0 16px;
 }
 .ch-head-copy { min-width: 0; }
 .ch-title {
-  margin: 18px 0 0;
+  margin: 0;
   font-family: var(--ref-font-display);
-  font-size: clamp(34px, 4.4vw, 52px);
-  line-height: 1.12;
+  font-size: clamp(28px, 3.2vw, 38px);
+  line-height: 1.16;
   letter-spacing: -0.01em;
   font-weight: 500;
   color: var(--ref-ink);
   text-wrap: balance;
 }
 .ch-sub {
-  margin: 14px 0 0;
+  margin: 6px 0 0;
   max-width: 660px;
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: color-mix(in srgb, var(--ref-ink-soft) 82%, transparent);
 }
 .ch-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 28px;
-  margin: 22px 0 0;
+  gap: 8px 22px;
+  margin: 10px 0 0;
 }
 .ch-fact {
   display: inline-flex;
@@ -517,7 +505,7 @@ onBeforeUnmount(() => {
 }
 .ch-fact-num {
   font-family: var(--ref-font-display);
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 500;
   color: var(--ref-ink);
 }
@@ -551,40 +539,17 @@ onBeforeUnmount(() => {
 .cta-outline:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
 .cta.ch-send { height: 40px; padding: 0 16px; flex: 0 0 auto; }
 
-/* Section */
-.ch-section { margin-top: 40px; }
-.ch-sec-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.ch-sec-eyebrow { font-size: 10px; letter-spacing: 0.22em; }
-.ch-sec-title {
-  margin: 10px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: var(--ref-ink);
-}
-.ch-sec-desc {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ref-ink-soft);
-  opacity: 0.8;
-}
+/* 会话工作区 */
+.ch-section { margin-top: 8px; }
 
 /* 两栏布局 */
 .ch-grid {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 18px;
-  margin-top: 20px;
-  align-items: start;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 4px;
+  align-items: stretch;
+  height: clamp(420px, calc(100dvh - 220px), 720px);
 }
 
 .ch-side {
@@ -592,9 +557,11 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   background: var(--ref-surface);
   overflow-y: auto;
-  max-height: min(64vh, 540px);
+  height: 100%;
+  min-height: 0;
   padding: 8px;
   display: grid;
+  align-content: start;
   gap: 2px;
 }
 .ch-conv {
@@ -673,7 +640,8 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-lg);
   background: var(--ref-surface);
   overflow: hidden;
-  height: min(64vh, 540px);
+  height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -868,7 +836,7 @@ onBeforeUnmount(() => {
 .ch-skeletons {
   display: grid;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 4px;
 }
 .ch-skeleton {
   height: 74px;
@@ -881,7 +849,7 @@ onBeforeUnmount(() => {
   to { background-position: -200% 0; }
 }
 .ch-empty {
-  margin-top: 20px;
+  margin-top: 4px;
   padding: 48px 22px;
   border: 1px solid var(--ref-line);
   border-radius: var(--radius-lg);
@@ -889,6 +857,7 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 .ch-empty svg { color: var(--ref-muted); }
+.ch-error svg { color: var(--color-danger, #dc2626); }
 .ch-empty-title {
   margin: 14px 0 0;
   font-size: 15px;
@@ -926,8 +895,12 @@ onBeforeUnmount(() => {
 
 /* Responsive */
 @media (max-width: 900px) {
-  .ch-grid { grid-template-columns: 1fr; }
+  .ch-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
   .ch-side {
+    height: auto;
     max-height: 190px;
     grid-auto-flow: column;
     grid-auto-columns: 240px;
@@ -938,9 +911,9 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 640px) {
   .ch-shell { padding: 0 16px; }
-  .ch-head { padding: 30px 0 22px; }
+  .ch-head { padding: 12px 0 14px; }
   .ch-sub { font-size: 13.5px; }
-  .ch-section { margin-top: 32px; }
+  .ch-section { margin-top: 6px; }
   .ch-msgs { padding: 16px; }
   .ch-bubble { max-width: 88%; }
   .ch-input { padding: 10px; }

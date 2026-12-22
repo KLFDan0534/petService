@@ -10,8 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 实时聊天事件的 SSE 推送适配层。
@@ -31,13 +34,20 @@ public class ChatEventBroadcaster {
     private static final String EVENT_CHAT_MESSAGE = "chat-message";
     /** 投诉/工单线程事件名固定；与 chat-message 区分，供会话列表红点使用。 */
     private static final String EVENT_THREAD_MESSAGE = "thread-message";
+    /** 聊天事件通道名，用于判断客服是否真实在线。 */
+    public static final String CHAT_CHANNEL = "chat";
 
     private final SseHub sseHub;
     private final UserMapper userMapper;
 
     /** 为用户建立 SSE 连接（委托 SseHub，握手行为不变）。 */
     public SseEmitter connect(Long userId) {
-        return sseHub.connect(userId);
+        return sseHub.connect(userId, CHAT_CHANNEL);
+    }
+
+    /** 判断用户当前是否存在活跃的聊天 SSE 连接。 */
+    public boolean isOnline(Long userId) {
+        return sseHub.isConnected(userId, CHAT_CHANNEL);
     }
 
     /**
@@ -69,6 +79,40 @@ public class ChatEventBroadcaster {
      */
     public void broadcastThreadMessage(String type, Long bizId, Long toUserId, Long fromUserId,
                                        String content, String fileUrl, LocalDateTime createdAt) {
+        Map<String, Object> event = buildThreadEvent(type, bizId, toUserId, fromUserId, content, fileUrl, createdAt);
+        sseHub.send(toUserId, EVENT_THREAD_MESSAGE, event);
+        sseHub.send(fromUserId, EVENT_THREAD_MESSAGE, event);
+    }
+
+    /**
+     * 只向指定接收方推送投诉/工单线程消息，发送人不在接收方集合内时不会收到。
+     *
+     * <p>用于工单/投诉相关方通知：站内通知与 SSE 使用同一份去重后的接收人集合。</p>
+     */
+    public void broadcastThreadMessageToRecipients(String type, Long bizId, Collection<Long> recipientIds,
+                                                   Long fromUserId, String content, String fileUrl,
+                                                   LocalDateTime createdAt) {
+        if (recipientIds == null || recipientIds.isEmpty()) {
+            return;
+        }
+        Set<Long> targets = new LinkedHashSet<>(recipientIds);
+        targets.remove(null);
+        if (fromUserId != null) {
+            targets.remove(fromUserId);
+        }
+        if (targets.isEmpty()) {
+            return;
+        }
+        Map<String, Object> event = buildThreadEvent(type, bizId, null, fromUserId, content, fileUrl, createdAt);
+        for (Long target : targets) {
+            Map<String, Object> perTarget = new LinkedHashMap<>(event);
+            perTarget.put("to_user_id_wsh", target);
+            sseHub.send(target, EVENT_THREAD_MESSAGE, perTarget);
+        }
+    }
+
+    private Map<String, Object> buildThreadEvent(String type, Long bizId, Long toUserId, Long fromUserId,
+                                                 String content, String fileUrl, LocalDateTime createdAt) {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", type);
         event.put("biz_id_wsh", bizId);
@@ -78,8 +122,7 @@ public class ChatEventBroadcaster {
         event.put("content_wsh", content);
         event.put("file_url_wsh", fileUrl);
         event.put("created_at_wsh", createdAt != null ? createdAt : LocalDateTime.now());
-        sseHub.send(toUserId, EVENT_THREAD_MESSAGE, event);
-        sseHub.send(fromUserId, EVENT_THREAD_MESSAGE, event);
+        return event;
     }
 
     /**

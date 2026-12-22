@@ -39,11 +39,11 @@ public interface QualificationService {
 
     /**
      * Lists qualification records for a given owner.
-     * When publicView is true, sensitive data (file URL) is masked.
+     * When publicView is true, only approved records are returned.
      *
      * @param ownerType the owner type
      * @param ownerId   the owner ID
-     * @param publicView whether to mask sensitive fields for public display
+     * @param publicView whether to limit results to approved records
      * @return list of qualification DTOs
      */
     List<QualificationDTO> listByOwner(String ownerType, Long ownerId, boolean publicView);

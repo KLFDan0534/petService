@@ -16,7 +16,7 @@
             <span>我的评价</span>
           </p>
           <h1 class="rt-title">我的评价</h1>
-          <p class="rt-sub">你写下的每条评价都会展示在对应门店与照护师页面，也会收到他们的回复。</p>
+          <p class="rt-sub">你写下的每条评价都会展示在对应服务与照护师页面，也会收到他们的回复。</p>
           <dl class="rt-facts" aria-label="评价概览">
             <div>
               <dt>已发布</dt>
@@ -33,7 +33,7 @@
           </dl>
         </div>
         <div class="rt-actions">
-          <button type="button" class="cta cta-primary" @click="openSubmit">写评价</button>
+          <router-link to="/orders" class="cta cta-primary">选择订单评价</router-link>
         </div>
       </header>
 
@@ -72,7 +72,7 @@
             <p class="rt-empty-title">{{ ratings.length ? '该评分下暂无评价' : '还没有写过评价' }}</p>
             <p class="rt-empty-desc">{{ ratings.length ? '换一个评分区间看看。' : '服务完成后写一条评价，会帮助其他家长做选择。' }}</p>
             <button v-if="ratings.length" type="button" class="cta cta-outline" @click="score = 0">查看全部</button>
-            <button v-else type="button" class="cta cta-primary" @click="openSubmit">写一条评价</button>
+            <router-link v-else to="/orders" class="cta cta-primary">选择订单评价</router-link>
           </div>
 
           <div v-else class="rt-list">
@@ -95,7 +95,7 @@
                   </p>
                 </div>
                 <div class="rt-card-tags">
-                  <span v-if="r.merchant_name_wsh" class="rt-tag">{{ r.merchant_name_wsh }}</span>
+                  <span class="rt-tag">{{ r.target_type_wsh === 'keeper' ? '照护师评价' : '服务评价' }}</span>
                   <span v-if="r.keeper_name_wsh" class="rt-tag">照护师 · {{ r.keeper_name_wsh }}</span>
                 </div>
               </div>
@@ -103,7 +103,7 @@
               <p v-if="r.content_wsh" class="rt-card-content">{{ r.content_wsh }}</p>
 
               <div v-if="r.reply_wsh" class="rt-reply">
-                <p class="rt-reply-label">门店回复</p>
+                <p class="rt-reply-label">{{ r.target_type_wsh === 'keeper' ? '照护师回复' : '门店回复' }}</p>
                 <p class="rt-reply-text">{{ r.reply_wsh }}</p>
               </div>
 
@@ -124,50 +124,12 @@
       </section>
     </div>
 
-    <!-- ═══════════════════════════════════════════
-         写评价弹窗
-         ═══════════════════════════════════════════ -->
-    <div v-if="showForm" class="dlg-overlay" @click.self="showForm = false">
-      <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="写一条评价">
-        <div class="dlg-head">
-          <h3 class="dlg-title">写一条评价</h3>
-          <button type="button" class="dlg-close" aria-label="关闭" @click="showForm = false">✕</button>
-        </div>
-        <form @submit.prevent="submitRating">
-          <div class="dlg-body">
-            <div class="rt-pick" role="radiogroup" aria-label="评分">
-              <button
-                v-for="i in 5"
-                :key="i"
-                type="button"
-                role="radio"
-                :aria-checked="form.score_wsh === i"
-                :aria-label="`${i} 分`"
-                class="rt-pick-btn"
-                @click="form.score_wsh = i"
-              >
-                <span class="rt-pick-star" :class="{ on: i <= form.score_wsh }" aria-hidden="true">★</span>
-              </button>
-              <span class="rt-pick-label">{{ { 1: '很不满意', 2: '不太满意', 3: '一般', 4: '满意', 5: '非常满意' }[form.score_wsh] }}</span>
-            </div>
-            <div class="dlg-field">
-              <label class="dlg-label" for="rt-content">评价内容</label>
-              <textarea id="rt-content" v-model="form.content_wsh" class="dlg-textarea" rows="4" required placeholder="房间环境、照护师的沟通、日报的细致程度……"></textarea>
-            </div>
-          </div>
-          <div class="dlg-foot">
-            <button type="button" class="dlg-cancel" @click="showForm = false">取消</button>
-            <button type="submit" class="cta cta-primary">发布评价</button>
-          </div>
-        </form>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
-import { getMyRatings, createRating, replyToRating } from '@/api/rating'
+import { ref, computed, onMounted } from 'vue'
+import { getMyRatings, replyToRating } from '@/api/rating'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 
@@ -175,8 +137,6 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 const ratings = ref([])
 const loading = ref(true)
-const showForm = ref(false)
-const form = reactive({ score_wsh: 5, content_wsh: '' })
 const replyFormId = ref(null)
 const replyText = ref('')
 const score = ref(0)
@@ -194,24 +154,11 @@ const filteredRatings = computed(() => {
   return ratings.value.filter((r) => Number(r.score_wsh) === score.value)
 })
 
-function openSubmit() { form.score_wsh = 5; form.content_wsh = ''; showForm.value = true }
-
 onMounted(async () => {
   try { const r = await getMyRatings(); if (r.code === 200) ratings.value = r.data }
-  catch (e) {}
+  catch { appStore.addToast('评价加载失败', 'error') }
   finally { loading.value = false }
 })
-
-async function submitRating() {
-  try {
-    const r = await createRating(form)
-    if (r.code === 200) {
-      appStore.addToast('评价成功', 'success')
-      showForm.value = false
-      ratings.value.unshift(r.data)
-    }
-  } catch (e) { appStore.addToast('提交失败', 'error') }
-}
 
 async function submitReply(r) {
   if (!replyText.value.trim()) return appStore.addToast('请输入回复内容', 'error')
@@ -543,122 +490,6 @@ async function submitReply(r) {
   border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent);
 }
-
-/* Dialog */
-.dlg-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(10, 8, 6, 0.5);
-  backdrop-filter: blur(2px);
-  animation: rt-fade 0.15s ease;
-}
-.dlg-panel {
-  width: 100%;
-  max-width: 440px;
-  max-height: min(90vh, 720px);
-  overflow-y: auto;
-  border-radius: 20px;
-  background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  box-shadow: var(--shadow-pop);
-  animation: rt-pop 0.18s cubic-bezier(0.23, 1, 0.32, 1);
-}
-.dlg-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 24px 0;
-}
-.dlg-title {
-  margin: 0;
-  font-family: var(--ref-font-display);
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--ref-ink);
-}
-.dlg-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background: transparent;
-  border: none;
-  color: var(--ref-muted);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.dlg-close:hover { background: var(--ref-sand); color: var(--ref-ink); }
-.dlg-body { padding: 20px 24px 8px; display: grid; gap: 16px; }
-.dlg-field { display: grid; gap: 8px; }
-.dlg-label { font-size: 12.5px; font-weight: 500; color: var(--ref-ink-soft); }
-.dlg-textarea {
-  width: 100%;
-  border: 1px solid var(--ref-line);
-  border-radius: 10px;
-  background: var(--ref-surface);
-  color: var(--ref-ink);
-  font-size: 14px;
-  font-family: inherit;
-  padding: 12px 14px;
-  resize: vertical;
-  line-height: 1.6;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.dlg-textarea::placeholder { color: var(--ref-muted); }
-.dlg-textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent);
-}
-.dlg-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 24px 24px;
-}
-.dlg-cancel {
-  height: 42px;
-  padding: 0 18px;
-  border-radius: 10px;
-  background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  color: var(--ref-ink-soft);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.dlg-cancel:hover { background: var(--ref-sand); border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); }
-
-/* Star picker */
-.rt-pick { display: flex; align-items: center; gap: 4px; }
-.rt-pick-btn {
-  display: inline-flex;
-  padding: 3px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: transform 0.15s;
-}
-.rt-pick-btn:hover { transform: scale(1.12); }
-.rt-pick-star {
-  font-size: 26px;
-  line-height: 1;
-  color: var(--ref-line);
-  transition: color 0.15s;
-}
-.rt-pick-star.on { color: var(--ref-brand); }
-.rt-pick-label { margin-left: 8px; font-size: 13px; color: var(--ref-ink-soft); }
 
 /* Animations */
 @keyframes rt-shimmer { to { background-position: -200% 0; } }

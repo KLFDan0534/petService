@@ -6,10 +6,10 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 资质记录响应，公开视图下 file_url_wsh 会被脱敏。
+ * 资质记录响应，公开视图只返回已通过的记录，保留原图地址。
  *
  * <p>本类为服务端组装的响应对象，字段值由服务端生成/派生，客户端传值不生效。
- * <p>status_wsh 合法值为 pending/approved/rejected（QualificationServiceImpl 私有常量，字面量与 ReviewStatus 相同但非同一常量类）；公开视图下 file_url_wsh 脱敏。
+ * <p>status_wsh 合法值为 pending/approved/rejected（QualificationServiceImpl 私有常量，字面量与 ReviewStatus 相同但非同一常量类）。
  */
 @Data
 public class QualificationDTO {

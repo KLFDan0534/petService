@@ -1,5 +1,6 @@
 ﻿<template>
   <div class="od-detail">
+    <ReviewDialog v-if="reviewOpen && order" :order="order" @close="reviewOpen = false" @reviewed="refreshOrder" />
     <div class="od-shell">
       <!-- Loading -->
       <template v-if="loading">
@@ -158,7 +159,7 @@
 
             <div class="od-card">
               <div class="od-pet-head">
-                <img v-if="order.pet_avatar_wsh" :src="order.pet_avatar_wsh" :alt="order.pet_name_wsh || '宠物'" class="od-pet-avatar" loading="lazy" decoding="async">
+                <img v-if="order.pet_avatar_wsh" :src="normalizeMediaUrl(order.pet_avatar_wsh)" :alt="order.pet_name_wsh || '宠物'" class="od-pet-avatar" loading="lazy" decoding="async">
                 <span v-else class="od-pet-avatar od-pet-avatar-fallback">{{ petInitial }}</span>
                 <div class="od-pet-meta">
                   <p class="od-pet-name">{{ order.pet_name_wsh || '未命名宠物' }}</p>
@@ -179,10 +180,21 @@
                 <div class="od-fact"><dt>服务反馈</dt><dd>{{ order.has_feedback_wsh ? '已评价' : '未评价' }}</dd></div>
               </dl>
               <figure v-if="order.start_photo_wsh" class="od-postimg">
-                <img :src="order.start_photo_wsh" alt="入住照片" class="od-postimg-img" loading="lazy" decoding="async">
+                <img :src="normalizeMediaUrl(order.start_photo_wsh)" alt="入住照片" class="od-postimg-img" loading="lazy" decoding="async">
                 <figcaption class="od-postimg-cap">寄养师上传的入住照片</figcaption>
               </figure>
             </div>
+          </div>
+        </section>
+
+        <section v-if="store.timelineLoading || store.timelineError || store.timeline.length || ['received','in_progress','completed'].includes(order.status_wsh)" class="od-section">
+          <div class="od-sec-head">
+            <h2 class="od-sec-title">照护动态</h2>
+            <button class="od-btn od-btn-outline" :disabled="store.timelineLoading" @click="store.fetchTimeline(orderId)">{{ store.timelineLoading ? '加载中…' : store.timelineError ? '重试' : '刷新' }}</button>
+          </div>
+          <div class="od-card od-card-pad">
+            <p v-if="store.timelineError" role="alert">照护动态加载失败，请重试。</p>
+            <CareTimeline :key="orderId" :records="store.timeline" :show-empty="!store.timelineError && !store.timelineLoading" />
           </div>
         </section>
 
@@ -227,7 +239,7 @@
                 <span class="od-wait-note">服务中 · 接走时由看护者输入接走码</span>
               </template>
               <template v-else-if="order.status_wsh === 'completed' && !order.has_feedback_wsh">
-                <router-link to="/orders" class="od-btn od-btn-outline">去评价</router-link>
+                <button type="button" class="od-btn od-btn-outline" @click="reviewOpen = true">去评价</button>
               </template>
 
               <button class="od-btn od-btn-quiet" type="button" @click="refreshOrder">
@@ -239,7 +251,7 @@
                 <span class="od-act-shield" aria-hidden="true">△</span>发起投诉
               </button>
             </div>
-            <p class="od-actions-note">评价在订单中心内完成，避免同一操作出现两套入口。</p>
+
           </div>
         </section>
       </template>
@@ -339,6 +351,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { useOrderDetailStore } from '@/stores/orderDetail'
 import { createRefund } from '@/api/refund'
+import ReviewDialog from '@/components/order/ReviewDialog.vue'
+import CareTimeline from '@/components/order/CareTimeline.vue'
+import { normalizeMediaUrl } from '@/utils/media'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { billingText } from '@/domain/BookingUnit'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, isPaymentTimeoutExpired } from '@/utils/orderPaymentTimeout'
@@ -362,6 +377,7 @@ const appStore = useAppStore()
 const store = useOrderDetailStore()
 
 const orderId = ref(Number(route.params.id))
+const reviewOpen = ref(false)
 const cancelOpen = ref(false)
 const refundOpen = ref(false)
 const refundReason = ref('')
@@ -372,6 +388,8 @@ let timeoutTimer = null
 let nextRefreshAt = 0
 
 const order = computed(() => store.order)
+const loading = computed(() => store.loading && !order.value)
+const error = computed(() => store.error)
 
 
 
@@ -443,6 +461,7 @@ watch(() => route.params.id, (nextId) => {
 })
 
 async function init() {
+  reviewOpen.value = false
   store.$reset()
   await store.fetchOrderDetail(orderId.value)
 }

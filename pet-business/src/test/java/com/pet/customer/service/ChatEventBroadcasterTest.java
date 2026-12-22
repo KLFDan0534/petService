@@ -230,6 +230,19 @@ class ChatEventBroadcasterTest {
     // ---------- 9. 心跳 ----------
 
     @Test
+    void isOnline_onlyReflectsChatChannelConnections() {
+        SseEmitter chat = broadcaster.connect(10L);
+        hub.connect(11L, "notification");
+
+        assertTrue(broadcaster.isOnline(10L));
+        assertEquals(false, broadcaster.isOnline(11L));
+
+        SseTestSupport.fireCompletion(chat);
+
+        assertEquals(false, broadcaster.isOnline(10L));
+    }
+
+    @Test
     void heartbeat_sendsCommentFrameWithoutDisturbingChatEvents() {
         // 批次 04 第二阶段正式批准加入心跳：注释帧不改变 chat-message 事件名与载荷。
         CapturingSseEmitter emitter = new CapturingSseEmitter();

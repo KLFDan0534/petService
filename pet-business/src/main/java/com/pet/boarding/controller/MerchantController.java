@@ -77,7 +77,7 @@ public class MerchantController {
     @Operation(summary = "获取所有商家", description = "获取所有商家列表")
     public Result<List<MerchantDTO>> listAll() {
         log.info("调用 listAll()");
-        return Result.success(merchantService.listAll().stream().map(merchantService::toDTO).collect(Collectors.toList()));
+        return Result.success(merchantService.toDTOList(merchantService.listAll()));
     }
 
     /**

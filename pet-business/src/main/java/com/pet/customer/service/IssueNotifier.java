@@ -1,11 +1,15 @@
 package com.pet.customer.service;
 
+import com.pet.boarding.entity.Merchant;
+import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
@@ -25,6 +29,8 @@ public class IssueNotifier {
 
     private final NotificationService notificationService;
     private final MerchantCustomerServiceService merchantCustomerServiceService;
+    private final MerchantMapper merchantMapper;
+    private final ChatEventBroadcaster chatEventBroadcaster;
 
     /**
      * 【通知单个用户】
@@ -83,5 +89,70 @@ public class IssueNotifier {
         } catch (Exception e) {
             log.warn("发送{}客服提醒失败: bizId={}, merchantId={}", type, bizId, merchantId, e);
         }
+    }
+
+    /**
+     * 【解析问题单相关方】汇总发起人、商家所有人、已授权客服与实际指派人，去重并排除发送人。
+     *
+     * <p>业务规则：商家为空时仍保留发起人与指派人；发送人不会收到自己触发的通知。</p>
+     */
+    public Set<Long> resolveParties(Long merchantId, Long assigneeId, Long ownerId, Long excludeUserId) {
+        Set<Long> recipients = new LinkedHashSet<>();
+        if (ownerId != null) {
+            recipients.add(ownerId);
+        }
+        if (merchantId != null) {
+            try {
+                Merchant merchant = merchantMapper.selectById(merchantId);
+                if (merchant != null && merchant.getUser_id_wsh() != null) {
+                    recipients.add(merchant.getUser_id_wsh());
+                }
+            } catch (Exception e) {
+                log.warn("查询商家所有人失败: merchantId={}", merchantId, e);
+            }
+            try {
+                Set<Long> csUserIds = merchantCustomerServiceService.getApprovedCsUserIds(merchantId);
+                if (csUserIds != null) {
+                    recipients.addAll(csUserIds);
+                }
+            } catch (Exception e) {
+                log.warn("查询商家授权客服失败: merchantId={}", merchantId, e);
+            }
+        }
+        if (assigneeId != null) {
+            recipients.add(assigneeId);
+        }
+        recipients.remove(null);
+        if (excludeUserId != null) {
+            recipients.remove(excludeUserId);
+        }
+        return recipients;
+    }
+
+    /**
+     * 【通知问题单全部相关方】站内通知与 SSE 线程事件使用同一份去重后的接收人集合。
+     *
+     * <p>通知失败只记日志，不影响主流程；发送人不会收到站内通知或 SSE 事件。</p>
+     *
+     * @return 实际接收人集合
+     */
+    public Set<Long> notifyIssueParties(String type, Long merchantId, Long assigneeId, Long ownerId,
+                                        Long excludeUserId, Long bizId, String title, String content,
+                                        String sseContent, String fileUrl, LocalDateTime createdAt) {
+        Set<Long> recipients = resolveParties(merchantId, assigneeId, ownerId, excludeUserId);
+        if (recipients.isEmpty()) {
+            return recipients;
+        }
+        for (Long recipient : recipients) {
+            notifyUser(type, recipient, bizId, title, content);
+        }
+        try {
+            chatEventBroadcaster.broadcastThreadMessageToRecipients(
+                    type, bizId, recipients, excludeUserId,
+                    sseContent != null ? sseContent : content, fileUrl, createdAt);
+        } catch (Exception e) {
+            log.warn("推送{}线程事件失败: bizId={}", type, bizId, e);
+        }
+        return recipients;
     }
 }

@@ -9,6 +9,9 @@ export const getBoardingReport = (data) => request.post('/ai/boarding-report', d
 // 跟 AI 对话，一轮一问一答，聊天记录挂在会话下
 export const aiChat = (data) => request.post('/ai/chat', data, { timeout: 60000 })
 
+// AI 对话转人工：按当前商家分配在线客服，并把当前 AI 会话原文带入普通客服会话
+export const handoffAiToHuman = (data) => request.post('/ai/handoff', data)
+
 // 一只宠物历次寄养的全部报告，按时间倒着排
 export const getPetReports = (petId) => request.get(`/ai/reports/pet/${petId}`)
 

@@ -1,222 +1,88 @@
 <template>
-  <AppDialog
-    :visible="visible"
-    title="评价这次服务"
-    :description="description"
-    size="lg"
-    @close="$emit('close')"
-  >
-    <div class="review-body">
-      <p class="review-meta">
-        订单号 <span class="review-num">{{ orderNo }}</span> ·
-        已评 <span class="review-num">{{ ratedCount }}/{{ dimensions.length }}</span> 个维度
-      </p>
-
-      <!-- 三个维度各打一次分：商家、看护人、服务；已经评过或订单里没这个对象的，星星直接禁掉 -->
-      <div class="review-rows">
-        <div
-          v-for="(dim, i) in dimensions"
-          :key="dim.type"
-          class="review-row"
-          :class="{ 'review-row--border': i > 0, 'is-disabled': dim.done || !dim.targetId }"
-        >
-          <div class="review-row__text">
-            <p class="review-row__label">
-              {{ dim.label }}
-              <span v-if="dim.done" class="review-row__done">已评价</span>
-              <span v-else-if="!dim.targetId" class="review-row__note">该订单缺少信息</span>
-            </p>
-            <p class="review-row__hint">{{ dim.targetName }}</p>
-          </div>
-          <StarRating
-            v-model="ratings[dim.type]"
-            :label="`评价${dim.label}`"
-            :disabled="submitting || dim.done || !dim.targetId"
-          />
-        </div>
+  <AppDialog visible title="评价这次服务" :description="`订单 ${order.order_no_wsh || order.id_wsh}`" size="lg" @close="!saving && emit('close')">
+    <p v-if="loading">正在读取评价…</p>
+    <section v-for="item in items" :key="item.type" class="review-row" :data-type="item.type">
+      <div class="review-head">
+        <strong>{{ item.label }} · {{ item.name }} <small v-if="item.done">已评价</small></strong>
+        <StarRating v-model="item.score" :label="`评价${item.label}`" :disabled="saving || item.done" />
       </div>
-
-      <p v-if="error" class="review-error" role="alert">{{ error }}</p>
-
-      <FormField
-        label="补充说明"
-        :hint="`${comment.length}/${MAX_COMMENT} · 选填，写下有帮助的细节`"
-      >
-        <textarea
-          v-model="comment"
-          class="form-control review-textarea"
-          :maxlength="MAX_COMMENT"
-          rows="4"
-          placeholder="例如：上门准时，遛狗后发来了照片和饮水记录。"
-          :disabled="submitting"
-        ></textarea>
-      </FormField>
-    </div>
-
+      <textarea v-if="!item.done" v-model="item.content" class="form-control" :disabled="saving" rows="3" maxlength="200"
+        :aria-label="`${item.label}评价`" :placeholder="item.type === 'service' ? '服务内容、环境和体验如何？（选填）' : '照护和沟通有哪些细节让你印象深刻？（选填）'" />
+      <p v-else-if="item.content">{{ item.content }}</p>
+    </section>
+    <p v-if="error" class="review-error" role="alert">{{ error }}</p>
     <template #footer>
-      <AppButton variant="quiet" :disabled="submitting" @click="$emit('close')">稍后再说</AppButton>
-      <AppButton variant="primary" :loading="submitting" @click="submitReviews">
-        {{ submitting ? '提交中…' : '提交评价' }}
-      </AppButton>
+      <AppButton variant="quiet" :disabled="saving" @click="emit('close')">关闭</AppButton>
+      <AppButton v-if="!loading && !items.length" @click="load">重新加载</AppButton>
+      <AppButton v-else-if="items.some(item => !item.done)" variant="primary" :loading="saving" @click="submit">提交评价</AppButton>
     </template>
   </AppDialog>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import StarRating from '@/components/ui/StarRating.vue'
-import FormField from '@/components/ui/FormField.vue'
+import { createRating, getMyRatingsByOrder } from '@/api/rating'
 
-// 留言上限只在这里写一次，输入框的 maxlength 和计数器都读它
-const MAX_COMMENT = 200
-
-const props = defineProps({
-  visible: Boolean,
-  order: Object,
-  doneTypes: { type: Array, default: () => [] },
-})
+const props = defineProps({ order: { type: Object, required: true } })
 const emit = defineEmits(['close', 'reviewed'])
-
-const comment = ref('')
+const items = ref([])
+const saving = ref(false)
+const loading = ref(false)
 const error = ref('')
-const submitting = ref(false)
-const ratings = reactive({ merchant: 0, keeper: 0, service: 0 })
 
-// 三个维度都从订单上现取对象 id 和名字，订单里没带某个对象的，这个维度就不让评
-const dimensions = computed(() => {
-  const order = props.order || {}
-  return [
-    {
-      type: 'merchant',
-      label: '商家',
-      targetId: order.merchant_id_wsh,
-      targetName: order.merchant_name_wsh || '门店服务',
-    },
-    {
-      type: 'keeper',
-      label: '看护人',
-      targetId: order.keeper_id_wsh,
-      targetName: order.keeper_name_wsh || '照护人',
-    },
-    {
-      type: 'service',
-      label: '服务',
-      targetId: order.service_id_wsh,
-      targetName: order.service_name_wsh || '服务项目',
-    },
-  ].map(dim => ({ ...dim, done: props.doneTypes.includes(dim.type) }))
-})
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const order = props.order
+    const result = await getMyRatingsByOrder(order.id_wsh)
+    if (result.code !== 200) throw new Error()
+    items.value = [
+      { type: 'service', label: '服务', id: order.service_id_wsh, name: order.service_name_wsh || '本次服务' },
+      { type: 'keeper', label: '照护师', id: order.keeper_id_wsh, name: order.keeper_name_wsh || '本单照护师' },
+    ].filter(item => item.id).map(item => {
+      const old = result.data?.find(r => r.target_type_wsh === item.type)
+      return { ...item, done: !!old, score: Number(old?.score_wsh || 0), content: old?.content_wsh || '' }
+    })
+    if (!items.value.length) error.value = '订单缺少可评价的服务信息'
+  } catch { error.value = '评价加载失败，请重试' }
+  finally { loading.value = false }
+}
+onMounted(load)
 
-const ratedCount = computed(() => dimensions.value.filter(d => ratings[d.type] > 0).length)
-const description = computed(() => {
-  const service = props.order?.service_name_wsh || '本次服务'
-  return `${service} · 评价提交后公开展示，可在 24 小时内修改一次。`
-})
-const orderNo = computed(() => props.order?.order_no_wsh || props.order?.id_wsh)
-
-// 每次重新打开都清空上一轮的打分和留言，免得串到别的订单上
-watch(() => props.visible, (val) => {
-  if (val) {
-    ratings.merchant = 0
-    ratings.keeper = 0
-    ratings.service = 0
-    comment.value = ''
-    error.value = ''
-    submitting.value = false
-  }
-})
-
-// 只提交"有对象、还没评过、并且打了星"的维度，一个都没打星就不让提交
-async function submitReviews() {
-  const pending = dimensions.value.filter(d => d.targetId && !d.done && ratings[d.type] > 0)
-  if (!pending.length) {
-    error.value = '请为可评价的维度评分后再提交'
+async function submit() {
+  if (saving.value) return
+  const pending = items.value.filter(item => !item.done)
+  const missing = pending.find(item => !item.score && item.content.trim())
+  if (missing || !pending.some(item => item.score)) {
+    error.value = `请先为${missing?.label || '本次体验'}打星`
     return
   }
-  if (submitting.value) return
-  submitting.value = true
+  saving.value = true
+  error.value = ''
   try {
-    for (const dim of pending) {
-      emit('reviewed', {
-        orderId: props.order?.id_wsh,
-        targetType: dim.type,
-        targetId: dim.targetId,
-        score: ratings[dim.type],
-        content: comment.value,
-      })
+    // 每一项提交成功就锁定，另一项失败时只重试剩余的评价。
+    for (const item of pending.filter(item => item.score)) {
+      const result = await createRating({ order_id_wsh: props.order.id_wsh, target_id_wsh: item.id,
+        target_type_wsh: item.type, score_wsh: item.score, content_wsh: item.content.trim() })
+      if (result.code !== 200) throw new Error(result.message || '评价提交失败')
+      item.done = true
     }
+    emit('reviewed')
     emit('close')
-  } finally {
-    submitting.value = false
-  }
+  } catch (e) { error.value = e?.response?.data?.message || e?.message || '评价提交失败，请重试' }
+  finally { saving.value = false }
 }
 </script>
 
 <style scoped>
-.review-body {
-  display: grid;
-  gap: 20px;
-}
-.review-meta {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ref-muted);
-}
-.review-num {
-  color: var(--ref-ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-.review-rows {
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-.review-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
-}
-.review-row--border {
-  border-top: 1px solid var(--ref-line);
-}
-.review-row__text {
-  min-width: 0;
-}
-.review-row__label {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ref-ink);
-}
-.review-row__done {
-  margin-left: 8px;
-  font-size: 11px;
-  color: var(--ref-brand);
-}
-.review-row__note {
-  margin-left: 8px;
-  font-size: 11px;
-  color: var(--ref-muted);
-}
-.review-row__hint {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--ref-muted);
-}
-.review-row.is-disabled {
-  opacity: 0.6;
-}
-.review-error {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ref-brand-deep);
-}
-.review-textarea {
-  resize: vertical;
-}
+.review-row { display: grid; gap: 14px; }
+.review-row + .review-row { border-top: 1px solid var(--ref-line); margin-top: 22px; padding-top: 22px; }
+.review-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.review-row small { color: var(--ref-muted); font-weight: 400; }
+.review-row p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-error { margin-top: 12px; color: var(--color-destructive); }
 </style>

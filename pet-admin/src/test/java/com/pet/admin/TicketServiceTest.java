@@ -15,6 +15,7 @@ import com.pet.customer.service.IssueAccess;
 import com.pet.customer.service.IssueNotifier;
 import com.pet.customer.service.MerchantCustomerServiceService;
 import com.pet.customer.service.impl.TicketServiceImpl;
+import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
@@ -39,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -75,7 +77,8 @@ class TicketServiceTest {
     @BeforeEach
     void setUp() {
         issueAccess = new IssueAccess(merchantMapper, merchantCustomerServiceService);
-        issueNotifier = new IssueNotifier(notificationService, merchantCustomerServiceService);
+        issueNotifier = new IssueNotifier(notificationService, merchantCustomerServiceService,
+                merchantMapper, chatEventBroadcaster);
     }
 
     // ── 创建 ────────────────────────────────────────────────
@@ -355,8 +358,60 @@ class TicketServiceTest {
         service().addMessageForUser(1L, OWNER_ID, false, false, false, "补充材料", null);
 
         verify(ticketMessageMapper).insert(any(TicketMessage.class));
-        verify(chatEventBroadcaster).broadcastThreadMessage(
-                eq("ticket"), eq(1L), eq(CUSTOMER_SERVICE_USER_ID), eq(OWNER_ID),
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("ticket"), eq(1L), eq(Set.of(CUSTOMER_SERVICE_USER_ID)), eq(OWNER_ID),
+                eq("补充材料"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("新建工单通知商家所有人、授权客服并去重排除发起人，站内与SSE接收人一致")
+    void createNotifiesAllPartiesOnceAndExcludesSender() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order(ORDER_ID, OWNER_ID, MERCHANT_ID));
+        Merchant merchant = merchant(MERCHANT_ID);
+        merchant.setUser_id_wsh(50L);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
+        when(merchantCustomerServiceService.getApprovedCsUserIds(MERCHANT_ID)).thenReturn(Set.of(40L, 50L));
+        doAnswer(invocation -> {
+            ((Ticket) invocation.getArgument(0)).setId_wsh(1L);
+            return 1;
+        }).when(ticketMapper).insert(any(Ticket.class));
+
+        service().create(OWNER_ID, requestForOrder());
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService, times(2)).create(captor.capture());
+        Set<Long> notified = new java.util.LinkedHashSet<>();
+        for (Notification notification : captor.getAllValues()) {
+            notified.add(notification.getUser_id_wsh());
+        }
+        assertEquals(Set.of(40L, 50L), notified);
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("ticket"), eq(1L), eq(Set.of(40L, 50L)), eq(OWNER_ID),
+                eq("Need help"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("追加留言通知发起人、商家所有人、授权客服与实际指派人并去重排除发送人")
+    void addMessageNotifiesAllPartiesOnceAndExcludesSender() {
+        Ticket ticket = merchantTicket(MERCHANT_ID);
+        ticket.setAssignee_id_wsh(60L);
+        when(ticketMapper.selectById(1L)).thenReturn(ticket);
+        Merchant merchant = merchant(MERCHANT_ID);
+        merchant.setUser_id_wsh(50L);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
+        when(merchantCustomerServiceService.getApprovedCsUserIds(MERCHANT_ID)).thenReturn(Set.of(40L, 50L, 60L));
+
+        service().addMessageForUser(1L, OWNER_ID, false, false, false, "补充材料", null);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService, times(3)).create(captor.capture());
+        Set<Long> notified = new java.util.LinkedHashSet<>();
+        for (Notification notification : captor.getAllValues()) {
+            notified.add(notification.getUser_id_wsh());
+        }
+        assertEquals(Set.of(40L, 50L, 60L), notified);
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("ticket"), eq(1L), eq(Set.of(40L, 50L, 60L)), eq(OWNER_ID),
                 eq("补充材料"), isNull(), any());
     }
 

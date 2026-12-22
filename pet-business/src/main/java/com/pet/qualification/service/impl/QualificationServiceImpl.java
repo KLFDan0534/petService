@@ -19,7 +19,7 @@ public class QualificationServiceImpl implements QualificationService {
 
     /**
      * 创建一条待审核的资质记录。若未提供文件地址则返回 null。
-     * 根据资质类型设置默认标题，默认可见性为 masked_public（脱敏公开）。
+     * 根据资质类型设置默认标题，默认可见性为 masked_public。
      *
      * @param ownerType 归属方类型
      * @param ownerId   归属方 ID
@@ -53,7 +53,7 @@ public class QualificationServiceImpl implements QualificationService {
         q.setStatus_wsh(STATUS_PENDING);
         q.setVisibility_wsh(VISIBILITY_MASKED_PUBLIC);
         qualificationMapper.insert(q);
-        return toDTO(q, false);
+        return toDTO(q);
     }
 
     /**
@@ -62,7 +62,7 @@ public class QualificationServiceImpl implements QualificationService {
      *
      * @param ownerType  归属方类型
      * @param ownerId    归属方 ID
-     * @param publicView 为 true 时对公开展示的文件地址做脱敏
+     * @param publicView 公开页面只显示审核通过的资质
      * @return 资质 DTO 列表
      */
     @Override
@@ -73,9 +73,10 @@ public class QualificationServiceImpl implements QualificationService {
         return qualificationMapper.selectList(new LambdaQueryWrapper<Qualification>()
                 .eq(Qualification::getOwner_type_wsh, ownerType)
                 .eq(Qualification::getOwner_id_wsh, ownerId)
+                .eq(publicView, Qualification::getStatus_wsh, STATUS_APPROVED)
                 .orderByDesc(Qualification::getCreated_at_wsh))
             .stream()
-            .map(q -> toDTO(q, publicView))
+            .map(this::toDTO)
             .toList();
     }
 
@@ -91,7 +92,7 @@ public class QualificationServiceImpl implements QualificationService {
                     .eq(Qualification::getStatus_wsh, STATUS_PENDING)
                     .orderByDesc(Qualification::getCreated_at_wsh))
             .stream()
-            .map(q -> toDTO(q, false))
+            .map(this::toDTO)
             .toList();
     }
 
@@ -115,7 +116,7 @@ public class QualificationServiceImpl implements QualificationService {
         q.setStatus_wsh(STATUS_APPROVED);
         q.setReviewer_id_wsh(reviewerId);
         qualificationMapper.updateById(q);
-        return toDTO(q, false);
+        return toDTO(q);
     }
 
     /**
@@ -140,7 +141,7 @@ public class QualificationServiceImpl implements QualificationService {
         q.setReviewer_id_wsh(reviewerId);
         q.setReview_remark_wsh(remark);
         qualificationMapper.updateById(q);
-        return toDTO(q, false);
+        return toDTO(q);
     }
 
     /**
@@ -178,31 +179,12 @@ public class QualificationServiceImpl implements QualificationService {
             existing.setFile_url_wsh(fileUrl);
             existing.setSummary_wsh(summary);
             qualificationMapper.updateById(existing);
-            return toDTO(existing, false);
+            return toDTO(existing);
         }
-        Qualification q = new Qualification();
-        q.setOwner_type_wsh(ownerType);
-        q.setOwner_id_wsh(ownerId);
-        q.setUser_id_wsh(userId);
-        q.setQual_type_wsh(qualType);
-        q.setTitle_wsh(StringUtils.hasText(title) ? title : defaultTitle(qualType));
-        q.setFile_url_wsh(fileUrl);
-        q.setSummary_wsh(summary);
-        q.setStatus_wsh(STATUS_PENDING);
-        q.setVisibility_wsh(VISIBILITY_MASKED_PUBLIC);
-        qualificationMapper.insert(q);
-        return toDTO(q, false);
+        return createPending(ownerType, ownerId, userId, qualType, title, fileUrl, summary);
     }
 
-    /**
-     * 【资质实体转DTO】按可见性参数决定是否脱敏文件地址
-     *
-     * 业务作用：统一把 Qualification 实体转换为对外 DTO，publicView 时对 file_url_wsh 调用 maskUrl。
-     * 业务规则：publicView=true 时文件地址走 maskUrl 处理。
-     * 异常情况：入参为 null 时抛 NullPointerException，未判空。
-     * 注意事项：DTO 中不含审核人、审核备注与驳回原因，后台审核页无法从该 DTO 读取审核意见。
-     */
-    private QualificationDTO toDTO(Qualification q, boolean publicView) {
+    private QualificationDTO toDTO(Qualification q) {
         QualificationDTO dto = new QualificationDTO();
         dto.setId_wsh(q.getId_wsh());
         dto.setOwner_type_wsh(q.getOwner_type_wsh());
@@ -210,8 +192,7 @@ public class QualificationServiceImpl implements QualificationService {
         dto.setUser_id_wsh(q.getUser_id_wsh());
         dto.setQual_type_wsh(q.getQual_type_wsh());
         dto.setTitle_wsh(q.getTitle_wsh());
-        // 公开视图走脱敏，内部视图返回原地址
-        dto.setFile_url_wsh(publicView ? maskUrl(q.getFile_url_wsh()) : q.getFile_url_wsh());
+        dto.setFile_url_wsh(q.getFile_url_wsh());
         dto.setSummary_wsh(q.getSummary_wsh());
         dto.setStatus_wsh(q.getStatus_wsh());
         dto.setVisibility_wsh(q.getVisibility_wsh());
@@ -235,20 +216,5 @@ public class QualificationServiceImpl implements QualificationService {
             return "看护资质";
         }
         return "资质证明";
-    }
-
-    /**
-     * 【脱敏文件地址】对公开视图下的资质文件地址做处理
-     *
-     * 业务作用：名义上用于公开视图隐藏原始文件地址。
-     * 数据处理：空值原样返回，非空值也原样返回（当前实现未做任何脱敏）。
-     * 业务规则：无实际脱敏规则。
-     * 注意事项：方法名为 maskUrl 但实现直接返回原地址，公开接口实际上会暴露资质原图 URL，与 visibility_wsh=masked_public 的语义不一致，属待实现/遗留问题。
-     */
-    private String maskUrl(String fileUrl) {
-        if (!StringUtils.hasText(fileUrl)) {
-            return fileUrl;
-        }
-        return fileUrl;
     }
 }

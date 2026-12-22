@@ -18,12 +18,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 资质实体，映射 qualification_wsh 表，保存商家或看护者上传的证照/资质文件
  * （如营业执照、看护者证书）及其审核信息。
  * <p>
- * 审核生命周期为 pending → approved / rejected；可见范围决定对外展示时是否脱敏文件 URL。
+ * 审核生命周期为 pending → approved / rejected；公开展示已通过的原件。
  * <p>
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
  * 字段由服务端经本映射写入，客户端可传性以请求 DTO 与 Service 覆盖逻辑为准。
- * 已知缺口：visibility_wsh 约定 masked_public 脱敏，但 QualificationServiceImpl.maskUrl
- * 实际直接返回原 URL；审核状态等取值由私有常量/字面量维护，数据库无 CHECK（来源：04-status §8）。
  */
 @Getter
 @Setter
@@ -85,7 +83,6 @@ public class Qualification {
     /**
      * 资质文件URL：上传后的文件访问地址。
      * 约束：FREE（DB varchar(1000) 可空、无 CHECK）；由文件上传流程回填，客户端不应直接指定；
-     * 对外展示时按 visibility_wsh 决定是否脱敏，但当前 maskUrl 实现直接返回原地址（已知缺口）。
      */
     @Schema(description = "文件URL")
     private String file_url_wsh;
@@ -109,7 +106,7 @@ public class Qualification {
     private String status_wsh;
 
     /**
-     * 可见范围：决定文件 URL 对外展示时是否脱敏。
+     * 可见范围标记。
      * 约束：HARD（DB varchar(20) NOT NULL DEFAULT 'masked_public'，无 CHECK）。
      * 合法值：DDL 注释 private/masked_public/public；Service 创建时固定写 masked_public
      * （来源：QualificationService.VISIBILITY_MASKED_PUBLIC），其他取值是否有写入路径 UNKNOWN，待确认。

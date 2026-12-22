@@ -23,19 +23,29 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 【业务模块】评价管理（实现）
- * 业务作用：提供用户评价和商家回复的完整业务逻辑。
- * 支持三种评价目标类型：merchant（商家）、keeper（照看者）、service（服务）。
- * 评价后商家或照看者可进行回复。
+ * 业务作用：提供用户对服务和照护者的评价及回复逻辑，商家评分由旗下服务评价汇总。
+ * 支持两种评价目标类型：service（服务）、keeper（照护者）。
  */
 @Service
 @Slf4j
 public class RatingServiceImpl implements RatingService {
+
+    private static final String TARGET_SERVICE = "service";
+    private static final String TARGET_KEEPER = "keeper";
+    private static final String TARGET_MERCHANT = "merchant";
+    private static final BigDecimal DEFAULT_RATING = new BigDecimal("5.00");
 
     private final RatingMapper ratingMapper;
     private final OrderMapper orderMapper;
@@ -43,7 +53,7 @@ public class RatingServiceImpl implements RatingService {
     private final KeeperMapper keeperMapper;
     private final ServiceItemMapper serviceItemMapper;
 
-        public RatingServiceImpl(RatingMapper ratingMapper,
+    public RatingServiceImpl(RatingMapper ratingMapper,
                              OrderMapper orderMapper,
                              MerchantMapper merchantMapper,
                              KeeperMapper keeperMapper,
@@ -56,91 +66,102 @@ public class RatingServiceImpl implements RatingService {
     }
 
     /**
-     * 按目标查询评价列表（实现）
-     *
-     * 业务作用：根据目标对象 ID 和类型查询评价列表。
+     * 按目标查询评价列表。
+     * merchant 作为只读汇总入口，返回该商家旗下所有服务的评价；历史商家评价不再展示。
      */
     @Override
     public List<RatingDTO> getRatingsByTarget(Long targetId, String targetType) {
         log.info("调用 getRatingsByTarget()");
-        return toDTOList(ratingMapper.selectList(
-                new LambdaQueryWrapper<Rating>()
-                        .eq(Rating::getTarget_id_wsh, targetId)
-                        .eq(Rating::getTarget_type_wsh, targetType)
-                        .orderByDesc(Rating::getCreated_at_wsh)));
-    }
-
-    /**
-     * 业务作用：返回当前用户针对指定订单提交的评价列表。
-     * 业务规则：orderId 为空时直接返回空列表，不查库。
-     * 注意事项：一个订单可能有 merchant/keeper/service 多条不同维度的评价，因此返回的是列表而非单条。
-     */
-    @Override
-    public List<RatingDTO> getMyRatingsByOrder(Long userId, Long orderId) {
-        log.info("调用 getMyRatingsByOrder()");
-        if (orderId == null) {
+        if (targetId == null || targetType == null || targetType.isBlank()) {
+            return List.of();
+        }
+        String type = targetType.trim().toLowerCase(Locale.ROOT);
+        if (TARGET_MERCHANT.equals(type)) {
+            List<ServiceItem> services = serviceItemMapper.selectList(
+                    new LambdaQueryWrapper<ServiceItem>()
+                            .select(ServiceItem::getId_wsh)
+                            .eq(ServiceItem::getMerchant_id_wsh, targetId));
+            if (services == null || services.isEmpty()) {
+                return List.of();
+            }
+            List<Long> serviceIds = services.stream()
+                    .map(ServiceItem::getId_wsh)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toList());
+            if (serviceIds.isEmpty()) {
+                return List.of();
+            }
+            return toDTOList(ratingMapper.selectList(
+                    new LambdaQueryWrapper<Rating>()
+                            .eq(Rating::getTarget_type_wsh, TARGET_SERVICE)
+                            .in(Rating::getTarget_id_wsh, serviceIds)
+                            .orderByDesc(Rating::getCreated_at_wsh)));
+        }
+        if (!TARGET_SERVICE.equals(type) && !TARGET_KEEPER.equals(type)) {
             return List.of();
         }
         return toDTOList(ratingMapper.selectList(
                 new LambdaQueryWrapper<Rating>()
-                        .eq(Rating::getOrder_id_wsh, orderId)
-                        .eq(Rating::getUser_id_wsh, userId)));
+                        .eq(Rating::getTarget_id_wsh, targetId)
+                        .eq(Rating::getTarget_type_wsh, type)
+                        .orderByDesc(Rating::getCreated_at_wsh)));
     }
 
     /**
-     * 创建评价（实现）
-     *
-     * 业务作用：用户为指定订单或服务创建评价。
-     * 业务规则：
-     * - service 类型允许不带订单ID，自动归属到当前用户最近一次使用该服务的已完成订单；
-     * - 评分 1-5；
-     * - 评价目标必须与订单归属一致（merchant/keeper/service 分别对应订单的 merchant/keeper/service）；
-     * - 同一订单同一维度（order_id + user_id + target_type）仅允许一条评价；
-     * - 订单必须属于当前用户，禁止利用他人订单刷评。
-     * 异常情况：目标为空抛异常；评分越界抛异常；订单未完成抛异常；订单不属于当前用户抛异常； 目标与订单归属不一致抛异常；重复评价抛异常。
-     * 注意事项：@Transactional 保证事务一致性。
+     * 业务作用：返回当前用户提交的服务/照护者评价列表。
+     * 业务规则：orderId 为空时返回本人全部评价，仅限当前用户本人。
+     */
+    @Override
+    public List<RatingDTO> getMyRatingsByOrder(Long userId, Long orderId) {
+        log.info("调用 getMyRatingsByOrder()");
+        LambdaQueryWrapper<Rating> query = new LambdaQueryWrapper<Rating>()
+                .eq(Rating::getUser_id_wsh, userId)
+                .in(Rating::getTarget_type_wsh, List.of(TARGET_SERVICE, TARGET_KEEPER));
+        if (orderId != null) {
+            query.eq(Rating::getOrder_id_wsh, orderId);
+        }
+        query.orderByDesc(Rating::getCreated_at_wsh);
+        return toDTOList(ratingMapper.selectList(query));
+    }
+    /**
+     * 创建评价。
+     * service/keeper 可评价；merchant 已取消。创建后刷新照护者评分，服务评价同时刷新所属商家评分。
      */
     @Transactional
     @Override
     @CacheEvict(cacheNames = {"service-item-page"}, allEntries = true)
     public RatingDTO createRating(Long userId, RatingCreateRequestDTO request) {
         log.info("调用 createRating()");
-        Rating rating = new Rating();
-        rating.setTarget_id_wsh(request.getTarget_id_wsh());
-        rating.setTarget_type_wsh(request.getTarget_type_wsh());
-        rating.setScore_wsh(request.getScore_wsh());
-        rating.setContent_wsh(request.getContent_wsh());
-        rating.setImages_wsh(request.getImages_wsh());
-        if (rating.getTarget_id_wsh() == null || rating.getTarget_type_wsh() == null || rating.getTarget_type_wsh().isBlank()) {
-            throw new BusinessException("评价目标不能为空");
+        if (request == null) {
+            throw new BusinessException(400, "评价信息不能为空");
         }
-        if (rating.getScore_wsh() == null || rating.getScore_wsh() < 1 || rating.getScore_wsh() > 5) {
-            throw new BusinessException("评分必须在 1-5 之间");
+        String targetType = normalizeTargetType(request.getTarget_type_wsh());
+        if (request.getTarget_id_wsh() == null) {
+            throw new BusinessException(400, "评价目标不能为空");
+        }
+        if (request.getScore_wsh() == null || request.getScore_wsh() < 1 || request.getScore_wsh() > 5) {
+            throw new BusinessException(400, "评分必须在 1-5 之间");
         }
 
         PetOrder order;
-        // 服务评价未传订单时自动找最近已完成单
-        if ("service".equalsIgnoreCase(rating.getTarget_type_wsh())) {
-            rating.setTarget_type_wsh("service");
-            if (request.getOrder_id_wsh() == null) {
-                order = orderMapper.selectOne(new LambdaQueryWrapper<PetOrder>()
-                        .eq(PetOrder::getService_id_wsh, rating.getTarget_id_wsh())
-                        .eq(PetOrder::getOwner_id_wsh, userId)
-                        .eq(PetOrder::getStatus_wsh, OrderStatus.COMPLETED)
-                        .orderByDesc(PetOrder::getCreated_at_wsh));
-                if (order == null) {
-                    throw new BusinessException(400, BookingErrorCode.ORDER_NOT_COMPLETED, "订单未完成，无法评价");
-                }
-            } else {
-                order = orderMapper.selectById(request.getOrder_id_wsh());
-                if (order == null) {
-                    throw new BusinessException("订单不存在");
-                }
+        if (TARGET_SERVICE.equals(targetType) && request.getOrder_id_wsh() == null) {
+            List<PetOrder> completedOrders = orderMapper.selectList(new LambdaQueryWrapper<PetOrder>()
+                    .eq(PetOrder::getService_id_wsh, request.getTarget_id_wsh())
+                    .eq(PetOrder::getOwner_id_wsh, userId)
+                    .eq(PetOrder::getStatus_wsh, OrderStatus.COMPLETED)
+                    .orderByDesc(PetOrder::getCreated_at_wsh)
+                    .last("LIMIT 1"));
+            order = completedOrders == null || completedOrders.isEmpty() ? null : completedOrders.get(0);
+            if (order == null) {
+                throw new BusinessException(400, BookingErrorCode.ORDER_NOT_COMPLETED, "订单未完成，无法评价");
             }
         } else {
+            if (request.getOrder_id_wsh() == null) {
+                throw new BusinessException(400, "订单不能为空");
+            }
             order = orderMapper.selectById(request.getOrder_id_wsh());
             if (order == null) {
-                throw new BusinessException("订单不存在");
+                throw new BusinessException(404, "订单不存在");
             }
         }
 
@@ -148,62 +169,109 @@ public class RatingServiceImpl implements RatingService {
         if (!OrderStatus.COMPLETED.equals(order.getStatus_wsh())) {
             throw new BusinessException(400, BookingErrorCode.ORDER_NOT_COMPLETED, "订单未完成，无法评价");
         }
-        if (!Long.valueOf(userId).equals(order.getOwner_id_wsh())) {
+        if (!Objects.equals(userId, order.getOwner_id_wsh())) {
             throw new BusinessException(400, BookingErrorCode.RATING_TARGET_MISMATCH,
                     "订单不属于当前用户，禁止评价他人订单");
         }
-        assertTargetBelongsOrder(rating.getTarget_id_wsh(), rating.getTarget_type_wsh(), order);
+        assertTargetBelongsOrder(request.getTarget_id_wsh(), targetType, order);
 
         // 同一订单同一维度只能评一次
         Long count = ratingMapper.selectCount(
                 new LambdaQueryWrapper<Rating>()
                         .eq(Rating::getOrder_id_wsh, order.getId_wsh())
                         .eq(Rating::getUser_id_wsh, userId)
-                        .eq(Rating::getTarget_type_wsh, rating.getTarget_type_wsh()));
-        if (count > 0) {
+                        .eq(Rating::getTarget_type_wsh, targetType));
+        if (count != null && count > 0) {
             throw new BusinessException(400, BookingErrorCode.RATING_ALREADY_EXISTS, "已评价过该订单的该维度");
         }
 
+        Rating rating = new Rating();
         rating.setOrder_id_wsh(order.getId_wsh());
         rating.setUser_id_wsh(userId);
+        rating.setTarget_id_wsh(request.getTarget_id_wsh());
+        rating.setTarget_type_wsh(targetType);
+        rating.setScore_wsh(request.getScore_wsh());
+        rating.setContent_wsh(request.getContent_wsh());
+        rating.setImages_wsh(request.getImages_wsh());
         try {
             ratingMapper.insert(rating);
         } catch (DuplicateKeyException e) {
             throw new BusinessException(400, BookingErrorCode.RATING_ALREADY_EXISTS,
                     "已评价过该订单的该维度");
         }
+        refreshTargetScore(rating.getTarget_id_wsh(), targetType);
         return toDTO(rating);
+    }
+
+    private String normalizeTargetType(String targetType) {
+        if (targetType == null || targetType.isBlank()) {
+            throw new BusinessException(400, "评价目标不能为空");
+        }
+        String normalized = targetType.trim().toLowerCase(Locale.ROOT);
+        if (TARGET_MERCHANT.equals(normalized)) {
+            throw new BusinessException(400, "商家评价已取消，请评价具体服务");
+        }
+        if (!TARGET_SERVICE.equals(normalized) && !TARGET_KEEPER.equals(normalized)) {
+            throw new BusinessException(400, "不支持的评价目标类型");
+        }
+        return normalized;
     }
 
     /**
      * 校验评价目标与订单的实际归属一致（防止对订单无关对象刷评）。
-     *
-     * @param targetId   评价目标ID
-     * @param targetType 评价目标类型 merchant/keeper/service
-     * @param order      已完成且属于当前用户的订单
-     * @throws BusinessException 目标与订单归属不一致时抛出 RATING_TARGET_MISMATCH
      */
     private void assertTargetBelongsOrder(Long targetId, String targetType, PetOrder order) {
-        boolean matched;
-        // 目标必须与订单上的归属一致
-        switch (targetType) {
-            case "merchant" -> matched = order.getMerchant_id_wsh().equals(targetId);
-            case "keeper" -> matched = order.getKeeper_id_wsh().equals(targetId);
-            case "service" -> matched = order.getService_id_wsh().equals(targetId);
-            default -> throw new BusinessException("不支持的评价目标类型");
-        }
+        boolean matched = switch (targetType) {
+            case TARGET_KEEPER -> order.getKeeper_id_wsh() != null
+                    && Objects.equals(order.getKeeper_id_wsh(), targetId);
+            case TARGET_SERVICE -> Objects.equals(order.getService_id_wsh(), targetId);
+            default -> throw new BusinessException(400, "不支持的评价目标类型");
+        };
         if (!matched) {
             throw new BusinessException(400, BookingErrorCode.RATING_TARGET_MISMATCH, "评价目标与订单不一致");
         }
     }
 
     /**
-     * 回复评价（实现）
-     *
-     * 业务作用：商家或照看者回复一条评价。
-     * 业务规则：商家只能回复 merchant 类型且归属自己商家的评价；照看者只能回复 keeper 类型且属于自己的评价。
-     * 异常情况：评价不存在抛异常；无权回复抛 BusinessException(403)。
-     * 注意事项：@Transactional 保证事务一致性。
+     * 刷新被评价对象的评分：照护者按本人评价聚合，商家按旗下服务评价聚合。
+     */
+    private void refreshTargetScore(Long targetId, String targetType) {
+        if (TARGET_KEEPER.equals(targetType)) {
+            List<Map<String, Object>> rows = ratingMapper.aggregateByTargets(TARGET_KEEPER, Set.of(targetId));
+            BigDecimal avg = averageScore(rows);
+            Keeper keeper = new Keeper();
+            keeper.setId_wsh(targetId);
+            keeper.setRating_wsh(avg);
+            keeperMapper.updateById(keeper);
+        } else if (TARGET_SERVICE.equals(targetType)) {
+            ServiceItem service = serviceItemMapper.selectById(targetId);
+            if (service == null || service.getMerchant_id_wsh() == null) {
+                return;
+            }
+            List<Map<String, Object>> rows = ratingMapper.aggregateMerchantByServices(
+                    Set.of(service.getMerchant_id_wsh()));
+            BigDecimal avg = averageScore(rows);
+            Merchant merchant = new Merchant();
+            merchant.setId_wsh(service.getMerchant_id_wsh());
+            merchant.setRating_wsh(avg);
+            merchantMapper.updateById(merchant);
+        }
+    }
+
+    private BigDecimal averageScore(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return DEFAULT_RATING;
+        }
+        Object value = rows.get(0).get("avgScore");
+        if (value == null) {
+            return DEFAULT_RATING;
+        }
+        return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 回复评价。
+     * 商家可回复自己旗下服务的评价，照护者可回复自己的评价；历史商家评价不再允许回复。
      */
     @Transactional
     @Override
@@ -211,28 +279,28 @@ public class RatingServiceImpl implements RatingService {
         log.info("调用 replyRating()");
         Rating rating = ratingMapper.selectById(id);
         if (rating == null) {
-            throw new BusinessException("评价记录不存在");
+            throw new BusinessException(404, "评价记录不存在");
         }
-        // 按评价类型校验回复人归属
-        if ("merchant".equals(rating.getTarget_type_wsh())) {
-            Merchant merchant = merchantMapper.selectOne(
-                    new LambdaQueryWrapper<Merchant>().eq(Merchant::getUser_id_wsh, userId));
-            if (merchant == null || !merchant.getId_wsh().equals(rating.getTarget_id_wsh())) {
-                throw new BusinessException(403, "无权回复该评价");
-            }
-        } else if ("keeper".equals(rating.getTarget_type_wsh())) {
+        String type = rating.getTarget_type_wsh() == null
+                ? "" : rating.getTarget_type_wsh().trim().toLowerCase(Locale.ROOT);
+        if (TARGET_MERCHANT.equals(type)) {
+            throw new BusinessException(400, "历史商家评价不支持回复");
+        } else if (TARGET_KEEPER.equals(type)) {
             Keeper keeper = keeperMapper.selectOne(
                     new LambdaQueryWrapper<Keeper>().eq(Keeper::getUser_id_wsh, userId));
-            if (keeper == null || !keeper.getId_wsh().equals(rating.getTarget_id_wsh())) {
+            if (keeper == null || !Objects.equals(keeper.getId_wsh(), rating.getTarget_id_wsh())) {
                 throw new BusinessException(403, "无权回复该评价");
             }
-        } else if ("service".equals(rating.getTarget_type_wsh())) {
+        } else if (TARGET_SERVICE.equals(type)) {
             Merchant merchant = merchantMapper.selectOne(
                     new LambdaQueryWrapper<Merchant>().eq(Merchant::getUser_id_wsh, userId));
             ServiceItem service = serviceItemMapper.selectById(rating.getTarget_id_wsh());
-            if (merchant == null || service == null || !merchant.getId_wsh().equals(service.getMerchant_id_wsh())) {
+            if (merchant == null || service == null
+                    || !Objects.equals(merchant.getId_wsh(), service.getMerchant_id_wsh())) {
                 throw new BusinessException(403, "无权回复该评价");
             }
+        } else {
+            throw new BusinessException(400, "不支持的评价目标类型");
         }
         rating.setReply_wsh(reply);
         rating.setReply_at_wsh(LocalDateTime.now());
@@ -240,12 +308,6 @@ public class RatingServiceImpl implements RatingService {
         return toDTO(rating);
     }
 
-    /**
-     * 评价实体转DTO
-     *
-     * 业务作用：将评价实体转换为DTO。
-     * 业务规则：入参为null时返回null。
-     */
     private RatingDTO toDTO(Rating rating) {
         if (rating == null) return null;
         RatingDTO dto = new RatingDTO();
@@ -263,11 +325,6 @@ public class RatingServiceImpl implements RatingService {
         return dto;
     }
 
-    /**
-     * 业务作用：批量把 Rating 列表转换为 RatingDTO 列表。
-     * 数据处理：入参为 null 时返回空列表，否则逐条转换。
-     * 注意事项：不补全用户昵称与头像等展示信息。
-     */
     private List<RatingDTO> toDTOList(List<Rating> list) {
         if (list == null) return List.of();
         return list.stream().map(this::toDTO).collect(Collectors.toList());

@@ -4,7 +4,7 @@
       <div class="sidebar-logo">管理后台</div>
       <div class="sidebar-user">
         <div class="sidebar-avatar" @click="goProfile" title="个人中心">
-          <img v-if="avatarUrl" :src="avatarUrl" alt="avatar">
+          <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
           <span v-else>{{ userInitial }}</span>
         </div>
         <div class="sidebar-user-info">
@@ -50,7 +50,7 @@
           <ThemeToggle />
           <MessageIndicator />
           <div class="user-avatar" @click="goProfile" title="个人中心">
-            <img v-if="avatarUrl" :src="avatarUrl" alt="avatar">
+            <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
             <span v-else>{{ userInitial }}</span>
           </div>
         </div>
@@ -63,7 +63,8 @@
 </template>
 
 <script setup>
-import { computed, reactive, onMounted } from 'vue'
+import { useAvatar } from '@/composables/useAvatar'
+import { computed, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { resetDynamicRoutes } from '@/router'
@@ -76,7 +77,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // 头像地址和名字首字母，没上传头像就先用首字母顶着
-const avatarUrl = computed(() => authStore.user?.avatar_wsh || '')
+const { avatarUrl, avatarFailed } = useAvatar(() => authStore.user?.avatar_wsh || '')
 const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?')[0])
 
 // 路由名是英文的，这里翻成中文给顶栏当标题用
@@ -194,17 +195,11 @@ const isAdmin = computed(() => authStore.isAdmin)
 const isCs = computed(() => authStore.isCs)
 const navItems = computed(() => isCs.value && !isAdmin.value ? csNavItems : navGroups)
 
-// 记住每个分组展开没展开，默认都收起来
-const expandedGroups = reactive({
-  '总览': false,
-  '用户与权限': false,
-  '商家与宠物': false,
-  '订单与财务': false,
-  '客服与审核': false,
-  '内容与运营': false,
-  '数据管理': false,
-  '系统': false,
-})
+const expandedGroups = reactive({})
+watch(() => route.path, path => {
+  const group = navGroups.find(group => group.items.some(item => item.route === path))
+  if (group) expandedGroups[group.label] = true
+}, { immediate: true })
 
 // 点分组标题，把这一组收起来或展开
 function toggleGroup(label) {
@@ -215,7 +210,7 @@ function toggleGroup(label) {
 onMounted(async () => {
   try {
     const r = await getCurrentUser()
-    if (r.code === 200 && r.data) {
+    if (r.code === 200 && r.data && 'avatar_wsh' in r.data) {
       const url = r.data.avatar_wsh || ''
       if (authStore.user) {
         // 顺手写回本地，刷新页面时头像不会又变回旧的
@@ -288,7 +283,7 @@ async function logout() {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--ref-brand-deep);
   display: flex;
   align-items: center;
   justify-content: center;

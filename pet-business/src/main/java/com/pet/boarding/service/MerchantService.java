@@ -114,6 +114,11 @@ public interface MerchantService {
     MerchantDTO toDTO(Merchant entity);
 
     /**
+     * 业务作用：批量转换为商家DTO，统一聚合旗下服务评分，避免循环逐条查询。
+     */
+    List<MerchantDTO> toDTOList(List<Merchant> entities);
+
+    /**
      * 业务作用：平台管理员审核通过商家的入驻申请，使其具备营业资格。
      * 业务规则：审核通过后店铺自动进入自动模式；触发店铺状态刷新以决定当前是否开门。
      * 异常情况：商家不存在时抛出 BusinessException。

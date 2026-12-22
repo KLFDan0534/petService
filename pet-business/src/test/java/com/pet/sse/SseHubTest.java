@@ -283,6 +283,25 @@ class SseHubTest {
     // ---------- 并发 ----------
 
     @Test
+    void channelConnections_areTrackedPerChannelAndCleanedOnCompletion() {
+        SseEmitter chat = hub.connect(1L, "chat");
+        hub.connect(1L, "notification");
+        hub.connect(2L, "notification");
+
+        assertTrue(hub.isConnected(1L, "chat"));
+        assertTrue(hub.isConnected(1L, "notification"));
+        assertTrue(hub.isConnected(1L, null));
+        assertEquals(false, hub.isConnected(2L, "chat"));
+
+        SseTestSupport.fireCompletion(chat);
+
+        assertEquals(false, hub.isConnected(1L, "chat"));
+        assertTrue(hub.isConnected(1L, "notification"));
+        assertTrue(hub.isConnected(1L, null));
+        assertTrue(hub.isConnected(2L, "notification"));
+    }
+
+    @Test
     void concurrentConnectSendHeartbeatAndCleanup_keepsContainerConsistent() throws Exception {
         final int threads = 6;
         final int perThread = 40;

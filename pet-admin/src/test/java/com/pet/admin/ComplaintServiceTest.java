@@ -23,6 +23,7 @@ import com.pet.customer.service.IssueNotifier;
 import com.pet.customer.service.MerchantCustomerServiceService;
 import com.pet.customer.service.impl.ComplaintServiceImpl;
 import com.pet.mq.MessageSender;
+import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
@@ -52,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -93,7 +95,8 @@ class ComplaintServiceTest {
     @BeforeEach
     void setUp() {
         issueAccess = new IssueAccess(merchantMapper, merchantCustomerServiceService);
-        issueNotifier = new IssueNotifier(notificationService, merchantCustomerServiceService);
+        issueNotifier = new IssueNotifier(notificationService, merchantCustomerServiceService,
+                merchantMapper, chatEventBroadcaster);
         // CAS 更新默认成功；个别用例会覆盖成 0 模拟并发
         lenient().when(complaintMapper.casUpdateStatus(anyLong(), anyString(), anyString(), any())).thenReturn(1);
     }
@@ -319,9 +322,88 @@ class ComplaintServiceTest {
         verify(complaintMessageMapper).insert(captor.capture());
         assertEquals(OWNER_ID, captor.getValue().getFrom_user_id_wsh());
         verify(notificationService, times(1)).create(any());
-        verify(chatEventBroadcaster).broadcastThreadMessage(
-                eq("complaint"), eq(1L), eq(CUSTOMER_SERVICE_USER_ID), eq(OWNER_ID),
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("complaint"), eq(1L), eq(Set.of(CUSTOMER_SERVICE_USER_ID)), eq(OWNER_ID),
                 eq("补充说明"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("新建投诉通知商家所有人、授权客服并去重排除投诉人，站内与SSE接收人一致")
+    void createNotifiesAllPartiesOnceAndExcludesSender() {
+        PetOrder order = order(ORDER_ID, OWNER_ID);
+        order.setMerchant_id_wsh(MERCHANT_ID);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
+        Merchant merchant = merchant(MERCHANT_ID);
+        merchant.setUser_id_wsh(50L);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
+        when(merchantCustomerServiceService.getApprovedCsUserIds(MERCHANT_ID)).thenReturn(Set.of(40L, 50L));
+        doAnswer(invocation -> {
+            ((Complaint) invocation.getArgument(0)).setId_wsh(1L);
+            return 1;
+        }).when(complaintMapper).insert(any(Complaint.class));
+
+        service().create(requestForOrder(), OWNER_ID);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService, times(2)).create(captor.capture());
+        Set<Long> notified = new java.util.LinkedHashSet<>();
+        for (Notification notification : captor.getAllValues()) {
+            notified.add(notification.getUser_id_wsh());
+        }
+        assertEquals(Set.of(40L, 50L), notified);
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("complaint"), eq(1L), eq(Set.of(40L, 50L)), eq(OWNER_ID),
+                eq("Service issue"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("投诉人追加留言通知商家所有人、授权客服并去重排除发送人")
+    void ownerMessageNotifiesAllPartiesOnceAndExcludesSender() {
+        when(complaintMapper.selectById(1L)).thenReturn(merchantComplaint(MERCHANT_ID));
+        Merchant merchant = merchant(MERCHANT_ID);
+        merchant.setUser_id_wsh(50L);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
+        when(merchantCustomerServiceService.getApprovedCsUserIds(MERCHANT_ID)).thenReturn(Set.of(40L, 50L));
+        when(userMapper.selectById(OWNER_ID)).thenReturn(user(OWNER_ID, "owner"));
+
+        service().sendMessage(1L, OWNER_ID, "补充说明", null, false, false, false);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService, times(2)).create(captor.capture());
+        Set<Long> notified = new java.util.LinkedHashSet<>();
+        for (Notification notification : captor.getAllValues()) {
+            notified.add(notification.getUser_id_wsh());
+        }
+        assertEquals(Set.of(40L, 50L), notified);
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("complaint"), eq(1L), eq(Set.of(40L, 50L)), eq(OWNER_ID),
+                eq("补充说明"), isNull(), any());
+    }
+
+    @Test
+    @DisplayName("客服回复投诉时通知投诉人、商家所有人并排除发送客服")
+    void staffMessageNotifiesOwnerAndMerchantOwnerOnce() {
+        when(complaintMapper.selectById(1L)).thenReturn(merchantComplaint(MERCHANT_ID));
+        when(merchantCustomerServiceService.getApprovedMerchantIds(CUSTOMER_SERVICE_USER_ID))
+                .thenReturn(Set.of(MERCHANT_ID));
+        Merchant merchant = merchant(MERCHANT_ID);
+        merchant.setUser_id_wsh(50L);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
+        when(merchantCustomerServiceService.getApprovedCsUserIds(MERCHANT_ID)).thenReturn(Set.of(40L, 50L));
+        when(userMapper.selectById(CUSTOMER_SERVICE_USER_ID)).thenReturn(user(CUSTOMER_SERVICE_USER_ID, "cs"));
+
+        service().sendMessage(1L, CUSTOMER_SERVICE_USER_ID, "已为您处理", null, false, false, true);
+
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService, times(2)).create(captor.capture());
+        Set<Long> notified = new java.util.LinkedHashSet<>();
+        for (Notification notification : captor.getAllValues()) {
+            notified.add(notification.getUser_id_wsh());
+        }
+        assertEquals(Set.of(OWNER_ID, 50L), notified);
+        verify(chatEventBroadcaster).broadcastThreadMessageToRecipients(
+                eq("complaint"), eq(1L), eq(Set.of(OWNER_ID, 50L)), eq(CUSTOMER_SERVICE_USER_ID),
+                eq("已为您处理"), isNull(), any());
     }
 
     @Test

@@ -131,23 +131,6 @@
         </section>
 
         <section class="d-card">
-          <h2 class="d-card-title">商家评价 ({{ merchantRatings.length }})</h2>
-          <p v-if="merchantRatingsError" class="d-empty-line">商家评价加载失败</p>
-          <p v-else-if="merchantRatingsLoading" class="d-empty-line">加载中...</p>
-          <p v-else-if="merchantRatings.length === 0" class="d-empty-line">暂无商家评价</p>
-          <div v-else class="d-reviews">
-            <article v-for="r in merchantRatings" :key="r.id_wsh" class="d-review">
-              <header>
-                <span class="d-review-user">用户 #{{ r.user_id_wsh }}</span>
-                <span class="d-review-stars">★ {{ r.score_wsh }}</span>
-                <time>{{ formatDate(r.created_at_wsh) }}</time>
-              </header>
-              <p>{{ r.content_wsh }}</p>
-            </article>
-          </div>
-        </section>
-
-        <section class="d-card">
           <h2 class="d-card-title">用户评价 ({{ ratings.length }})</h2>
           <p v-if="ratingsError" class="d-empty-line">评价加载失败</p>
           <p v-else-if="ratings.length === 0" class="d-empty-line">暂无评价</p>
@@ -208,9 +191,6 @@ const bookButtonEl = ref(null)
 const mediaList = ref([])
 const activeIndex = ref(0)
 const ratings = ref([])
-const merchantRatings = ref([])
-const merchantRatingsLoading = ref(false)
-const merchantRatingsError = ref(false)
 const ratingsError = ref(false)
 const merchant = ref(null)
 const keepers = ref([])
@@ -275,7 +255,6 @@ async function loadDetail() {
       }
       if (detailRes.data.merchant_id_wsh) {
         loadProviderInfo(detailRes.data.merchant_id_wsh, seq)
-        loadMerchantRatings(detailRes.data.merchant_id_wsh, seq)
       }
     } else {
       service.value = null
@@ -299,27 +278,6 @@ async function loadDetail() {
   } finally {
     if (seq === requestSeq) {
       loading.value = false
-    }
-  }
-}
-
-async function loadMerchantRatings(merchantId, seq) {
-  merchantRatingsLoading.value = true
-  merchantRatingsError.value = false
-  try {
-    const res = await getRatings({ targetId: merchantId, targetType: 'merchant' })
-    if (seq !== requestSeq) return
-    if (res.code === 200) {
-      merchantRatings.value = res.data || []
-    } else {
-      merchantRatingsError.value = true
-    }
-  } catch {
-    if (seq !== requestSeq) return
-    merchantRatingsError.value = true
-  } finally {
-    if (seq === requestSeq) {
-      merchantRatingsLoading.value = false
     }
   }
 }

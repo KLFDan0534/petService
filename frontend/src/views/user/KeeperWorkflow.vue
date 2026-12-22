@@ -301,6 +301,7 @@
                     v-else
                     :key="selectedOrderId"
                     order-locked
+                    :can-write="['received', 'in_progress'].includes(selectedOrder.status_wsh)"
                     :orderId="selectedOrderId"
                     :myOrders="workspaceOrders"
                     :dailyStatus="dailyStatus"

@@ -153,7 +153,7 @@ class ServiceProductDetailTest {
         assertEquals(0, vo.getMedia_wsh().get(0).getSort_order_wsh());
 
         verify(ratingMapper).aggregateByTargets(eq("service"), anyCollection());
-        verify(ratingMapper, never()).aggregateByTargets(eq("merchant"), anyCollection());
+        verify(ratingMapper, never()).aggregateMerchantByServices(anyCollection());
     }
 
     /**
@@ -331,6 +331,6 @@ class ServiceProductDetailTest {
         verify(ratingMapper).aggregateByTargets(eq("service"), captor.capture());
         assertEquals(1, captor.getValue().size());
         assertTrue(captor.getValue().contains(301L));
-        verify(ratingMapper, never()).aggregateByTargets(eq("merchant"), anyCollection());
+        verify(ratingMapper, never()).aggregateMerchantByServices(anyCollection());
     }
 }

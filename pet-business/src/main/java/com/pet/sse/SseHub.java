@@ -34,6 +34,12 @@ public class SseHub {
     /** 用户ID → 该用户当前所有 SSE 连接（同一用户允许多端在线）。 */
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> emittersByUser = new ConcurrentHashMap<>();
 
+    /** 通道名 → 用户ID → 该通道下的连接；用于区分聊天在线与仅通知在线。 */
+    private final Map<String, Map<Long, CopyOnWriteArrayList<SseEmitter>>> emittersByChannel = new ConcurrentHashMap<>();
+
+    /** 连接所属通道，移除连接时同步清理通道索引。 */
+    private final Map<SseEmitter, String> channelByEmitter = new ConcurrentHashMap<>();
+
     /** 心跳间隔：30 秒。与前端 EventSource 默认重连行为配合，避免被代理按空闲超时断开。 */
     private static final long HEARTBEAT_FIXED_DELAY_MS = 30_000L;
 
@@ -50,8 +56,25 @@ public class SseHub {
      * @return 新建的 emitter
      */
     public SseEmitter connect(Long userId) {
+        return connect(userId, null);
+    }
+
+    /**
+     * 为用户建立一条带通道标识的 SSE 连接。
+     *
+     * @param userId  用户ID
+     * @param channel 通道名，可为空；非空时可通过 {@link #isConnected(Long, String)} 查询该通道在线状态
+     * @return 新建的 emitter
+     */
+    public SseEmitter connect(Long userId, String channel) {
         SseEmitter emitter = new SseEmitter(0L);
         emittersByUser.computeIfAbsent(userId, ignored -> new CopyOnWriteArrayList<>()).add(emitter);
+        if (channel != null && !channel.isBlank()) {
+            channelByEmitter.put(emitter, channel);
+            emittersByChannel.computeIfAbsent(channel, ignored -> new ConcurrentHashMap<>())
+                    .computeIfAbsent(userId, ignored -> new CopyOnWriteArrayList<>())
+                    .add(emitter);
+        }
         emitter.onCompletion(() -> remove(userId, emitter));
         emitter.onTimeout(() -> remove(userId, emitter));
         emitter.onError(ex -> remove(userId, emitter));
@@ -62,6 +85,29 @@ public class SseHub {
             remove(userId, emitter);
         }
         return emitter;
+    }
+
+    /**
+     * 查询用户在指定通道上是否存在活跃连接。
+     *
+     * @param userId  用户ID
+     * @param channel 通道名；为空时查询任意通道
+     * @return 存在活跃连接返回 true
+     */
+    public boolean isConnected(Long userId, String channel) {
+        if (userId == null) {
+            return false;
+        }
+        if (channel == null || channel.isBlank()) {
+            List<SseEmitter> emitters = emittersByUser.get(userId);
+            return emitters != null && !emitters.isEmpty();
+        }
+        Map<Long, CopyOnWriteArrayList<SseEmitter>> byUser = emittersByChannel.get(channel);
+        if (byUser == null) {
+            return false;
+        }
+        List<SseEmitter> emitters = byUser.get(userId);
+        return emitters != null && !emitters.isEmpty();
     }
 
     /**
@@ -142,6 +188,22 @@ public class SseHub {
      * 避免并发下误删其它线程刚创建的新列表。</p>
      */
     private void remove(Long userId, SseEmitter emitter) {
+        String channel = channelByEmitter.remove(emitter);
+        if (channel != null) {
+            Map<Long, CopyOnWriteArrayList<SseEmitter>> byUser = emittersByChannel.get(channel);
+            if (byUser != null) {
+                CopyOnWriteArrayList<SseEmitter> channelEmitters = byUser.get(userId);
+                if (channelEmitters != null) {
+                    channelEmitters.remove(emitter);
+                    if (channelEmitters.isEmpty()) {
+                        byUser.remove(userId, channelEmitters);
+                    }
+                }
+                if (byUser.isEmpty()) {
+                    emittersByChannel.remove(channel, byUser);
+                }
+            }
+        }
         CopyOnWriteArrayList<SseEmitter> emitters = emittersByUser.get(userId);
         if (emitters == null) {
             return;

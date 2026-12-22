@@ -8,6 +8,7 @@ import com.pet.operation.dto.FileRecordDTO;
 import com.pet.operation.entity.FileRecord;
 import com.pet.operation.service.FileRecordService;
 import com.pet.operation.service.impl.MinIoService;
+import com.pet.operation.service.impl.ProductImageValidator;
 import com.pet.security.JwtAuthenticationToken;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,6 +30,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 @RequestMapping("/api/files")
 @Tag(name = "【用户端】文件管理", description = "文件上传管理（用户文件上传/下载）")
 @Slf4j
+@lombok.RequiredArgsConstructor
 public class FileController {
 
     private final MinIoService minIoService;
@@ -36,13 +38,7 @@ public class FileController {
     private final ServiceMediaService serviceMediaService;
     private final MerchantScopeResolver merchantScopeResolver;
 
-        public FileController(MinIoService minIoService, FileRecordService fileRecordService,
-                          ServiceMediaService serviceMediaService, MerchantScopeResolver merchantScopeResolver) {
-        this.minIoService = minIoService;
-        this.fileRecordService = fileRecordService;
-        this.serviceMediaService = serviceMediaService;
-        this.merchantScopeResolver = merchantScopeResolver;
-    }
+    private final ProductImageValidator imageValidator;
 
     /**
      * 上传产品图片到MinIO存储并返回文件记录
@@ -95,12 +91,15 @@ public class FileController {
                                         @Parameter(description = "存储目录") @RequestParam String directory,
                                         @AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 upload()");
-        String objectName = minIoService.uploadFile(file, directory);
+        var image = "qualifications".equals(directory) ? imageValidator.validate(file) : null;
+        String objectName = image == null ? minIoService.uploadFile(file, directory)
+                : minIoService.uploadFile(file, directory, image.extension(), image.contentType());
         FileRecord record = new FileRecord();
         record.setOriginal_name_wsh(file.getOriginalFilename());
         record.setObject_name_wsh(objectName);
         record.setSize_wsh(file.getSize());
-        record.setContent_type_wsh(file.getContentType());
+        record.setContent_type_wsh(image == null ? file.getContentType() : image.contentType());
+        if (image != null) record.setPurpose_wsh("qualification");
         record.setUser_id_wsh(token.getUserId());
         fileRecordService.create(record);
         return Result.success(toDTO(record));

@@ -23,6 +23,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { normalizeMediaUrl } from '@/utils/media'
 import { Picture } from '@element-plus/icons-vue'
 
 const props = defineProps({
@@ -59,26 +60,6 @@ function handleError() {
   stage.value = 2
 }
 
-// 本地开发时图片地址是 http://localhost/minio/xxx，带域名访问会跨域
-// 所以这里只留路径部分，让浏览器按当前域名去取
-function normalizeMediaUrl(value) {
-  const rawUrl = String(value || '').trim()
-  if (!rawUrl || typeof window === 'undefined') return rawUrl
-
-  try {
-    const parsedUrl = new URL(rawUrl, window.location.origin)
-    const isLocalMinioUrl = ['localhost', '127.0.0.1'].includes(parsedUrl.hostname)
-      && parsedUrl.pathname.startsWith('/minio/')
-
-    if (isLocalMinioUrl) {
-      return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`
-    }
-  } catch (_) {
-    return rawUrl
-  }
-
-  return rawUrl
-}
 </script>
 
 <style scoped>

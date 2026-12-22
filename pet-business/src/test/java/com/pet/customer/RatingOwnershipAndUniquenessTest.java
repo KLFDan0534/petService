@@ -10,7 +10,6 @@ import com.pet.customer.service.impl.RatingServiceImpl;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.boarding.entity.Merchant;
-import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.ServiceItem;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -23,21 +22,25 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * U4 RED: 评价归属与唯一约束 —— 评价目标必须与订单的真实归属（商户/看护者/服务）一致，
- * 且同一订单同一维度（order_id + user_id + target_type）只允许一条评价。
- * 防止利用他人订单刷评、错评与并发重复评价。
+ * 评价归属、唯一约束、分维度评价与评分刷新。
  */
 @ExtendWith(MockitoExtension.class)
 class RatingOwnershipAndUniquenessTest {
@@ -61,20 +64,19 @@ class RatingOwnershipAndUniquenessTest {
         when(orderMapper.selectById(1L)).thenReturn(order);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.createRating(3L, request(1L, 11L, "merchant", 5)));
+                () -> service.createRating(3L, request(1L, 31L, "service", 5)));
 
         assertEquals(BookingErrorCode.RATING_TARGET_MISMATCH, ex.getErrorCode());
     }
 
     @Test
-    void merchantTargetMustMatchOrderMerchant() {
-        PetOrder order = order(1L, 2L, 11L, 21L, 31L);
-        when(orderMapper.selectById(1L)).thenReturn(order);
-
+    void rejectsMerchantAsRatingTarget() {
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.createRating(2L, request(1L, 12L, "merchant", 4)));
+                () -> service.createRating(2L, request(1L, 11L, "merchant", 5)));
 
-        assertEquals(BookingErrorCode.RATING_TARGET_MISMATCH, ex.getErrorCode());
+        assertEquals(400, ex.getCode());
+        verify(orderMapper, never()).selectById(any());
+        verify(ratingMapper, never()).insert(any(com.pet.customer.entity.Rating.class));
     }
 
     @Test
@@ -84,6 +86,17 @@ class RatingOwnershipAndUniquenessTest {
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.createRating(2L, request(1L, 22L, "keeper", 5)));
+
+        assertEquals(BookingErrorCode.RATING_TARGET_MISMATCH, ex.getErrorCode());
+    }
+
+    @Test
+    void keeperTargetRejectedWhenOrderHasNoKeeper() {
+        PetOrder order = order(1L, 2L, 11L, null, 31L);
+        when(orderMapper.selectById(1L)).thenReturn(order);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.createRating(2L, request(1L, 21L, "keeper", 5)));
 
         assertEquals(BookingErrorCode.RATING_TARGET_MISMATCH, ex.getErrorCode());
     }
@@ -106,27 +119,36 @@ class RatingOwnershipAndUniquenessTest {
         when(ratingMapper.selectCount(any())).thenReturn(1L);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.createRating(2L, request(1L, 11L, "merchant", 5)));
+                () -> service.createRating(2L, request(1L, 31L, "service", 5)));
 
         assertEquals(BookingErrorCode.RATING_ALREADY_EXISTS, ex.getErrorCode());
     }
 
     @Test
-    void sameOrderAllowsSeparateRatingPerDimension() {
+    void sameOrderAllowsSeparateServiceAndKeeperRatingsAndRefreshesScores() {
         PetOrder order = order(1L, 2L, 11L, 21L, 31L);
         when(orderMapper.selectById(1L)).thenReturn(order);
         when(ratingMapper.selectCount(any())).thenReturn(0L);
+        when(serviceItemMapper.selectById(31L)).thenReturn(serviceItem(31L, 11L));
+        when(ratingMapper.aggregateByTargets(eq("keeper"), anyCollection()))
+                .thenReturn(List.of(agg(21L, "4.5", 2L)));
+        when(ratingMapper.aggregateMerchantByServices(anyCollection()))
+                .thenReturn(List.of(agg(11L, "4.0", 3L)));
 
-        service.createRating(2L, request(1L, 11L, "merchant", 4));
+        service.createRating(2L, request(1L, 31L, "service", 4));
         service.createRating(2L, request(1L, 21L, "keeper", 5));
 
         verify(ratingMapper, times(2)).insert(any(com.pet.customer.entity.Rating.class));
+        verify(ratingMapper).aggregateByTargets(eq("keeper"), eq(java.util.Set.of(21L)));
+        verify(ratingMapper).aggregateMerchantByServices(eq(java.util.Set.of(11L)));
+        verify(keeperMapper).updateById(any(com.pet.boarding.entity.Keeper.class));
+        verify(merchantMapper).updateById(any(Merchant.class));
     }
 
     @Test
     void serviceRatingWithoutOrderResolvesBelongingCompletedOrder() {
         when(ratingMapper.selectCount(any())).thenReturn(0L);
-        when(orderMapper.selectOne(any())).thenReturn(order(9L, 2L, 11L, 21L, 31L));
+        when(orderMapper.selectList(any())).thenReturn(List.of(order(9L, 2L, 11L, 21L, 31L)));
 
         RatingDTO dto = service.createRating(2L, request(null, 31L, "service", 5));
 
@@ -149,7 +171,7 @@ class RatingOwnershipAndUniquenessTest {
                 .when(ratingMapper).insert(any(com.pet.customer.entity.Rating.class));
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.createRating(2L, request(1L, 11L, "merchant", 5)));
+                () -> service.createRating(2L, request(1L, 31L, "service", 5)));
 
         assertEquals(BookingErrorCode.RATING_ALREADY_EXISTS, ex.getErrorCode());
     }
@@ -180,22 +202,54 @@ class RatingOwnershipAndUniquenessTest {
     }
 
     @Test
+    void legacyMerchantRatingCannotBeReplied() {
+        when(ratingMapper.selectById(8L)).thenReturn(ratingRecord(8L, 11L, "merchant"));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.replyRating(8L, "谢谢", 5L));
+
+        assertEquals(400, ex.getCode());
+        verify(ratingMapper, never()).updateById(any(com.pet.customer.entity.Rating.class));
+    }
+
+    @Test
+    void merchantTargetReadsRatingsFromOwnedServices() {
+        when(serviceItemMapper.selectList(any())).thenReturn(List.of(serviceItem(31L, 11L)));
+        when(ratingMapper.selectList(any())).thenReturn(List.of(ratingRecord(7L, 31L, "service")));
+
+        List<RatingDTO> list = service.getRatingsByTarget(11L, "merchant");
+
+        assertEquals(1, list.size());
+        assertEquals("service", list.get(0).getTarget_type_wsh());
+        assertEquals(31L, list.get(0).getTarget_id_wsh());
+    }
+
+    @Test
     void getMyRatingsByOrderReturnsOnlyOwnedRatings() {
-        when(ratingMapper.selectList(any())).thenReturn(java.util.List.of(
-                ratingRecord(1L, 11L, "merchant"),
+        when(ratingMapper.selectList(any())).thenReturn(List.of(
+                ratingRecord(1L, 31L, "service"),
                 ratingRecord(2L, 21L, "keeper")));
 
         var list = service.getMyRatingsByOrder(2L, 1L);
 
         assertEquals(2, list.size());
-        assertEquals("merchant", list.get(0).getTarget_type_wsh());
+        assertEquals("service", list.get(0).getTarget_type_wsh());
     }
 
     @Test
-    void getMyRatingsByOrderWithNullOrderReturnsEmpty() {
+    void getMyRatingsWithoutOrderReturnsOwnedServiceAndKeeperRatings() {
+        when(ratingMapper.selectList(any())).thenReturn(List.of(
+                ratingRecord(1L, 31L, "service"),
+                ratingRecord(2L, 21L, "keeper")));
+
         var list = service.getMyRatingsByOrder(2L, null);
-        assertEquals(0, list.size());
-        verify(ratingMapper, times(0)).selectList(any());
+
+        assertEquals(2, list.size());
+        verify(ratingMapper).selectList(any());
+    }
+
+    private static Map<String, Object> agg(long targetId, String avg, long cnt) {
+        return Map.of("targetId", targetId, "avgScore", new BigDecimal(avg), "cnt", cnt);
     }
 
     private static Merchant merchant(long id) {
@@ -219,7 +273,7 @@ class RatingOwnershipAndUniquenessTest {
         return rating;
     }
 
-    private static PetOrder order(long id, long owner, long merchant, long keeper, long service) {
+    private static PetOrder order(long id, long owner, long merchant, Long keeper, long service) {
         PetOrder order = new PetOrder();
         order.setId_wsh(id);
         order.setOwner_id_wsh(owner);
@@ -238,11 +292,5 @@ class RatingOwnershipAndUniquenessTest {
         dto.setTarget_type_wsh(targetType);
         dto.setScore_wsh(score);
         return dto;
-    }
-
-    @SuppressWarnings("unused")
-    private void unusedRefs() {
-        Merchant.class.getName();
-        Keeper.class.getName();
     }
 }

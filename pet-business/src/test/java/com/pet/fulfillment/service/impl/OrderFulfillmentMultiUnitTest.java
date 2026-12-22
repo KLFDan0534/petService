@@ -15,6 +15,11 @@ import com.pet.operation.service.impl.MinIoService;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.pet.mapper.CareRecordMapper;
+import com.pet.common.BusinessException;
+import com.pet.pet.dto.CareRecordRequestDTO;
+import com.pet.pet.entity.CareRecord;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -135,5 +140,40 @@ class OrderFulfillmentMultiUnitTest {
 
         DailyStatusDTO status = service.getDailyUploadStatus(6L, false, 9L);
         assertEquals(2, status.getRequired_days_wsh().size());
+    }
+
+    @Test
+    void photoAndTextRequiredAndCompletedOrderIsReadOnly() {
+        PetOrder order = new PetOrder();
+        order.setId_wsh(7L);
+        order.setKeeper_id_wsh(2L);
+        order.setStatus_wsh("received");
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(7L)).thenReturn(order);
+        CareRecordRequestDTO request = new CareRecordRequestDTO();
+        request.setImages_wsh("/minio/a.jpg");
+        assertThrows(BusinessException.class, () -> service.createTimelineRecord(5L, false, 7L, request));
+        request.setContent_wsh("已喂食");
+        request.setImages_wsh(", ,");
+        assertThrows(BusinessException.class, () -> service.createTimelineRecord(5L, false, 7L, request));
+        verifyNoInteractions(careRecordMapper);
+        request.setImages_wsh("/minio/a.jpg,/minio/b.jpg");
+        CareRecord saved = service.createTimelineRecord(5L, false, 7L, request);
+        assertEquals(request.getImages_wsh(), saved.getImages_wsh());
+        when(careRecordMapper.selectById(9L)).thenReturn(saved);
+        order.setStatus_wsh("in_progress");
+        request.setContent_wsh(" ");
+        assertThrows(BusinessException.class, () -> service.updateRecord(5L, false, 9L, request));
+        request.setContent_wsh("已散步");
+        service.createTimelineRecord(5L, false, 7L, request);
+        order.setStatus_wsh("completed");
+        assertThrows(BusinessException.class, () -> service.updateRecord(5L, false, 9L, request));
+        assertThrows(BusinessException.class, () -> service.createTimelineRecord(5L, true, 7L, request));
+        assertThrows(BusinessException.class, () -> service.createTimelineRecordWithFiles(5L, false, 7L,
+                "feed", "已喂食", null, java.util.List.of(new org.springframework.mock.web.MockMultipartFile(
+                        "file", "a.png", "image/png", new byte[]{1}))));
+        verifyNoInteractions(minIoService);
     }
 }

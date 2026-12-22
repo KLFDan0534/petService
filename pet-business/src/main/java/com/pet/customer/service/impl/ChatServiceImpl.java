@@ -2,12 +2,20 @@ package com.pet.customer.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.pet.boarding.entity.Merchant;
+import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.common.BusinessException;
+import com.pet.common.AfterCommit;
+import com.pet.common.StatusCode;
 import com.pet.customer.dto.ChatAgentAssignDTO;
 import com.pet.customer.dto.ChatMessageDTO;
 import com.pet.customer.entity.ChatMessage;
 import com.pet.customer.mapper.ChatMessageMapper;
+import com.pet.customer.service.ChatEventBroadcaster;
 import com.pet.customer.service.ChatService;
+import com.pet.customer.service.MerchantCustomerServiceService;
+import com.pet.operation.entity.Notification;
+import com.pet.operation.service.NotificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.mapper.UserRoleMapper;
@@ -16,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -40,6 +49,10 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMessageMapper chatMessageMapper;
     private final UserRoleMapper userRoleMapper;
     private final UserMapper userMapper;
+    private final MerchantCustomerServiceService merchantCustomerServiceService;
+    private final ChatEventBroadcaster chatEventBroadcaster;
+    private final NotificationService notificationService;
+    private final MerchantMapper merchantMapper;
 
     /**
      * 获取历史会话记录（实现）
@@ -216,8 +229,8 @@ public class ChatServiceImpl implements ChatService {
     /**
      * 随机分配人工客服（实现）
      *
-     * 业务作用：从拥有客服角色的有效用户中随机挑选一名（排除当前用户），返回其用户ID、名称与头像。
-     * 业务规则：候选为空时抛 BusinessException(400) 提示暂无在线客服。
+     * 业务作用：从拥有客服角色、归属审核通过商家且聊天 SSE 在线的用户中随机挑选一名（排除当前用户），返回其用户ID、名称与头像。
+     * 业务规则：无归属商家、商家未审核通过或不在线的客服均不参与分配；候选为空时抛 BusinessException(400) 提示暂无在线客服。
      * 异常情况：无可用客服时抛 BusinessException(400)。
      */
     @Override
@@ -226,6 +239,8 @@ public class ChatServiceImpl implements ChatService {
         // 排除当前用户，避免把会话转给自己
         List<Long> candidates = agentIds == null ? List.of() : agentIds.stream()
                 .filter(id -> id != null && (userId == null || !id.equals(userId)))
+                .filter(this::isAffiliatedWithApprovedMerchant)
+                .filter(chatEventBroadcaster::isOnline)
                 .collect(Collectors.toList());
         if (candidates.isEmpty()) {
             throw new BusinessException(400, "暂无可用的在线客服，请稍后再试");
@@ -241,6 +256,108 @@ public class ChatServiceImpl implements ChatService {
         dto.setName_wsh(agent.getNickname_wsh() != null ? agent.getNickname_wsh() : agent.getUsername_wsh());
         dto.setAvatar_wsh(agent.getAvatar_wsh());
         return dto;
+    }
+
+    private boolean isAffiliatedWithApprovedMerchant(Long agentId) {
+        Set<Long> merchantIds = merchantCustomerServiceService.getApprovedMerchantIds(agentId);
+        if (merchantIds == null || merchantIds.isEmpty()) {
+            return false;
+        }
+        List<Merchant> merchants = merchantMapper.selectBatchIds(merchantIds);
+        if (merchants == null || merchants.isEmpty()) {
+            return false;
+        }
+        Integer approved = StatusCode.MERCHANT_APPROVED.getValue();
+        return merchants.stream().anyMatch(merchant -> merchant != null
+                && approved != null && approved.equals(merchant.getStatus_wsh()));
+    }
+
+    /**
+     * AI 对话转人工：只从当前商家已授权且真实在线的客服中分配，并把当前用户当前 AI 会话原文带入普通客服会话。
+     */
+    @Transactional
+    @Override
+    public ChatAgentAssignDTO handoffFromAi(Long userId, Long merchantId, List<String> contextLines) {
+        if (userId == null) {
+            throw new BusinessException(401, "login required");
+        }
+        if (merchantId == null) {
+            throw new BusinessException(400, "请先选择要咨询的商家");
+        }
+        if (contextLines == null || contextLines.isEmpty()) {
+            throw new BusinessException(400, "当前没有可转接的AI对话");
+        }
+        Set<Long> csUserIds = merchantCustomerServiceService.getApprovedCsUserIds(merchantId);
+        List<Long> candidates = csUserIds == null ? List.of() : csUserIds.stream()
+                .filter(id -> id != null && !id.equals(userId))
+                .filter(chatEventBroadcaster::isOnline)
+                .sorted()
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) {
+            throw new BusinessException(400, "该商家当前没有在线客服，请稍后再试或选择其他商家");
+        }
+        Long agentId = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        User agent = userMapper.selectById(agentId);
+        if (agent == null) {
+            throw new BusinessException(400, "该商家当前没有在线客服，请稍后再试或选择其他商家");
+        }
+
+        String transcript = "【AI 对话记录】\n" + String.join("\n", contextLines);
+        List<ChatMessageDTO> saved = new ArrayList<>();
+        for (String chunk : splitContext(transcript, MAX_CONTENT_LENGTH)) {
+            ChatMessage message = new ChatMessage();
+            message.setFrom_user_id_wsh(userId);
+            message.setTo_user_id_wsh(agentId);
+            message.setContent_wsh(chunk);
+            message.setType_wsh("text");
+            message.setRead_wsh(0);
+            chatMessageMapper.insert(message);
+            saved.add(toDTO(message));
+        }
+        AfterCommit.run(() -> {
+            for (ChatMessageDTO dto : saved) {
+                chatEventBroadcaster.broadcastMessage(dto);
+            }
+            notifyHandoffAgent(agentId, userId);
+        });
+
+        ChatAgentAssignDTO dto = new ChatAgentAssignDTO();
+        dto.setUser_id_wsh(agentId);
+        dto.setName_wsh(agent.getNickname_wsh() != null ? agent.getNickname_wsh() : agent.getUsername_wsh());
+        dto.setAvatar_wsh(agent.getAvatar_wsh());
+        return dto;
+    }
+
+    private void notifyHandoffAgent(Long agentId, Long userId) {
+        try {
+            Notification notification = new Notification();
+            notification.setUser_id_wsh(agentId);
+            notification.setTitle_wsh("AI转人工待接待");
+            notification.setContent_wsh("用户已将AI对话转接给您，请及时回复。");
+            notification.setType_wsh("chat");
+            notification.setRelated_id_wsh(userId);
+            notification.setIs_read_wsh(0);
+            notificationService.create(notification);
+        } catch (Exception e) {
+            log.warn("发送AI转人工通知失败: agentId={}, userId={}", agentId, userId, e);
+        }
+    }
+
+    private List<String> splitContext(String text, int maxLength) {
+        List<String> chunks = new ArrayList<>();
+        int start = 0;
+        while (start < text.length()) {
+            int end = Math.min(start + maxLength, text.length());
+            if (end < text.length()) {
+                int newline = text.lastIndexOf('\n', end - 1);
+                if (newline > start && newline - start >= maxLength / 2) {
+                    end = newline + 1;
+                }
+            }
+            chunks.add(text.substring(start, end));
+            start = end;
+        }
+        return chunks;
     }
 
     /**

@@ -421,7 +421,7 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         // 聚合商家评分统计 目标id 评论数量和平均分
         Set<Long> merchantIds = visible.stream().map(ServiceItem::getMerchant_id_wsh)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, RatingStats> merchantStats = aggregate(merchantIds, "merchant");
+        Map<Long, RatingStats> merchantStats = aggregateMerchant(merchantIds);
 
         // 转换为 DTO
         // 包含：服务基本信息 + 商家名称 + 分类名称 + 评分统计 + 距离计算（如果提供了用户坐标）
@@ -522,9 +522,19 @@ public class ServiceItemServiceImpl implements ServiceItemService {
     /** 聚合评分统计（平均分+评价数） */
     private Map<Long, RatingStats> aggregate(Set<Long> targetIds, String targetType) {
         if (targetIds.isEmpty()) return Map.of();
+        return toStats(ratingMapper.aggregateByTargets(targetType, targetIds));
+    }
+
+    /** 商家评分按旗下服务评价汇总 */
+    private Map<Long, RatingStats> aggregateMerchant(Set<Long> merchantIds) {
+        if (merchantIds.isEmpty()) return Map.of();
+        return toStats(ratingMapper.aggregateMerchantByServices(merchantIds));
+    }
+
+    private Map<Long, RatingStats> toStats(List<Map<String, Object>> rows) {
         Map<Long, RatingStats> stats = new HashMap<>();
-        // 遍历结果集并构建统计结果
-        for (Map<String, Object> row : ratingMapper.aggregateByTargets(targetType, targetIds)) {
+        if (rows == null) return stats;
+        for (Map<String, Object> row : rows) {
             Object targetId = row.get("targetId");
             if (targetId == null) continue;
             long count = toLong(row.get("cnt"));
@@ -534,7 +544,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         }
         return stats;
     }
-
     /** 转换为公开DTO（含商家名称、分类名称、评分、距离、可信图册） */
     private ServiceItemDTO toPublicDTO(ServiceItem entity, Map<Long, Merchant> merchants,
                                        Map<Long, ServiceCategory> categories,

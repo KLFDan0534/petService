@@ -21,7 +21,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/ratings")
-@Tag(name = "【用户端】评价管理", description = "宠物寄养服务评价（用户评价/商家回复）")
+@Tag(name = "【用户端】评价管理", description = "宠物寄养服务评价（服务/照护者评价与回复）")
 @Slf4j
 public class RatingController {
 
@@ -39,8 +39,8 @@ public class RatingController {
      * <p>权限要求：无需登录，公开接口</p>
      * <p>输入参数：
      * <ul>
-     *   <li>@query targetId - 目标ID（商家或看护者）</li>
-     *   <li>@query targetType - 目标类型（"merchant"或"keeper"）</li>
+     *   <li>@query targetId - 目标ID（服务、照护者；商家ID返回旗下服务评价）</li>
+     *   <li>@query targetType - 目标类型（service/keeper；merchant 仅作只读汇总）</li>
      * </ul>
      * </p>
      * <p>返回数据：List&lt;RatingDTO&gt; - 评价列表，包含评分、内容、回复等</p>
@@ -52,7 +52,7 @@ public class RatingController {
      * </p>
      */
     @GetMapping
-    @Operation(summary = "获取评价列表", description = "根据目标ID和类型获取评价列表（支持商家和寄养员）")
+    @Operation(summary = "获取评价列表", description = "根据目标ID和类型获取评价列表（服务/照护者，商家按旗下服务汇总）")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -60,7 +60,7 @@ public class RatingController {
             @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
     public Result<List<RatingDTO>> getRatings(@Parameter(description = "目标ID") @RequestParam Long targetId,
-                                              @Parameter(description = "目标类型（商家/寄养员）") @RequestParam String targetType) {
+                                              @Parameter(description = "目标类型（service/keeper；merchant 按旗下服务汇总）") @RequestParam String targetType) {
         log.info("调用 getRatings()");
         return Result.success(ratingService.getRatingsByTarget(targetId, targetType));
     }
@@ -71,10 +71,10 @@ public class RatingController {
      */
     @GetMapping("/my")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "获取我的订单评价", description = "返回当前用户对指定订单已提交的评价维度")
+    @Operation(summary = "获取我的评价", description = "返回当前用户评价；不传 orderId 返回本人全部服务/照护者评价")
     public Result<List<RatingDTO>> getMyRatings(
             @AuthenticationPrincipal JwtAuthenticationToken token,
-            @Parameter(description = "订单ID") @RequestParam Long orderId) {
+            @Parameter(description = "订单ID（可选）") @RequestParam(required = false) Long orderId) {
         log.info("调用 getMyRatings()");
         return Result.success(ratingService.getMyRatingsByOrder(token.getUserId(), orderId));
     }
@@ -83,7 +83,7 @@ public class RatingController {
      * 创建评价
      *
      * <p>API: POST /api/ratings</p>
-     * <p>请求来源：前端订单完成页，用户对订单中的商家或看护者进行评价和打分</p>
+     * <p>请求来源：前端订单完成页，用户对订单中的服务或看护者进行评价和打分</p>
      * <p>权限要求：已登录用户（@PreAuthorize("isAuthenticated()")）</p>
      * <p>输入参数：@body RatingCreateRequestDTO - 包含订单ID、目标类型、目标ID、评分分数、评价内容等</p>
      * <p>返回数据：RatingDTO - 创建的评价记录</p>
@@ -98,7 +98,7 @@ public class RatingController {
      */
     @PostMapping
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "创建评价", description = "对订单中的商家或寄养员进行评价")
+    @Operation(summary = "创建评价", description = "对订单中的服务或照护者进行评价")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -115,7 +115,7 @@ public class RatingController {
      * 回复评价
      *
      * <p>API: PUT /api/ratings/{id}/reply</p>
-     * <p>请求来源：商家/看护者端评价管理页，商家或看护者回复用户的评价</p>
+     * <p>请求来源：商家/看护者端评价管理页，商家回复服务评价或看护者回复本人评价</p>
      * <p>权限要求：MERCHANT或KEEPER角色（@PreAuthorize("hasAnyRole('MERCHANT','KEEPER')")）</p>
      * <p>输入参数：
      * <ul>
@@ -135,7 +135,7 @@ public class RatingController {
      */
     @PutMapping("/{id}/reply")
     @PreAuthorize("hasAnyRole('MERCHANT','KEEPER')")
-    @Operation(summary = "回复评价", description = "商家或看护人回复评价")
+    @Operation(summary = "回复评价", description = "商家回复服务评价、看护者回复本人评价")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),

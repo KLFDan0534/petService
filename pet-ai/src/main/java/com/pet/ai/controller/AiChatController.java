@@ -3,8 +3,11 @@ package com.pet.ai.controller;
 import lombok.RequiredArgsConstructor;
 import com.pet.ai.dto.AiChatRequestDTO;
 import com.pet.ai.dto.AiChatResponseDTO;
+import com.pet.ai.dto.AiHandoffRequestDTO;
+import com.pet.ai.service.AiHandoffService;
 import com.pet.ai.service.AiChatService;
 import com.pet.common.Result;
+import com.pet.customer.dto.ChatAgentAssignDTO;
 import com.pet.security.JwtAuthenticationToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AiChatController {
 
     private final AiChatService aiChatService;
+    private final AiHandoffService aiHandoffService;
 
     /**
      * 业务作用：接收用户问题与历史对话，调用 AI 服务生成回复，必要时提示转人工。
@@ -37,5 +41,17 @@ public class AiChatController {
             @AuthenticationPrincipal JwtAuthenticationToken token,
             @Valid @RequestBody AiChatRequestDTO request) {
         return Result.success(aiChatService.chat(request, token.getUserId()));
+    }
+
+    /**
+     * AI 对话转人工：仅分配当前商家已授权且在线的客服，并带入当前用户当前 AI 会话原文。
+     */
+    @PostMapping("/handoff")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "AI 对话转人工", description = "按当前商家分配在线客服，并带入当前 AI 会话原文")
+    public Result<ChatAgentAssignDTO> handoff(
+            @AuthenticationPrincipal JwtAuthenticationToken token,
+            @RequestBody AiHandoffRequestDTO request) {
+        return Result.success(aiHandoffService.handoff(token.getUserId(), request));
     }
 }

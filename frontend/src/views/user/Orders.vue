@@ -167,7 +167,7 @@
               :processing="processingOrderId === o.id_wsh"
               @cancel="showCancel = o"
               @pay="handlePay(o)"
-              @review="openReview(o)"
+              @review="showReview = o"
               @viewDetail="handleViewDetail(o)"
             />
           </div>
@@ -191,7 +191,7 @@
       </section>
     </div>
 
-    <ReviewDialog :visible="!!showReview" :order="showReview" :done-types="reviewedDims" @close="showReview = null" @reviewed="onReviewed" />
+    <ReviewDialog v-if="showReview" :order="showReview" @close="showReview = null" @reviewed="loadOrders()" />
     <CancelOrderDialog
       :visible="!!showCancel"
       :order="showCancel"
@@ -213,7 +213,6 @@ import CancelOrderDialog from '@/components/order/CancelOrderDialog.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { scrollMyOrders, getMyOrderStats, cancelOrder as apiCancelOrder } from '@/api/order'
 import { getServiceDetail } from '@/api/service'
-import { createRating, getMyRatingsByOrder } from '@/api/rating'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, hasExpiredPaymentTimeout } from '@/utils/orderPaymentTimeout'
 import { formatDateTime } from '@/utils/format'
 
@@ -238,7 +237,6 @@ const pageSizes = [20, 50, 100]
 const statusCounts = ref({})
 const showReview = ref(null)
 const showCancel = ref(null)
-const reviewedDims = ref([])
 const nowMs = ref(Date.now())
 const processingOrderId = ref(null)
 let countdownTimer = null
@@ -355,17 +353,6 @@ function clearFilters() {
   activeStatus.value = ''
   searchQuery.value = ''
   sortKey.value = 'recent'
-}
-
-async function openReview(order) {
-  showReview.value = order
-  reviewedDims.value = []
-  try {
-    const res = await getMyRatingsByOrder(order.id_wsh)
-    if (res.code === 200 && Array.isArray(res.data)) {
-      reviewedDims.value = res.data.map(item => item.target_type_wsh).filter(Boolean)
-    }
-  } catch (e) { /* 已评价状态获取失败不阻塞评价入口 */ }
 }
 
 onMounted(async () => {
@@ -509,25 +496,6 @@ async function handleCancel(order) {
     processingOrderId.value = null
     showCancel.value = null
   }
-}
-
-async function onReviewed({ orderId, targetType, targetId, score, content }) {
-  const order = showReview.value
-  if (!order) return
-  try {
-    const res = await createRating({
-      order_id_wsh: order.id_wsh,
-      target_id_wsh: targetId,
-      target_type_wsh: targetType,
-      score_wsh: score,
-      content_wsh: content,
-    })
-    if (res.code === 200) {
-      appStore.addToast('评价成功', 'success')
-      reviewedDims.value = [...new Set([...reviewedDims.value, targetType])]
-      await loadOrders()
-    }
-  } catch (e) { appStore.addToast('评价失败', 'error') }
 }
 
 /* 工具 */

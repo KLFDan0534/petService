@@ -12,6 +12,7 @@ import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
+import com.pet.customer.mapper.RatingMapper;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
 import com.pet.qualification.service.QualificationService;
@@ -47,6 +48,7 @@ class MerchantFutureBookingPolicyTest {
     @Mock private KeeperService keeperService;
     @Mock private MerchantService merchantService;
     @Mock private UserMapper userMapper;
+    @Mock private RatingMapper ratingMapper;
 
     @Test
     void createDefaultsFutureBookingEnabledToOnWhenOmitted() {
@@ -217,6 +219,6 @@ class MerchantFutureBookingPolicyTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper);
     }
 }

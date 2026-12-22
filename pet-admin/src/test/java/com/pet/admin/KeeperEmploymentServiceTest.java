@@ -51,6 +51,7 @@ class KeeperEmploymentServiceTest {
     @Mock private MerchantMapper merchantMapper;
     @Mock private RoleMapper roleMapper;
     @Mock private UserRoleMapper userRoleMapper;
+    @Mock private com.pet.operation.service.FileRecordService fileRecordService;
     @Mock private QualificationService qualificationService;
     @Mock private OrderMapper orderMapper;
     @Mock private UserMapper userMapper;
@@ -227,6 +228,7 @@ class KeeperEmploymentServiceTest {
         Keeper existing = activeKeeper();
         existing.setStatus_wsh(status);
 
+        existing.setRating_wsh(BigDecimal.valueOf(4.3));
         KeeperCreateRequestDTO request = keeperCreateRequest(99L);
         when(merchantMapper.selectById(99L)).thenReturn(merchant(99L));
         when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existing);
@@ -237,7 +239,8 @@ class KeeperEmploymentServiceTest {
         assertEquals(99L, existing.getMerchant_id_wsh());
         assertEquals("new keeper", existing.getName_wsh());
         assertEquals(StatusCode.KEEPER_PENDING.getValue(), existing.getStatus_wsh());
-        assertEquals(BigDecimal.valueOf(5.0), existing.getRating_wsh());
+        assertEquals(BigDecimal.valueOf(4.3), existing.getRating_wsh());
+        verify(fileRecordService).requireQualificationImages(KEEPER_USER_ID, request.getQualification_image_wsh());
         verify(keeperMapper).updateById(existing);
         verify(keeperMapper, never()).insert(any(Keeper.class));
         verify(qualificationService).createOrUpdatePending(any(), any(), any(), any(), any(), any(), any());
@@ -269,6 +272,7 @@ class KeeperEmploymentServiceTest {
                 qualificationService,
                 orderMapper,
                 userMapper,
+                fileRecordService,
                 serviceItemMapper);
     }
 
@@ -372,7 +376,7 @@ class KeeperEmploymentServiceTest {
         request.setExperience_years_wsh(3);
         request.setMax_pets_wsh(2);
         request.setBio_wsh("careful");
-        request.setQualification_image_wsh("cert.png");
+        request.setQualification_image_wsh("front.png,back.png");
         return request;
     }
 

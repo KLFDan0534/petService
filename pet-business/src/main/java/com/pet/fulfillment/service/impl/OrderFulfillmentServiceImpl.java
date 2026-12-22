@@ -8,6 +8,7 @@ import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperAttendanceService;
 import com.pet.common.BookingUnit;
 import com.pet.common.BusinessException;
+import com.pet.common.OrderStatus;
 import com.pet.customer.dto.ChatMessageDTO;
 import com.pet.customer.entity.ChatMessage;
 import com.pet.customer.service.ChatEventBroadcaster;
@@ -38,7 +39,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -126,11 +126,16 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Override
     public List<CareRecord> listTimeline(Long userId, boolean admin, Long orderId) {
         requireAccess(userId, admin, orderId);
+        return timeline(orderId);
+    }
+
+    private List<CareRecord> timeline(Long orderId) {
         return careRecordMapper.selectList(
                 new LambdaQueryWrapper<CareRecord>()
                         .eq(CareRecord::getOrder_id_wsh, orderId)
                         .orderByDesc(CareRecord::getRecord_time_wsh)
-                        .orderByDesc(CareRecord::getCreated_at_wsh));
+                        .orderByDesc(CareRecord::getCreated_at_wsh)).stream()
+                .filter(r -> !isBlank(r.getContent_wsh()) || hasPhotos(r.getImages_wsh())).toList();
     }
 
     /**
@@ -146,12 +151,8 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Override
     public DailyStatusDTO getDailyUploadStatus(Long userId, boolean admin, Long orderId) {
         OrderAccess access = requireAccess(userId, admin, orderId);
-        List<CareRecord> records = careRecordMapper.selectList(
-                new LambdaQueryWrapper<CareRecord>()
-                        .eq(CareRecord::getOrder_id_wsh, orderId)
-                        .orderByAsc(CareRecord::getRecord_time_wsh));
-
-        Set<LocalDate> uploadedDays = new LinkedHashSet<>();
+        List<CareRecord> records = timeline(orderId);
+        Set<LocalDate> uploadedDays = new java.util.TreeSet<>();
         for (CareRecord record : records) {
             if (record.getRecord_time_wsh() != null) {
                 uploadedDays.add(record.getRecord_time_wsh().toLocalDate());
@@ -225,13 +226,10 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         if (request == null) {
             throw new BusinessException(400, "care record cannot be empty");
         }
-        if (isBlank(request.getImages_wsh())) {
-            throw new BusinessException(400, "care photos cannot be empty");
-        }
         CareRecord record = buildCareRecord(access, request.getType_wsh(), request.getContent_wsh(),
                 request.getImages_wsh(), request.getRecord_time_wsh());
         careRecordMapper.insert(record);
-        notifyOwner(access, "Care update", buildCareNotificationContent(record));
+        notifyOwner(access, "照护动态更新", buildCareNotificationContent(record));
         return record;
     }
 
@@ -256,13 +254,12 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
                                                     String type, String content, String recordTime,
                                                     List<MultipartFile> files) {
         OrderAccess access = requireWritableCareAccess(userId, admin, orderId);
+        if (isBlank(content)) throw new BusinessException(400, "请填写照护说明");
+        LocalDateTime happenedAt = parseDateTime(recordTime);
         List<String> urls = uploadFiles(userId, orderId, "care-records", files);
-        if (urls.isEmpty()) {
-            throw new BusinessException(400, "care photos cannot be empty");
-        }
-        CareRecord record = buildCareRecord(access, type, content, String.join(",", urls), parseDateTime(recordTime));
+        CareRecord record = buildCareRecord(access, type, content, String.join(",", urls), happenedAt);
         careRecordMapper.insert(record);
-        notifyOwner(access, "Care photos updated", buildCareNotificationContent(record));
+        notifyOwner(access, "照护动态更新", buildCareNotificationContent(record));
         return record;
     }
 
@@ -370,18 +367,52 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     }
 
 
-    /**
-     * 【组装护理记录实体】校验并构造待落库的 CareRecord
-     *
-     * 业务作用：把请求参数与订单信息组装成 CareRecord 实体，同时完成内容非空与记录日期落在服务期内的校验。
-     * 业务规则：内容与图片不能同时为空；recordTime 为空时取当前时间；订单起止日期都存在时，记录日期必须落在 [开始日, 最后服务日]（含离店日）。
-     * 异常情况：内容与图片均为空抛 BusinessException(400)；记录日期早于开始日或晚于最后服务日抛 BusinessException(400)。
-     * 注意事项：最后服务日由 lastServiceDay 统一推导（提前接走会收敛到接走日），与 getDailyUploadStatus 口径一致。
-     */
+    private boolean hasPhotos(String images) {
+        return !isBlank(images) && java.util.Arrays.stream(images.split(","))
+                .anyMatch(url -> url.trim().matches("(?:https?://|/)[^\\s]+"));
+    }
+
+    private CareRecord requireRecord(Long id) {
+        CareRecord record = careRecordMapper.selectById(id);
+        if (record == null) throw new BusinessException(404, "照护记录不存在");
+        return record;
+    }
+
+    @Override
+    public CareRecord getRecord(Long userId, boolean admin, Long id) {
+        CareRecord record = requireRecord(id);
+        requireAccess(userId, admin, record.getOrder_id_wsh());
+        return record;
+    }
+
+    @Transactional
+    @Override
+    public CareRecord updateRecord(Long userId, boolean admin, Long id, CareRecordRequestDTO request) {
+        CareRecord old = requireRecord(id);
+        OrderAccess access = requireWritableCareAccess(userId, admin, old.getOrder_id_wsh());
+        CareRecord record = buildCareRecord(access,
+                request.getType_wsh() == null ? old.getType_wsh() : request.getType_wsh(),
+                request.getContent_wsh() == null ? old.getContent_wsh() : request.getContent_wsh(),
+                request.getImages_wsh() == null ? old.getImages_wsh() : request.getImages_wsh(),
+                request.getRecord_time_wsh() == null ? old.getRecord_time_wsh() : request.getRecord_time_wsh());
+        record.setId_wsh(id);
+        record.setCreated_at_wsh(old.getCreated_at_wsh());
+        careRecordMapper.updateById(record);
+        return record;
+    }
+
+    @Transactional
+    @Override
+    public void deleteRecord(Long userId, boolean admin, Long id) {
+        requireWritableCareAccess(userId, admin, requireRecord(id).getOrder_id_wsh());
+        careRecordMapper.deleteById(id);
+    }
+
+    // 所有写入入口都从订单获取宠物、照护师与可记录日期。
     private CareRecord buildCareRecord(OrderAccess access, String type, String content,
                                        String images, LocalDateTime recordTime) {
-        if (isBlank(content) && isBlank(images)) {
-            throw new BusinessException(400, "care content or photo cannot be empty");
+        if (isBlank(content) || !hasPhotos(images)) {
+            throw new BusinessException(400, "请填写照护说明并上传至少一张照片");
         }
         LocalDateTime happenedAt = recordTime != null ? recordTime : LocalDateTime.now();
         LocalDate start = access.order().getStart_date_wsh();
@@ -482,7 +513,11 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
      * 注意事项：在岗校验用的是订单上的 keeper_id_wsh，若订单未指派照看者，需依赖 requireKeeperOnDuty 对 null 的处理逻辑。
      */
     private OrderAccess requireWritableCareAccess(Long userId, boolean admin, Long orderId) {
-        OrderAccess access = requireAccess(userId, admin, orderId);
+        OrderAccess access = requireAccess(userId, admin, orderId, true);
+        String status = access.order().getStatus_wsh();
+        if (!OrderStatus.RECEIVED.equals(status) && !OrderStatus.IN_PROGRESS.equals(status)) {
+            throw new BusinessException(400, "仅已接单或服务中的订单可维护照护动态");
+        }
         if (!access.admin() && !access.keeperUser() && !access.merchantUser()) {
             throw new BusinessException(403, "only keeper, merchant or admin can upload care records");
         }
@@ -504,10 +539,14 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
      * 注意事项：每次调用都重新查库，批量接口（如 getOverview 内再调 listTimeline）会重复查询同一订单。
      */
     private OrderAccess requireAccess(Long userId, boolean admin, Long orderId) {
+        return requireAccess(userId, admin, orderId, false);
+    }
+
+    private OrderAccess requireAccess(Long userId, boolean admin, Long orderId, boolean forUpdate) {
         if (orderId == null) {
             throw new BusinessException(400, "order id cannot be empty");
         }
-        PetOrder order = orderMapper.selectById(orderId);
+        PetOrder order = forUpdate ? orderMapper.selectByIdForUpdate(orderId) : orderMapper.selectById(orderId);
         if (order == null) {
             throw new BusinessException(404, "order not found");
         }

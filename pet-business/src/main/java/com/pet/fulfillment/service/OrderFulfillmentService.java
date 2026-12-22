@@ -16,6 +16,10 @@ import java.util.List;
  * 订单参与者之间的聊天通讯、以及订单履行概览聚合。</p>
  */
 public interface OrderFulfillmentService {
+    CareRecord getRecord(Long userId, boolean admin, Long id);
+    CareRecord updateRecord(Long userId, boolean admin, Long id, CareRecordRequestDTO request);
+    void deleteRecord(Long userId, boolean admin, Long id);
+
     /**
      * 获取订单履行概览。
      * <p>包含订单信息、当前用户角色、护理时间线记录和每日上传状态。</p>

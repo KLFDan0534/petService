@@ -91,7 +91,7 @@
               </div>
               <MessageIndicator ref="messageIndicatorRef" @open="aiDropdownOpen = false" />
               <button class="user-avatar" type="button" aria-label="打开个人中心" @click="goProfile">
-                <img v-if="avatarUrl" :src="avatarUrl" alt="个人头像">
+                <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
                 <span v-else aria-hidden="true">{{ userInitial }}</span>
               </button>
               <button
@@ -166,6 +166,7 @@
 </template>
 
 <script setup>
+import { useAvatar } from '@/composables/useAvatar'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Close, Clock, House, Location, Menu, Message, Phone, SwitchButton } from '@element-plus/icons-vue'
@@ -286,7 +287,7 @@ const merchantCount = 120
 const userCount = 10000
 const orderCount = 50000
 
-const avatarUrl = computed(() => authStore.user?.avatar_wsh || '')
+const { avatarUrl, avatarFailed } = useAvatar(() => authStore.user?.avatar_wsh || '')
 const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?')[0])
 const isSupportOnly = computed(() =>
   authStore.isCs

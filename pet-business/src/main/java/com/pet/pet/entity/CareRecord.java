@@ -16,9 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * <p>
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
  * 字段由服务端经本映射写入，客户端可传性以请求 DTO 与 Service 覆盖逻辑为准。
- * 已知风险：CareRecordCreateRequestDTO 的 pet_id_wsh / keeper_id_wsh 由客户端提交且
- * Service 采用"请求值优先"，未与订单权威宠物/看护者做一致性校验（来源：05 交叉映射）。
- *
+ * 关联的宠物与看护者以订单为准。
  * @author: wsh
  * @date: 2026/06/24 11:05
  */

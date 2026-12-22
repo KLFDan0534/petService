@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
-  getOrder, getTimeline, getDailyStatus, getConversation,
+  getOrder, getTimeline, getConversation,
   markConversationRead as markOrderConversationRead, cancelOrder as cancelOrderApi,
 } from '@/api/order'
 import { getOrderReport, getBoardingReport } from '@/api/ai'
@@ -9,7 +9,6 @@ import { getOrderReport, getBoardingReport } from '@/api/ai'
 export const useOrderDetailStore = defineStore('orderDetail', () => {
   const order = ref(null)
   const timeline = ref([])
-  const dailyStatus = ref(null)
   const messages = ref([])
   const reports = ref([])
   const loading = ref(true)
@@ -17,54 +16,44 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
   const messageLoading = ref(false)
   const reportLoading = ref(false)
   const error = ref(null)
-  const timelinePage = ref(1)
-  const timelineHasMore = ref(true)
+  const timelineError = ref(false)
+  let detailRequest = 0
+  let timelineRequest = 0
 
   async function fetchOrderDetail(id) {
+    const request = ++detailRequest
     loading.value = true
     error.value = null
     try {
       const response = await getOrder(id)
+      if (request !== detailRequest) return
       if (response.code === 200) {
         order.value = response.data
+        if (order.value && !['pending', 'paid', 'confirmed'].includes(order.value.status_wsh)) void fetchTimeline(id)
       } else {
         error.value = response.message || '加载失败'
       }
     } catch (e) {
-      error.value = '网络错误，请稍后重试'
+      if (request === detailRequest) error.value = '网络错误，请稍后重试'
     } finally {
-      loading.value = false
+      if (request === detailRequest) loading.value = false
     }
   }
 
-  async function fetchTimeline(orderId, append = false) {
-    if (!append) {
-      timelineLoading.value = true
-      timelinePage.value = 1
-      timelineHasMore.value = true
-    }
+  async function fetchTimeline(orderId) {
+    const request = ++timelineRequest
+    timelineLoading.value = true
+    timelineError.value = false
     try {
-      const [timelineResponse, dailyResponse] = await Promise.all([
-        getTimeline(orderId, { page: timelinePage.value }),
-        getDailyStatus(orderId)
-      ])
-      if (timelineResponse.data.code === 200) {
-        const items = timelineResponse.data.data || []
-        timeline.value = append ? [...timeline.value, ...items] : items
-        if (items.length < 20) timelineHasMore.value = false
-      }
-      if (dailyResponse.data.code === 200) dailyStatus.value = dailyResponse.data.data
-    } catch (e) {
-      if (!append) timeline.value = []
+      const response = await getTimeline(orderId)
+      if (request !== timelineRequest) return
+      if (response.code !== 200) throw new Error()
+      timeline.value = response.data || []
+    } catch {
+      if (request === timelineRequest) timelineError.value = true
     } finally {
-      timelineLoading.value = false
+      if (request === timelineRequest) timelineLoading.value = false
     }
-  }
-
-  async function loadMoreTimeline(orderId) {
-    if (!timelineHasMore.value || timelineLoading.value) return
-    timelinePage.value += 1
-    await fetchTimeline(orderId, true)
   }
 
   async function fetchMessages(orderId) {
@@ -128,7 +117,9 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
   function $reset() {
     order.value = null
     timeline.value = []
-    dailyStatus.value = null
+    timelineError.value = false
+    detailRequest++
+    timelineRequest++
     messages.value = []
     reports.value = []
     loading.value = true
@@ -136,14 +127,11 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     messageLoading.value = false
     reportLoading.value = false
     error.value = null
-    timelinePage.value = 1
-    timelineHasMore.value = true
   }
 
   return {
     order,
     timeline,
-    dailyStatus,
     messages,
     reports,
     loading,
@@ -151,10 +139,9 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     messageLoading,
     reportLoading,
     error,
-    timelineHasMore,
+    timelineError,
     fetchOrderDetail,
     fetchTimeline,
-    loadMoreTimeline,
     fetchMessages,
     markConversationRead,
     fetchReports,

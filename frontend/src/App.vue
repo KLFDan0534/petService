@@ -22,7 +22,7 @@
         :class="['toast', `toast-${toast.type}`]"
       >
         {{ toast.message }}
-      </div>v
+      </div>
     </div>
 
     <AppDialog :visible="showModal" :width="500" :title="modalTitle" @close="closeModal">

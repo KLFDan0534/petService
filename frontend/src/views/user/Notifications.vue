@@ -132,6 +132,7 @@ function typeLabel(type) {
     notice: '公告',
     complaint: '投诉',
     ticket: '工单',
+    chat: '客服',
     order_fulfillment: '服务进度',
     order_feedback: '订单评价',
   }[type] || (type ? type : '通知')

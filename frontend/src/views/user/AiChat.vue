@@ -67,9 +67,28 @@
                   </div>
                   <div v-if="msg.needHuman" class="ac-handoff">
                     <p class="ac-handoff-text">您的问题需要人工客服协助，点击下方按钮转接。</p>
-                    <button type="button" class="cta cta-primary cta-sm" :disabled="handoffLoading" @click="handoffToHuman">
-                      {{ handoffLoading ? '正在接入客服...' : '转人工客服' }}
-                    </button>
+                    <div class="ac-handoff-actions">
+                      <select
+                        v-model="selectedMerchantId"
+                        class="ac-merchant-select"
+                        :disabled="handoffLoading || !merchants.length"
+                        aria-label="选择要咨询的商家"
+                      >
+                        <option value="">请选择要咨询的商家</option>
+                        <option v-for="m in merchants" :key="m.id_wsh" :value="m.id_wsh">
+                          {{ m.name_wsh }}
+                        </option>
+                      </select>
+                      <button
+                        type="button"
+                        class="cta cta-primary cta-sm"
+                        :disabled="handoffLoading || !selectedMerchantId"
+                        @click="handoffToHuman"
+                      >
+                        {{ handoffLoading ? '正在接入客服...' : '转人工客服' }}
+                      </button>
+                    </div>
+                    <p v-if="!merchants.length" class="ac-handoff-hint">暂无可咨询的商家</p>
                   </div>
                 </div>
               </div>
@@ -145,8 +164,8 @@
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { aiChat, getAiChatSessions, getAiChatSessionMessages, clearAiChatSession } from '@/api/ai'
-import { assignCustomerServiceAgent } from '@/api/chat'
+import { aiChat, getAiChatSessions, getAiChatSessionMessages, clearAiChatSession, handoffAiToHuman } from '@/api/ai'
+import { getMerchants } from '@/api/merchant'
 import { useAppStore } from '@/stores/app'
 
 const suggestions = [
@@ -166,14 +185,34 @@ const loading = ref(false)
 const messagesRef = ref(null)
 const sessions = ref([])
 const currentSessionId = ref('')
+const merchants = ref([])
+const selectedMerchantId = ref('')
 
 onMounted(async () => {
   const targetSession = route.query.session
+  await loadMerchants()
   await loadSessions()
   if (targetSession && sessions.value.some(s => s.session_id_wsh === targetSession)) {
     await switchSession(targetSession)
   }
 })
+
+async function loadMerchants() {
+  try {
+    const r = await getMerchants()
+    if (r.code === 200) {
+      merchants.value = (r.data || [])
+        .filter(m => m && m.id_wsh && m.status_wsh === 1)
+        .map(m => ({ id_wsh: m.id_wsh, name_wsh: m.name_wsh || `商家#${m.id_wsh}` }))
+      const routeMerchantId = Number(route.query.merchantId)
+      if (routeMerchantId && merchants.value.some(m => Number(m.id_wsh) === routeMerchantId)) {
+        selectedMerchantId.value = routeMerchantId
+      }
+    }
+  } catch (e) {
+    merchants.value = []
+  }
+}
 
 async function loadSessions() {
   try {
@@ -286,19 +325,34 @@ async function send() {
 
 async function handoffToHuman() {
   if (handoffLoading.value) return
+  if (!selectedMerchantId.value) {
+    appStore.addToast('请先选择要咨询的商家', 'error')
+    return
+  }
+  if (!currentSessionId.value) {
+    appStore.addToast('当前没有可转接的AI对话', 'error')
+    return
+  }
   handoffLoading.value = true
   try {
-    const r = await assignCustomerServiceAgent()
+    const r = await handoffAiToHuman({
+      session_id_wsh: currentSessionId.value,
+      merchant_id_wsh: Number(selectedMerchantId.value),
+    })
     if (r.code === 200 && r.data?.user_id_wsh) {
       router.push({
         path: '/chat',
-        query: { userId: r.data.user_id_wsh, name: r.data.name_wsh || '' },
+        query: {
+          userId: r.data.user_id_wsh,
+          name: r.data.name_wsh || '',
+          merchantId: selectedMerchantId.value,
+        },
       })
     } else {
-      appStore.addToast(r.message || '暂无可用的在线客服，请稍后再试', 'error')
+      appStore.addToast(r.message || '该商家当前没有在线客服，请稍后再试或选择其他商家', 'error')
     }
   } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '转接失败，请稍后再试', 'error')
+    appStore.addToast(e?.response?.data?.message || '该商家当前没有在线客服，请稍后再试或选择其他商家', 'error')
   } finally {
     handoffLoading.value = false
   }
@@ -558,6 +612,29 @@ function scrollToBottom() {
   margin: 0;
   font-size: 12.5px;
   color: var(--ref-ink-soft);
+}
+.ac-handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ac-merchant-select {
+  height: var(--control-height-sm);
+  max-width: 220px;
+  padding: 0 10px;
+  border: 1px solid var(--ref-line);
+  border-radius: 9px;
+  background: var(--ref-surface);
+  color: var(--ref-ink);
+  font-size: 12px;
+  font-family: inherit;
+}
+.ac-merchant-select:disabled { opacity: 0.6; }
+.ac-handoff-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ref-muted);
 }
 .ac-typing {
   display: inline-flex;

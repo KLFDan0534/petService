@@ -329,8 +329,10 @@ public class ComplaintServiceImpl implements ComplaintService {
         complaint.setStatus_wsh("pending");
         validateTargetBelongsToMerchant(complaint);
         complaintMapper.insert(complaint);
-        issueNotifier.notifyCustomerService("complaint", merchantId, complaint.getId_wsh(),
-                "新投诉待处理", "收到新投诉：「" + complaint.getTitle_wsh() + "」，请及时受理处理。");
+        issueNotifier.notifyIssueParties("complaint", merchantId, null,
+                complaint.getOwner_id_wsh(), ownerId, complaint.getId_wsh(),
+                "新投诉待处理", "收到新投诉：「" + complaint.getTitle_wsh() + "」，请及时受理处理。",
+                complaint.getTitle_wsh(), null, complaint.getCreated_at_wsh());
         return toDTO(complaint);
     }
 
@@ -502,24 +504,14 @@ public class ComplaintServiceImpl implements ComplaintService {
         if (isOwner) {
             message.setTo_user_id_wsh(null);
             complaintMessageMapper.insert(message);
-            Set<Long> csUserIds = merchantCustomerServiceService.getApprovedCsUserIds(complaint.getMerchant_id_wsh());
-            for (Long csUserId : csUserIds) {
-                if (csUserId == null) {
-                    continue;
-                }
-                chatEventBroadcaster.broadcastThreadMessage("complaint", id, csUserId, senderId, text, file, message.getCreated_at_wsh());
-            }
-            issueNotifier.notifyCustomerService("complaint", complaint.getMerchant_id_wsh(), id,
-                    "投诉新消息", "投诉「" + complaint.getTitle_wsh() + "」有新的用户消息，请及时回复。");
         } else {
             message.setTo_user_id_wsh(complaint.getOwner_id_wsh());
             complaintMessageMapper.insert(message);
-            chatEventBroadcaster.broadcastThreadMessage(
-                    "complaint", id, complaint.getOwner_id_wsh(), senderId, text, file, message.getCreated_at_wsh());
-            issueNotifier.notifyUser("complaint", complaint.getOwner_id_wsh(), id,
-                    "投诉新消息",
-                    "您的投诉「" + complaint.getTitle_wsh() + "」有新的客服回复，请查看。");
         }
+        issueNotifier.notifyIssueParties("complaint", complaint.getMerchant_id_wsh(), null,
+                complaint.getOwner_id_wsh(), senderId, id,
+                "投诉新消息", "投诉「" + complaint.getTitle_wsh() + "」有新的留言，请及时查看。",
+                text, file, message.getCreated_at_wsh());
         return toMessageDTO(message);
     }
 
