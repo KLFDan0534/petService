@@ -6,7 +6,8 @@
       <p v-if="subTab === 'pool'" class="empty-hint">新订单会自动出现。支付后 30 分钟无人接单，系统会尝试自动派单。</p>
     </div>
     <div v-else class="order-list">
-      <article v-for="order in visibleOrders" :key="order.id_wsh" class="card order-card">
+      <article v-for="order in visibleOrders" :key="order.id_wsh" class="order-card">
+        <KeeperPetPhoto :order="order" />
         <header class="order-card__header">
           <div>
             <h3>{{ order.pet_name_wsh || (order.pet_id_wsh ? '宠物 #' + order.pet_id_wsh : '宠物') }} · {{ order.service_name_wsh || '寄养订单' }}</h3>
@@ -20,10 +21,9 @@
           <small>未支付订单暂不能接单</small>
         </div>
         <div class="order-grid">
-          <div><span>服务时间</span>{{ order.start_date_wsh }} 至 {{ order.end_date_wsh }}</div>
-          <div><span>送达门店</span>{{ order.merchant_address_wsh || order.delivery_address_wsh || '-' }}</div>
-          <div><span>送养时间</span>{{ formatDateTime(order.delivery_time_wsh) }}</div>
-          <div><span>接收截止</span>{{ formatDateTime(order.receiver_available_end_wsh) }}</div>
+          <div>{{ order.start_date_wsh }} 至 {{ order.end_date_wsh }}</div>
+          <div>{{ order.merchant_name_wsh || '送达门店' }} · {{ order.merchant_address_wsh || order.delivery_address_wsh || '地址待确认' }}</div>
+          <div v-if="['pending','paid','confirmed'].includes(order.status_wsh)">送养 {{ formatDateTime(order.delivery_time_wsh) }} · 接收截止 {{ formatDateTime(order.receiver_available_end_wsh) }}</div>
         </div>
         <footer class="order-actions">
           <!-- 池子里的订单尚未分配负责人，只能抢单：不能出现拒单/接单/动态入口，
@@ -113,6 +113,7 @@
 </template>
 
 <script setup>
+import KeeperPetPhoto from './KeeperPetPhoto.vue'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { OrderStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
 import AppDialog from '@/components/common/AppDialog.vue'
@@ -288,7 +289,7 @@ function submitStart() {
 }
 
 function formatDateTime(value) {
-  return utilFormatDateTime(value, { fallback: '-' })
+  return utilFormatDateTime(value, { format: 'compact', fallback: '-' })
 }
 
 // 只有待付款、并且付款倒计时还没走完的订单才显示这条提醒
@@ -302,6 +303,17 @@ function paymentCountdownText(order) {
 </script>
 
 <style scoped>
+.order-list { border: 1px solid var(--ref-line); border-radius: var(--radius-md); background: var(--ref-surface); }
+.order-card { display: grid; grid-template-columns: 40px minmax(200px, 1fr) minmax(240px, 1.3fr) auto; align-items: center; column-gap: var(--space-md); padding: var(--space-lg); overflow-wrap: anywhere; }
+.order-card + .order-card { border-top: 1px solid var(--ref-line); }
+.order-card__header { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: start; }
+.order-card__header h3 { font-size: 16px; margin: 0 0 var(--space-xs); font-weight: 600; }
+.order-no, .order-grid, .order-waiting-note { font-size: 12px; color: var(--ref-muted); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.order-grid > :first-child { font-size: 14px; color: var(--ref-ink); margin-bottom: var(--space-xs); }
+.order-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; justify-content: end; align-items: center; }
+.order-actions .btn-primary, .order-actions .btn-success { order: 1; }
+.payment-countdown { grid-column: 2 / -1; grid-row: 2; }
+
 .empty-hint {
   margin: 8px 0 0;
   color: var(--color-muted-foreground);

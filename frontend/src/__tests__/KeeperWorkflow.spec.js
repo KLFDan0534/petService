@@ -5,17 +5,6 @@ import KeeperDailyTab from '@/components/keeper/KeeperDailyTab.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 
-/**
- * 照护师工作台测试。
- *
- * 工作台分为可抢订单和我的订单，订单工作区是我的订单的子视图。
- * 「我的订单」保留状态分类（全部 / 待接收 / 已接收 / 服务中 / 已完成 / 已退款）；
- * 「订单工作区」按 服务中 → 待接收 → 已接收 → 其他（已完成 + 已退款）推进，默认停在服务中，
- * 有未读消息的订单显示红色数字并排到最前。两处分类与游标互不影响，工作区把订单对话与上传动态
- * 合并到同一订单详情里，考勤收进对话框。
- *
- * 子组件用 stub 替身，通过 emit 触发父组件处理器——测的是父组件真正接的 API 与参数。
- */
 const mocks = vi.hoisted(() => ({
   getMyKeeperInfo: vi.fn(),
   scrollPoolOrders: vi.fn(),
@@ -26,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   startService: vi.fn(),
   completeOrder: vi.fn(),
   getTimeline: vi.fn(),
-  getDailyStatus: vi.fn(),
+  sendMessageWithFile: vi.fn(),
   uploadTimeline: vi.fn(),
   getConversation: vi.fn(),
   sendMessage: vi.fn(),
@@ -52,7 +41,7 @@ vi.mock('@/api/order', () => ({
   startService: mocks.startService,
   completeOrder: mocks.completeOrder,
   getTimeline: mocks.getTimeline,
-  getDailyStatus: mocks.getDailyStatus,
+  sendMessageWithFile: mocks.sendMessageWithFile,
   uploadTimeline: mocks.uploadTimeline,
   getConversation: mocks.getConversation,
   sendMessage: mocks.sendMessage,
@@ -82,15 +71,13 @@ const DailyTabStub = {
   name: 'KeeperDailyTab',
   props: {
     orderId: { type: String, default: '' },
-    orderLocked: { type: Boolean, default: false },
     myOrders: { type: Array, default: () => [] },
-    dailyStatus: { type: Object, default: null },
     careRecords: { type: Array, default: () => [] },
     recordUploading: { type: Boolean, default: false },
     submitKey: { type: Number, default: 0 },
   },
   emits: ['upload-timeline', 'refresh'],
-  template: `<div class="daily-stub" :data-order-id="orderId" :data-locked="orderLocked">
+  template: `<div class="daily-stub" :data-order-id="orderId">
     <button class="t-upload" @click="$emit('upload-timeline', { orderId: 55, type: 'feeding', content: '已喂食', files: [] })">upload</button>
   </div>`,
 }
@@ -148,12 +135,7 @@ function navButton(wrapper, label) {
 }
 
 async function goTo(wrapper, label) {
-  if (label === '订单工作区') {
-    if (!wrapper.find('.kw-block-head .kw-seg').exists()) await goTo(wrapper, '我的订单')
-    await wrapper.findAll('.kw-block-head .kw-seg-btn')[1].trigger('click')
-  } else {
-    await navButton(wrapper, label).trigger('click')
-  }
+  await navButton(wrapper, label === '订单工作区' ? '照护中' : label).trigger('click')
   await flushPromises()
 }
 
@@ -222,10 +204,7 @@ describe('照护师工作台', () => {
     mocks.getConversation.mockResolvedValue({ code: 200, data: [] })
     mocks.markConversationRead.mockResolvedValue({ code: 200 })
     mocks.getUnreadMessages.mockResolvedValue({ code: 200, data: [] })
-    mocks.getDailyStatus.mockResolvedValue({
-      code: 200,
-      data: { uploaded_days_wsh: [], required_days_wsh: [], missing_days_wsh: [] },
-    })
+    mocks.getTimeline.mockResolvedValue({ code: 200, data: [] })
   })
 
   it('异常上报入口直接打开工作区，选单后必须同时填写描述和选择照片', async () => {
@@ -271,18 +250,19 @@ describe('照护师工作台', () => {
     expect(wrapper.find('.kw-merchant-link').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('资质与资料')
     expect(wrapper.text()).not.toContain('查看公开主页')
-    expect(wrapper.findAll('a').some(a => a.attributes('href') === '/keeper/profile')).toBe(false)
+    expect(wrapper.findAll('a').some(a => a.attributes('href') === '/keeper/profile')).toBe(true)
 
     // 个人中心面包屑保留
     expect(wrapper.get('.kw-crumb').text()).toContain('个人中心')
   })
 
-  it('一级导航只保留抢单与我的订单，订单工作区属于我的订单', async () => {
+  it('一级导航可直接打开订单、照护和本人档案', async () => {
     const { wrapper } = mountPage()
     await flushPromises()
 
     const items = wrapper.findAll('.kw-nav-item')
-    expect(items).toHaveLength(2)
+    expect(items).toHaveLength(4)
+    expect(items[3].attributes('href')).toBe('/keeper/profile')
     expect(items[0].text()).toContain('可抢订单')
     expect(items[1].text()).toContain('我的订单')
     expect(wrapper.text()).not.toContain('订单工作区')
@@ -306,8 +286,7 @@ describe('照护师工作台', () => {
 
     await goTo(wrapper, '订单工作区')
 
-    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('我的订单')
-    expect(wrapper.get('.kw-seg-btn[aria-pressed="true"]').text()).toBe('订单工作区')
+    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('照护中')
     expect(wrapper.find('.kw-workspace').exists()).toBe(true)
   })
 
@@ -557,7 +536,7 @@ describe('照护师工作台', () => {
     expect(mocks.markConversationRead).toHaveBeenCalledWith('55')
     await wrapper.get('.kw-ws-back').trigger('click')
     expect(wrapper.find('.kw-chat').exists()).toBe(false)
-    await wrapper.get('[aria-label="我的订单视图"] button').trigger('click')
+    await goTo(wrapper, '我的订单')
     await wrapper.findAll('button').find(b => b.text() === '联系主人').trigger('click')
     await flushPromises()
     expect(wrapper.get('.kw-ws-detail').text()).toContain('ORD-1')
@@ -574,6 +553,7 @@ describe('照护师工作台', () => {
     mocks.getConversation.mockReturnValueOnce(chat.promise)
     mocks.getTimeline.mockReturnValueOnce(records.promise).mockResolvedValueOnce({ code: 200, data: [{ id_wsh: 2 }] })
     await wrapper.get('[data-order-id="1"]').trigger('click')
+    await wrapper.get('[data-detail-tab="daily"]').trigger('click')
     await wrapper.get('[data-order-id="2"]').trigger('click')
     chat.resolve({ code: 200, data: [{ content_wsh: '旧消息' }] })
     records.resolve({ code: 200, data: [{ id_wsh: 1 }] })
@@ -584,49 +564,29 @@ describe('照护师工作台', () => {
     expect(wrapper.getComponent(DailyTabStub).props('careRecords')).toEqual([{ id_wsh: 2 }])
   })
 
-  // ── 订单工作区：摘要 + 对话/动态 ──
-  it('订单工作区：卡片同时展示最近消息与动态进度，选中后同区切换对话/照护动态', async () => {
+  it('按需加载对话和时间线，切回时命中缓存，上传后更新', async () => {
     mocks.getConversation.mockResolvedValue({
       code: 200,
       data: [{ id_wsh: 1, content_wsh: '你好', created_at_wsh: '2026-11-20T10:00:00' }],
     })
-    mocks.getDailyStatus.mockResolvedValue({
-      code: 200,
-      data: {
-        uploaded_days_wsh: ['2026-11-01'],
-        required_days_wsh: ['2026-11-01', '2026-11-02'],
-        missing_days_wsh: ['2026-11-02'],
-      },
-    })
     mocks.getTimeline.mockResolvedValue({ code: 200, data: [{ id_wsh: 1 }] })
-    mocks.sendMessage.mockResolvedValue({ code: 200 })
+    mocks.sendMessage.mockResolvedValue({ code: 200, data: { id_wsh: 2, content_wsh: '在吗' } })
     mocks.uploadTimeline.mockResolvedValue({ code: 200 })
     const { wrapper, addToast } = mountPage()
     await flushPromises()
 
     await goTo(wrapper, '订单工作区')
 
-    // 进入工作区只预取摘要，不自动选中订单、不弹窗
-    expect(mocks.getConversation).toHaveBeenCalledWith('55')
-    expect(mocks.getDailyStatus).toHaveBeenCalledWith('55')
+    expect(mocks.getConversation).not.toHaveBeenCalled()
     expect(mocks.getTimeline).not.toHaveBeenCalled()
-    expect(wrapper.find('.dialog-stub').exists()).toBe(false)
-
     const card = wrapper.findAll('.kw-ws-card')[0]
     expect(card.text()).toContain('ORD-1')
     expect(card.text()).toContain('豆豆')
-    expect(card.text()).toContain('最近消息')
-    expect(card.text()).toContain('你好')
-    expect(card.text()).toContain('动态进度')
-    expect(card.text()).toContain('已上传 1/2 天')
-    expect(card.text()).toContain('2026-11-02')
-
     await card.trigger('click')
     await flushPromises()
 
-    // 选中后加载完整会话；动态进度复用预取缓存，只补时间线
-    expect(mocks.getConversation).toHaveBeenCalledTimes(2)
-    expect(mocks.getTimeline).toHaveBeenCalledWith('55')
+    expect(mocks.getConversation).toHaveBeenCalledTimes(1)
+    expect(mocks.getTimeline).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="chat-input"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="chat-input"]').setValue('在吗')
@@ -640,9 +600,17 @@ describe('照护师工作台', () => {
     await flushPromises()
 
     const daily = wrapper.getComponent(DailyTabStub)
-    expect(daily.props('orderLocked')).toBe(true)
+    expect(mocks.getTimeline).toHaveBeenCalledTimes(1)
     expect(daily.props('orderId')).toBe('55')
 
+    await wrapper.get('[data-detail-tab="chat"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.kw-chat').text()).toContain('在吗')
+    expect(mocks.markConversationRead).not.toHaveBeenCalled()
+    expect(mocks.getConversation).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-detail-tab="daily"]').trigger('click')
+    await flushPromises()
+    expect(mocks.getTimeline).toHaveBeenCalledTimes(1)
     await wrapper.get('.t-upload').trigger('click')
     await flushPromises()
 
@@ -651,10 +619,11 @@ describe('照护师工作台', () => {
     expect(fd).toBeInstanceOf(FormData)
     expect(fd.get('type_wsh')).toBe('feeding')
     expect(fd.get('content_wsh')).toBe('已喂食')
+    expect(mocks.getTimeline).toHaveBeenCalledTimes(2)
     expect(addToast).toHaveBeenCalledWith('动态已上传', 'success')
   })
 
-  it('工作区只预取最多 8 笔摘要，其余标示「摘要未加载」', async () => {
+  it('12 笔订单也只取一次列表，不逐单取会话与动态', async () => {
     mocks.scrollKeeperOrders.mockResolvedValue({
       code: 200,
       data: {
@@ -672,14 +641,15 @@ describe('照护师工作台', () => {
     await flushPromises()
     await goTo(wrapper, '订单工作区')
 
-    expect(mocks.getConversation).toHaveBeenCalledTimes(8)
-    expect(mocks.getDailyStatus).toHaveBeenCalledTimes(8)
+    expect(mocks.getConversation).not.toHaveBeenCalled()
+    expect(mocks.getTimeline).not.toHaveBeenCalled()
+    expect(mocks.getUnreadMessages).toHaveBeenCalledTimes(1)
     const cards = wrapper.findAll('.kw-ws-card')
     expect(cards).toHaveLength(12)
-    expect(cards[11].text()).toContain('摘要未加载')
+
   })
 
-  it('工作区加载更多：新分页追加摘要并保留当前分类', async () => {
+  it('工作区加载更多：新分页追加订单并保留当前分类', async () => {
     mocks.scrollKeeperOrders
       // 首屏「我的订单」先占一次
       .mockResolvedValueOnce({
@@ -718,7 +688,7 @@ describe('照护师工作台', () => {
 
     // 加载更多用工作区自己的游标，且仍处于「服务中」分类
     expect(mocks.scrollKeeperOrders).toHaveBeenLastCalledWith({ size: 20, cursor: 'ws-cursor', status: 'in_progress' })
-    expect(mocks.getConversation).toHaveBeenCalledWith('66')
+    expect(mocks.getConversation).not.toHaveBeenCalled()
     expect(wrapper.findAll('.kw-ws-card')).toHaveLength(2)
   })
 
@@ -865,6 +835,61 @@ describe('照护师工作台', () => {
     // 我的订单仍用自己首屏拿到的游标，没被工作区的 ws-c1 覆盖
     expect(mocks.scrollKeeperOrders).toHaveBeenNthCalledWith(4, { size: 20, cursor: 'my-c1' })
     expect(wrapper.getComponent(OrdersTabStub).props('activeOrders').map(order => order.id_wsh)).toEqual([1, 4])
+  })
+
+  it('档案加载失败显示重试，不误导用户申请', async () => {
+    mocks.getMyKeeperInfo.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = mountPage()
+    expect(wrapper.text()).toContain('正在加载照护师档案')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('去申请')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.kw-nav').exists()).toBe(true)
+  })
+
+  it('同一订单内切换对话与上报保留独立草稿', async () => {
+    const { wrapper } = mountPage({ KeeperDailyTab: false })
+    await flushPromises()
+    await goTo(wrapper, '照护中')
+    await wrapper.get('.kw-ws-card').trigger('click')
+    for (const tab of ['daily', 'anomaly']) {
+      await wrapper.get(`[data-detail-tab="${tab}"]`).trigger('click')
+      await wrapper.get('.daily-tools [aria-expanded]').trigger('click')
+      await wrapper.get('.daily-editor textarea').setValue(tab)
+    }
+    await wrapper.get('[data-detail-tab="chat"]').trigger('click')
+    for (const tab of ['daily', 'anomaly']) {
+      await wrapper.get(`[data-detail-tab="${tab}"]`).trigger('click')
+      expect(wrapper.get('.daily-editor textarea').element.value).toBe(tab)
+    }
+  })
+
+  it('多图发送中断后仅重试失败的照片，文字随末张发送', async () => {
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL(file) { return file.name }
+      static revokeObjectURL() {}
+    })
+    const { wrapper } = mountPage()
+    await flushPromises()
+    await goTo(wrapper, '照护中')
+    await wrapper.get('.kw-ws-card').trigger('click')
+    const input = wrapper.get('.kw-chat input')
+    Object.defineProperty(input.element, 'files', { value: ['1.jpg', '2.jpg'].map(n => new File(['x'], n)) })
+    await input.trigger('change')
+    await wrapper.get('.kw-chat textarea').setValue('今天的照片')
+    mocks.sendMessageWithFile.mockResolvedValueOnce({ code: 200, data: { id_wsh: 4 } })
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ code: 200, data: { id_wsh: 5 } })
+    for (const expected of [1, 0]) {
+      await wrapper.get('[data-testid="chat-send"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.kw-photo-list img')).toHaveLength(expected)
+    }
+    const calls = mocks.sendMessageWithFile.mock.calls
+    expect(calls.map(([, fd]) => fd.get('file').name)).toEqual(['1.jpg', '2.jpg', '2.jpg'])
+    expect(calls[2][1].get('content_wsh')).toBe('今天的照片')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 
   it('空消息不发送', async () => {
@@ -1329,7 +1354,7 @@ describe('KeeperDailyTab 订单锁定', () => {
       static createObjectURL(file) { return `blob:${file.name}` }
       static revokeObjectURL = revoke
     })
-    const wrapper = mount(KeeperDailyTab, { props: { orderId: '55', orderLocked: true } })
+    const wrapper = mount(KeeperDailyTab, { props: { orderId: '55' } })
     const toggle = () => wrapper.get('[aria-expanded]').trigger('click')
     async function addPhoto(name) {
       const input = wrapper.get('input[type=file]')
@@ -1368,27 +1393,10 @@ describe('KeeperDailyTab 订单锁定', () => {
     }
   })
 
-  it('默认（未锁定）仍保留订单选择器与侧栏进度', () => {
-    const wrapper = mount(KeeperDailyTab, {
-      props: {
-        orderId: '',
-        myOrders: [{ id_wsh: 55, service_name_wsh: '寄养', status_wsh: 'in_progress' }],
-        dailyStatus: { uploaded_days_wsh: [1], required_days_wsh: [1, 2] },
-      },
-    })
-
-    expect(wrapper.find('aside').exists()).toBe(true)
-    expect(wrapper.get('select').exists()).toBe(true)
-    expect(wrapper.text()).toContain('选择订单')
-    expect(wrapper.text()).toContain('每日上传进度')
-  })
-
-  it('锁定单列：去掉订单侧栏，主区独占一行并挂 locked 类（列宽由组件自己持有）', () => {
+  it('时间线只展示记录数，保留长正文', () => {
     const wrapper = mount(KeeperDailyTab, {
       props: {
         orderId: '55',
-        orderLocked: true,
-        dailyStatus: { uploaded_days_wsh: [1], required_days_wsh: [1, 2] },
         careRecords: [{
           id_wsh: 1,
           type_wsh: 'feed',
@@ -1399,8 +1407,7 @@ describe('KeeperDailyTab 订单锁定', () => {
     })
 
     expect(wrapper.find('aside').exists()).toBe(false)
-    expect(wrapper.get('section').classes()).toContain('records-grid--locked')
-    expect(wrapper.find('main').exists()).toBe(true)
+    expect(wrapper.text()).toContain('照护记录 1 条')
     // 长正文完整留在 DOM 里，靠断行收敛而不是裁切
     expect(wrapper.get('.timeline-item p').text()).toContain('继续保持观察')
   })
