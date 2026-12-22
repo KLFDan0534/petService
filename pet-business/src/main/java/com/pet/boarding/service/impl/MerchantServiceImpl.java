@@ -31,6 +31,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -136,8 +137,9 @@ public class MerchantServiceImpl implements MerchantService {
         Set<Long> ids = merchants.stream().map(Merchant::getId_wsh)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, BigDecimal> ratingMap = aggregateRatings(ids);
+        Set<Long> openIds = openMerchantIds(merchants);
         return merchants.stream().map(m -> {
-            MerchantDTO dto = toDTO(m, ratingMap);
+            MerchantDTO dto = toDTO(m, ratingMap, openIds);
             double d = GeoDistanceUtils.distanceKm(lat, lng,
                     m.getLatitude_wsh().doubleValue(), m.getLongitude_wsh().doubleValue());
             dto.setDistance_wsh(Math.round(d * 100.0) / 100.0); // Java 侧再算一次距离，保留两位小数
@@ -233,7 +235,7 @@ public class MerchantServiceImpl implements MerchantService {
         if (entity == null) return null;
         Map<Long, BigDecimal> ratingMap = entity.getId_wsh() == null
                 ? Map.of() : aggregateRatings(Set.of(entity.getId_wsh()));
-        return toDTO(entity, ratingMap);
+        return toDTO(entity, ratingMap, openMerchantIds(List.of(entity)));
     }
 
     @Override
@@ -244,10 +246,11 @@ public class MerchantServiceImpl implements MerchantService {
         Set<Long> ids = entities.stream().map(Merchant::getId_wsh)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, BigDecimal> ratingMap = aggregateRatings(ids);
-        return entities.stream().map(e -> toDTO(e, ratingMap)).toList();
+        Set<Long> openIds = openMerchantIds(entities);
+        return entities.stream().map(e -> toDTO(e, ratingMap, openIds)).toList();
     }
 
-    private MerchantDTO toDTO(Merchant entity, Map<Long, BigDecimal> ratingMap) {
+    private MerchantDTO toDTO(Merchant entity, Map<Long, BigDecimal> ratingMap, Set<Long> openIds) {
         if (entity == null) return null;
         MerchantDTO dto = new MerchantDTO();
         dto.setId_wsh(entity.getId_wsh());
@@ -263,7 +266,7 @@ public class MerchantServiceImpl implements MerchantService {
         dto.setRating_wsh(aggregated != null ? aggregated : entity.getRating_wsh());
         dto.setStatus_wsh(entity.getStatus_wsh());
         dto.setStore_mode_wsh(entity.getStore_mode_wsh());
-        dto.setStore_status_wsh(resolveStoreStatus(entity));
+        dto.setStore_status_wsh(openIds.contains(entity.getId_wsh()) ? MerchantStoreConstants.STATUS_OPEN : MerchantStoreConstants.STATUS_CLOSED);
         dto.setFuture_booking_enabled_wsh(entity.getFuture_booking_enabled_wsh() == null ? 1 : entity.getFuture_booking_enabled_wsh());
         fillOwnerInfo(dto, entity);
         dto.setQualifications_wsh(qualificationService.listByOwner(
@@ -339,7 +342,7 @@ public class MerchantServiceImpl implements MerchantService {
         merchant.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
         merchant.setStore_mode_wsh(MerchantStoreConstants.MODE_AUTO);
         merchantMapper.updateById(merchant);
-        refreshStoreState(merchant, LocalDateTime.now());
+        if (merchant != null) refreshStoreStates(List.of(merchant));
     }
 
     /**
@@ -441,7 +444,7 @@ public class MerchantServiceImpl implements MerchantService {
         }
         merchant.setStore_mode_wsh(storeMode);
         merchantMapper.updateById(merchant);
-        refreshStoreState(merchant, LocalDateTime.now());
+        if (merchant != null) refreshStoreStates(List.of(merchant));
         return merchant;
     }
 
@@ -456,7 +459,7 @@ public class MerchantServiceImpl implements MerchantService {
     @Transactional
     public void refreshStoreState(Long merchantId) {
         Merchant merchant = merchantMapper.selectById(merchantId);
-        refreshStoreState(merchant, LocalDateTime.now());
+        if (merchant != null) refreshStoreStates(List.of(merchant));
     }
 
     /**
@@ -471,10 +474,7 @@ public class MerchantServiceImpl implements MerchantService {
                 new LambdaQueryWrapper<Merchant>()
                         .eq(Merchant::getStatus_wsh, StatusCode.MERCHANT_APPROVED.getValue())
                         .eq(Merchant::getDeleted_wsh, 0));
-        LocalDateTime now = LocalDateTime.now();
-        for (Merchant merchant : merchants) {
-            refreshStoreState(merchant, now);
-        }
+        refreshStoreStates(merchants);
     }
 
     /**
@@ -491,97 +491,44 @@ public class MerchantServiceImpl implements MerchantService {
         return merchant != null;
     }
 
-    /**
-     * 刷新指定商家在给定时间点的店铺营业状态。
-     * <p>
-     * <b>决策逻辑：</b>
-     * <ol>
-     *   <li>调用 {@link #resolveStoreStatus(Merchant, LocalDateTime)} 解析状态</li>
-     *   <li>如果解析结果与当前 DB 中的 store_status 不一致，则更新 DB 并同步看护者</li>
-     * </ol>
-     * <p>
-     * <b>状态联动：</b>店铺开门 → 通知该商家下所有看护者上线；
-     * 店铺关门 → 通知该商家下所有看护者下线。
-     *
-     * @param merchant 商家实体（可为 null，此时直接返回）
-     * @param now      当前时间点
-     */
-    private void refreshStoreState(Merchant merchant, LocalDateTime now) {
-        if (merchant == null) {
-            return;
-        }
-        int resolved = resolveStoreStatus(merchant, now);
-        Integer current = merchant.getStore_status_wsh();
-        // 状态有变化才落库并同步看护者
-        if (current == null || current != resolved) {
-            merchant.setStore_status_wsh(resolved);
+    private void refreshStoreStates(List<Merchant> merchants) {
+        Set<Long> openIds = openMerchantIds(merchants);
+        for (Merchant merchant : merchants) {
+            boolean open = openIds.contains(merchant.getId_wsh());
+            int status = open ? MerchantStoreConstants.STATUS_OPEN : MerchantStoreConstants.STATUS_CLOSED;
+            if (Objects.equals(status, merchant.getStore_status_wsh())) continue;
+            merchant.setStore_status_wsh(status);
             merchantMapper.updateById(merchant);
-            keeperService.syncMerchantStoreStatus(merchant.getId_wsh(), resolved == MerchantStoreConstants.STATUS_OPEN);
+            keeperService.syncMerchantStoreStatus(merchant.getId_wsh(), open);
         }
     }
 
-    /**
-     * 解析商家当前店铺营业状态（使用当前系统时间）。
-     *
-     * @param merchant 商家实体
-     * @return {@link MerchantStoreConstants#STATUS_OPEN} 或 {@link MerchantStoreConstants#STATUS_CLOSED}
-     */
-    private int resolveStoreStatus(Merchant merchant) {
-        return resolveStoreStatus(merchant, LocalDateTime.now());
-    }
-
-    /**
-     * 解析商家在指定时间点的店铺营业状态。
-     * <p>
-     * <b>决策优先级：</b>
-     * <ol>
-     *   <li>商家为 null → 关闭</li>
-     *   <li>审核状态非 APPROVED → 关闭（未审核通过不可营业）</li>
-     *   <li>营业模式为 MODE_MANUAL_OPEN → 强制开门</li>
-     *   <li>营业模式为 MODE_MANUAL_CLOSED → 强制关闭</li>
-     *   <li>自动模式下（默认）：查询当天营业时间配置 → 当前时间是否落在营业时段内</li>
-     *   <li>当天无营业时间配置或所有时段标记为休息 → 关闭</li>
-     * </ol>
-     *
-     * @param merchant 商家实体
-     * @param now      当前时间点（用于确定星期几并与营业时间比较）
-     * @return {@link MerchantStoreConstants#STATUS_OPEN} 或 {@link MerchantStoreConstants#STATUS_CLOSED}
-     */
-    private int resolveStoreStatus(Merchant merchant, LocalDateTime now) {
-        if (merchant == null) {
-            return MerchantStoreConstants.STATUS_CLOSED;
+    // 同一批门店共用一个时间点。手动开关店无需查询营业时间。
+    private Set<Long> openMerchantIds(List<Merchant> merchants) {
+        Set<Long> open = new HashSet<>();
+        Set<Long> auto = new HashSet<>();
+        for (Merchant merchant : merchants) {
+            if (merchant.getId_wsh() == null || !Objects.equals(merchant.getStatus_wsh(), StatusCode.MERCHANT_APPROVED.getValue())) continue;
+            Integer mode = merchant.getStore_mode_wsh();
+            if (Objects.equals(mode, MerchantStoreConstants.MODE_MANUAL_OPEN)) {
+                open.add(merchant.getId_wsh());
+            } else if (!Objects.equals(mode, MerchantStoreConstants.MODE_MANUAL_CLOSED)) {
+                auto.add(merchant.getId_wsh());
+            }
         }
-        // 未审核通过一律视为关店
-        if (merchant.getStatus_wsh() == null
-                || merchant.getStatus_wsh() != StatusCode.MERCHANT_APPROVED.getValue()) {
-            return MerchantStoreConstants.STATUS_CLOSED;
+        if (auto.isEmpty()) return open;
+        LocalDateTime now = LocalDateTime.now();
+        List<BusinessHours> hours = businessHoursMapper.selectList(new LambdaQueryWrapper<BusinessHours>()
+                .in(BusinessHours::getMerchant_id_wsh, auto)
+                .eq(BusinessHours::getDay_of_week_wsh, now.getDayOfWeek().getValue())
+                .eq(BusinessHours::getDeleted_wsh, 0));
+        for (BusinessHours h : hours) {
+            if ((h.getIs_closed_wsh() == null || h.getIs_closed_wsh() == 0)
+                    && isWithinRange(now.toLocalTime(), h.getOpen_time_wsh(), h.getClose_time_wsh())) {
+                open.add(h.getMerchant_id_wsh());
+            }
         }
-        Integer mode = merchant.getStore_mode_wsh();
-        if (mode == null) {
-            mode = MerchantStoreConstants.MODE_AUTO;
-        }
-        if (mode == MerchantStoreConstants.MODE_MANUAL_OPEN) {
-            return MerchantStoreConstants.STATUS_OPEN;
-        }
-        if (mode == MerchantStoreConstants.MODE_MANUAL_CLOSED) {
-            return MerchantStoreConstants.STATUS_CLOSED;
-        }
-        if (now == null) {
-            return MerchantStoreConstants.STATUS_CLOSED;
-        }
-        List<BusinessHours> hours = businessHoursMapper.selectList(
-                new LambdaQueryWrapper<BusinessHours>()
-                        .eq(BusinessHours::getMerchant_id_wsh, merchant.getId_wsh())
-                        .eq(BusinessHours::getDay_of_week_wsh, now.getDayOfWeek().getValue())
-                        .eq(BusinessHours::getDeleted_wsh, 0));
-        if (hours == null || hours.isEmpty()) {
-            return MerchantStoreConstants.STATUS_CLOSED;
-        }
-        return hours.stream()
-                .filter(h -> h.getIs_closed_wsh() == null || h.getIs_closed_wsh() == 0)
-                .anyMatch(h -> isWithinRange(now.toLocalTime(), h.getOpen_time_wsh(), h.getClose_time_wsh()))
-                ? MerchantStoreConstants.STATUS_OPEN
-                : MerchantStoreConstants.STATUS_CLOSED;
+        return open;
     }
 
     /**

@@ -3,6 +3,8 @@ package com.pet.admin;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.boarding.constant.MerchantStoreConstants;
 import com.pet.boarding.entity.Merchant;
+import com.pet.boarding.entity.BusinessHours;
+import java.time.LocalTime;
 import com.pet.boarding.mapper.BusinessHoursMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
@@ -50,6 +52,31 @@ class MerchantStoreStateTest {
         assertEquals(MerchantStoreConstants.MODE_AUTO, merchant.getStore_mode_wsh());
         assertEquals(MerchantStoreConstants.STATUS_CLOSED, merchant.getStore_status_wsh());
         verify(keeperService, never()).syncMerchantStoreStatus(10L, true);
+    }
+
+    @Test
+    void loadsAutomaticHoursOnceAndOnlySyncsChangedStores() {
+        List<Merchant> stores = List.of(new Merchant(), new Merchant(), new Merchant());
+        for (int i = 0; i < stores.size(); i++) {
+            Merchant store = stores.get(i);
+            store.setId_wsh((long) i);
+            store.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
+            store.setStore_status_wsh(MerchantStoreConstants.STATUS_CLOSED);
+        }
+        stores.get(2).setStore_mode_wsh(MerchantStoreConstants.MODE_MANUAL_OPEN);
+        BusinessHours hours = new BusinessHours();
+        hours.setMerchant_id_wsh(1L);
+        hours.setOpen_time_wsh(LocalTime.NOON);
+        hours.setClose_time_wsh(LocalTime.NOON);
+        when(merchantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(stores);
+        when(businessHoursMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(hours));
+
+        service().refreshAllStoreStates();
+
+        verify(businessHoursMapper).selectList(any(LambdaQueryWrapper.class));
+        verify(keeperService, never()).syncMerchantStoreStatus(0L, false);
+        verify(keeperService).syncMerchantStoreStatus(1L, true);
+        verify(keeperService).syncMerchantStoreStatus(2L, true);
     }
 
     private MerchantServiceImpl service() {
