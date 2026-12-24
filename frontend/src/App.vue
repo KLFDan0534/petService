@@ -34,6 +34,8 @@
     </AppDialog>
 
     <PopupNotice />
+    <!-- 语音操作助手：localStorage.voice_agent_enabled = '0' 可即时隐藏入口（不发版撤回） -->
+    <VoiceAgent v-if="voiceEnabled" />
     <LoginPromptDialog :visible="appStore.showLoginPrompt" @close="appStore.closeLoginPrompt()" />
 
     <!-- 客服新消息右上角提醒 -->
@@ -66,6 +68,7 @@ import MerchantLayout from '@/components/layout/MerchantLayout.vue'
 import PopupNotice from '@/components/common/PopupNotice.vue'
 import LoginPromptDialog from '@/components/common/LoginPromptDialog.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import VoiceAgent from '@/components/ai/VoiceAgent.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -100,6 +103,9 @@ const keepAliveNames = computed(() => {
   }
   return []
 })
+
+// 语音助手入口开关：默认显示，本地置 '0' 可立即隐藏（回退用）
+const voiceEnabled = typeof localStorage === 'undefined' || localStorage.getItem('voice_agent_enabled') !== '0'
 
 const showModal = ref(false)
 const modalTitle = ref('')

@@ -1,7 +1,7 @@
 # ==================== 服务器配置 ====================
 server:
   # 端口
-  port: 8090
+  port: 8080
   servlet:
     encoding:
       # 请求/响应字符集
@@ -231,6 +231,10 @@ ai:
     # 在思考模式下要求多轮对话回传 reasoning_content，而 langchain4j 不保存该字段会报错，
     # 故默认关闭思考、只取纯文本回复。需要思考能力时改为 true。
     thinking-enabled: ${ZHIPU_THINKING_ENABLED:false}
+  # 语音界面操作助手（Deepgram Voice Agent 中继）。Key 留空时语音入口不可用，不影响其它功能
+  voice:
+    deepgram-key: ${DEEPGRAM_API_KEY:}
+    deepgram-endpoint: ${DEEPGRAM_ENDPOINT:wss://agent.deepgram.com/v1/agent/converse}
 
 # ==================== 高德地图配置 ====================
 gao:

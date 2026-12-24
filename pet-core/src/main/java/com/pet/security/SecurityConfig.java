@@ -54,7 +54,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**").permitAll()
                 // 公开浏览类 GET 接口免登录
-                .requestMatchers(HttpMethod.GET, "/api/merchants/**", "/api/keepers/**", "/api/services/**", "/api/ratings/**", "/api/categories/**", "/api/service-categories/**", "/api/notices/active", "/api/geo/config", "/api/order-events/stream", "/api/chat-events/stream", "/api/notification-events/stream").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/merchants/**", "/api/keepers/**", "/api/services/**", "/api/ratings/**", "/api/categories/**", "/api/service-categories/**", "/api/notices/active", "/api/geo/config", "/api/order-events/stream", "/api/chat-events/stream", "/api/notification-events/stream", "/api/voice/ws").permitAll()
                 .requestMatchers("/api/files/**").permitAll()
                 // 非 /api 前缀视为前端页面直接放行
                 .requestMatchers(new NonApiRequestMatcher()).permitAll()

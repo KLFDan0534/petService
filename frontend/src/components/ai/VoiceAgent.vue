@@ -1,0 +1,140 @@
+<template>
+  <!-- data-ai-ignore：整个浮窗不进入元素采集清单，也不会被 AI 自己点到 -->
+  <div class="voice-agent" data-ai-ignore>
+    <section v-if="open" class="va-panel" aria-label="语音操作助手">
+      <header class="va-head">
+        <strong>语音操作助手</strong>
+        <button type="button" class="va-close" aria-label="收起语音助手" @click="open = false">×</button>
+      </header>
+
+      <p class="va-status" :class="`is-${status}`">{{ statusText }}</p>
+      <p v-if="error" class="va-error" role="alert">{{ error }}</p>
+
+      <div class="va-lines" aria-live="polite">
+        <p v-for="(line, index) in lines" :key="index" class="va-line" :class="`is-${line.role}`">{{ line.text }}</p>
+        <p v-if="!lines.length" class="va-hint">点“开始对话”，然后说：帮我点第二个服务的立即预约</p>
+      </div>
+
+      <button v-if="active" type="button" class="va-btn is-stop" @click="stop">停止</button>
+      <button v-else type="button" class="va-btn" @click="start">开始对话</button>
+    </section>
+
+    <button v-else type="button" class="va-fab" @click="open = true">语音操作</button>
+  </div>
+</template>
+
+<script setup>
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useVoiceAgent } from '@/ai/useVoiceAgent'
+
+const open = ref(false)
+const router = useRouter()
+const { status, lines, error, start, stop } = useVoiceAgent(router)
+
+const active = computed(() => !['idle', 'error'].includes(status.value))
+const statusText = computed(() => ({
+  idle: '未开始',
+  connecting: '连接语音服务中…',
+  listening: '聆听中，请说',
+  thinking: '思考中…',
+  acting: '正在操作界面…',
+  error: '出错了',
+}[status.value] || status.value))
+</script>
+
+<style scoped>
+.voice-agent {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9990;
+  font-family: inherit;
+}
+.va-fab {
+  padding: 10px 16px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--color-primary, #2563eb);
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+}
+.va-panel {
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100vw - 40px));
+  padding: 14px;
+  background: var(--color-card, #fff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 14px;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.24);
+}
+.va-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.va-close {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-muted-foreground, #64748b);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.va-close:hover { background: var(--color-muted, #f1f5f9); }
+.va-status {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted-foreground, #64748b);
+}
+.va-status.is-listening { color: var(--color-success, #16a34a); }
+.va-status.is-thinking, .va-status.is-acting { color: var(--color-primary, #2563eb); }
+.va-status.is-error { color: var(--color-danger, #dc2626); }
+.va-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-danger, #dc2626);
+}
+.va-lines {
+  display: grid;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.va-line,
+.va-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.va-hint { color: var(--color-muted-foreground, #64748b); }
+.va-line.is-user { color: var(--color-foreground, #0f172a); }
+.va-line.is-assistant { color: var(--color-muted-foreground, #475569); }
+.va-line.is-ui {
+  padding: 4px 8px;
+  color: var(--color-primary, #2563eb);
+  background: var(--color-muted, #eff6ff);
+  border-radius: 6px;
+}
+.va-btn {
+  width: 100%;
+  padding: 9px 12px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--color-primary, #2563eb);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.va-btn.is-stop { background: var(--color-danger, #dc2626); }
+</style>
