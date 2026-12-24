@@ -20,7 +20,7 @@ public class MembershipOrderCreateRequestDTO {
     @Schema(description = "会员套餐编码")
     private String plan_code_wsh;
 
-    @Schema(description = "支付方式：balance。用户主动支付使用余额密码")
+    @Schema(description = "支付方式：balance/wechat/alipay；用户主动支付仅支持balance")
     private String pay_method_wsh;
 
     @NotBlank(message = "幂等请求ID不能为空")

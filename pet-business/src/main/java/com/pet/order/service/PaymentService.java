@@ -36,7 +36,7 @@ public interface PaymentService {
     List<Payment> listByUser(Long userId);
 
     /**
-     * 业务作用：根据订单ID创建支付记录，校验归属后委托createPayment处理。当前仅支持余额密码支付。
+     * 业务作用：根据订单ID创建支付记录，校验归属后委托createPayment处理。支持支付方式：余额、微信、支付宝。
      * 业务规则：1. 校验订单归属 2. 如果已有待支付记录则返回（更新支付方式） 3. 订单必须为PENDING状态且未超时
      *
      * @param ownerId 宠物主人用户ID
@@ -74,7 +74,7 @@ public interface PaymentService {
      * 查询支付记录 → 查询订单 → 校验状态/归属/超时/支付方式
      * → 乐观锁更新支付success → 余额扣款(debit) → 系统入账(credit)
      * → 乐观锁更新订单PAID → 标记券已使用 → 标记会员已使用 → SSE广播 → 发送接单超时检查消息
-     * 业务规则：1. 仅支持余额(balance)方式直接执行 2. 已成功的支付幂等返回 3. 支付窗口超时自动取消订单
+     * 业务规则：1. 仅支持余额(balance)方式直接执行，微信/支付宝需外部确认 2. 已成功的支付幂等返回 3. 支付窗口超时自动取消订单
      * 异常情况：支付记录不存在抛404；非本人抛403；状态不可支付/超时抛400。
      *
      * @param userId 用户ID（必须为订单主人）

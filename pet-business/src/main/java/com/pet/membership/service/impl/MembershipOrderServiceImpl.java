@@ -40,10 +40,12 @@ import java.util.UUID;
 public class MembershipOrderServiceImpl implements MembershipOrderService {
     private static final int PLAN_ENABLED = 1;
     private static final String METHOD_BALANCE = "balance";
+    private static final String METHOD_WECHAT = "wechat";
+    private static final String METHOD_ALIPAY = "alipay";
     private static final String STATUS_PENDING = "pending";
     private static final String STATUS_PAID = "paid";
     private static final String STATUS_CANCELLED = "cancelled";
-    private static final List<String> SUPPORTED_PAY_METHODS = List.of(METHOD_BALANCE);
+    private static final List<String> SUPPORTED_PAY_METHODS = List.of(METHOD_BALANCE, METHOD_WECHAT, METHOD_ALIPAY);
     private static final int ACTIVATION_LOCK_SHARDS = 64;
 
     private final MembershipOrderMapper membershipOrderMapper;
@@ -449,9 +451,6 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
         if ("mock".equals(value)) {
             throw new BusinessException(400, "模拟支付已停用");
         }
-        if ("wechat".equals(value) || "alipay".equals(value)) {
-            throw new BusinessException(400, "当前仅支持余额密码支付");
-        }
         if (!SUPPORTED_PAY_METHODS.contains(value)) {
             throw new BusinessException(400, "不支持的支付方式");
         }
@@ -466,7 +465,7 @@ public class MembershipOrderServiceImpl implements MembershipOrderService {
         if ("mock".equals(method)) {
             throw new BusinessException(400, "模拟支付已停用");
         }
-        throw new BusinessException(400, "当前仅支持余额密码支付");
+        throw new BusinessException(400, "该支付方式需等待支付平台确认");
     }
 
     private void settleBalancePayment(MembershipOrder order) {

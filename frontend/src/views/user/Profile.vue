@@ -298,7 +298,9 @@
           <div class="dlg-field">
             <label class="dlg-label" for="dlg-recharge-method">支付方式</label>
             <select id="dlg-recharge-method" v-model="rechargeMethod" class="dlg-input">
-              <option value="balance">余额直接入账</option>
+              <option value="wechat">微信支付</option>
+              <option value="alipay">支付宝</option>
+              <option value="bank">银行卡</option>
             </select>
           </div>
           <p class="dlg-note">充值成功后即时增加余额并生成充值记录，金额不能为 0 或负数。</p>
@@ -442,7 +444,7 @@ const rechargeDialogOpen = ref(false)
 const withdrawDialogOpen = ref(false)
 const deleteDialogOpen = ref(false)
 const rechargeAmount = ref('')
-const rechargeMethod = ref('balance')
+const rechargeMethod = ref('wechat')
 const rechargeSubmitting = ref(false)
 const withdrawAmount = ref('')
 const withdrawPassword = ref('')
