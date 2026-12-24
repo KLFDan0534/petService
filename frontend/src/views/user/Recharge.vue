@@ -79,24 +79,7 @@
             <div class="rc-field">
               <span class="rc-label">支付方式</span>
               <div class="rc-methods" role="group" aria-label="支付方式">
-                <button
-                  type="button"
-                  class="rc-method"
-                  :class="{ active: method === 'wechat' }"
-                  @click="method = 'wechat'"
-                >微信支付</button>
-                <button
-                  type="button"
-                  class="rc-method"
-                  :class="{ active: method === 'alipay' }"
-                  @click="method = 'alipay'"
-                >支付宝</button>
-                <button
-                  type="button"
-                  class="rc-method"
-                  :class="{ active: method === 'bank' }"
-                  @click="method = 'bank'"
-                >银行卡</button>
+                <span class="rc-method active">余额直接入账</span>
               </div>
             </div>
 
@@ -146,7 +129,6 @@ import { useAppStore } from '@/stores/app'
 const appStore = useAppStore()
 const wallet = ref({})
 const amount = ref('')
-const method = ref('wechat')
 const submitting = ref(false)
 
 onMounted(async () => {

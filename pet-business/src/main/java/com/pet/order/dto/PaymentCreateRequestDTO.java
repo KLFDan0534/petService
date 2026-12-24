@@ -19,7 +19,7 @@ public class PaymentCreateRequestDTO {
     @Schema(description = "订单号")
     private String order_no_wsh;
 
-    @Schema(description = "支付方式：balance/wechat/alipay；用户主动支付仅支持balance")
+    @Schema(description = "支付方式：balance。用户主动支付使用余额密码")
     private String method_wsh = "balance";
 
     /**

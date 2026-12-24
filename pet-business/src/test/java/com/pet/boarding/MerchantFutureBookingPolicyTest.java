@@ -18,6 +18,7 @@ import com.pet.common.StatusCode;
 import com.pet.qualification.service.QualificationService;
 import com.pet.security.JwtAuthenticationToken;
 import com.pet.system.mapper.UserMapper;
+import com.pet.system.service.RoleGrantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +50,7 @@ class MerchantFutureBookingPolicyTest {
     @Mock private MerchantService merchantService;
     @Mock private UserMapper userMapper;
     @Mock private RatingMapper ratingMapper;
+    @Mock private RoleGrantService roleGrantService;
 
     @Test
     void createDefaultsFutureBookingEnabledToOnWhenOmitted() {
@@ -219,6 +221,6 @@ class MerchantFutureBookingPolicyTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper, roleGrantService);
     }
 }

@@ -190,10 +190,7 @@ const lookupOrderNo = ref('')
 const orderPayment = ref(null)
 
 const payMethodMap = {
-  mock: '模拟支付（已停用）',
   balance: '余额支付',
-  wechat: '微信支付',
-  alipay: '支付宝',
 }
 
 const route = useRoute()
@@ -326,7 +323,7 @@ function canExecutePayment(payment) {
 function pendingPaymentHint(payment) {
   if (payment?.purpose_wsh && payment.purpose_wsh !== 'order') return '此记录不可支付'
   if (payment?.method_wsh === 'mock') return '模拟支付已停用'
-  return '等待支付平台确认'
+  return '请使用余额密码支付'
 }
 </script>
 

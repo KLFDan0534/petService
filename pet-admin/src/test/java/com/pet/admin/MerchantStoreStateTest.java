@@ -13,6 +13,7 @@ import com.pet.customer.mapper.RatingMapper;
 import com.pet.common.StatusCode;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.mapper.UserMapper;
+import com.pet.system.service.RoleGrantService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -35,6 +36,7 @@ class MerchantStoreStateTest {
     @Mock private KeeperService keeperService;
     @Mock private UserMapper userMapper;
     @Mock private RatingMapper ratingMapper;
+    @Mock private RoleGrantService roleGrantService;
 
     @Test
     void approvedMerchantWithoutBusinessHoursStaysClosedByDefault() {
@@ -52,6 +54,21 @@ class MerchantStoreStateTest {
         assertEquals(MerchantStoreConstants.MODE_AUTO, merchant.getStore_mode_wsh());
         assertEquals(MerchantStoreConstants.STATUS_CLOSED, merchant.getStore_status_wsh());
         verify(keeperService, never()).syncMerchantStoreStatus(10L, true);
+    }
+
+    @Test
+    void approvingMerchantGrantsMerchantRoleToOwner() {
+        Merchant merchant = new Merchant();
+        merchant.setId_wsh(10L);
+        merchant.setUser_id_wsh(77L);
+        merchant.setStatus_wsh(StatusCode.MERCHANT_PENDING.getValue());
+        merchant.setStore_status_wsh(MerchantStoreConstants.STATUS_CLOSED);
+        when(merchantMapper.selectById(10L)).thenReturn(merchant);
+        when(businessHoursMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        service().approve(10L);
+
+        verify(roleGrantService).grantRoleToUser(77L, "MERCHANT");
     }
 
     @Test
@@ -80,6 +97,6 @@ class MerchantStoreStateTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper, roleGrantService);
     }
 }

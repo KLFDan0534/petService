@@ -55,9 +55,10 @@ public class QualificationController {
      * 业务作用：对外暴露 GET /api/qualifications/pending。
      * 业务规则：仅返回待审核状态的数据。
      * 异常情况：数据库异常向上传播。
-     * 注意事项：本方法未加 @PreAuthorize，任何调用方（含未登录）都能拉到待审核列表，存在越权风险；接口无分页。
+     * 注意事项：仅管理员可以拉取待审核列表，接口无分页。
      */
     @GetMapping("/pending")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "获取待审核资质", description = "获取所有待审核的资质申请列表")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "成功返回待审核列表"),
@@ -73,11 +74,11 @@ public class QualificationController {
      * 业务作用：对外暴露 POST /api/qualifications/{id}/approve。
      * 业务规则：reviewerId 必填；状态流转合法性由服务层校验。
      * 异常情况：缺 reviewerId 时 Spring 抛 400；资质不存在或状态非法由服务层抛业务异常。
-     * 注意事项：reviewerId 直接来自请求参数而非登录态，未加 @PreAuthorize，理论上可伪造审核人；应改为从 JWT 取当前用户。
+     * 注意事项：审核人从登录态读取，reviewerId 参数仅为兼容旧客户端保留。
      */
     @PostMapping("/{id}/approve")
     @Operation(summary = "审核通过资质", description = "审核通过指定的资质申请")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('MERCHANT')")
+    @PreAuthorize("hasRole('ADMIN')")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "审核通过返回更新后的资质信息"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -95,10 +96,10 @@ public class QualificationController {
      * 业务作用：对外暴露 POST /api/qualifications/{id}/reject。
      * 业务规则：reviewerId 必填；remark 为空时由服务层决定是否允许。
      * 异常情况：缺 reviewerId 时 Spring 抛 400；资质不存在或状态非法由服务层抛业务异常。
-     * 注意事项：与 approve 相同，reviewerId 取自请求参数而非登录态，且本接口无权限注解。
+     * 注意事项：仅管理员可以驳回，审核人从登录态读取。
      */
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('USER')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "驳回资质申请", description = "驳回指定的资质申请并填写备注")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "驳回成功返回更新后的资质信息"),

@@ -20,6 +20,7 @@ import com.pet.common.geo.GeoDistanceUtils;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
+import com.pet.system.service.RoleGrantService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -57,6 +58,7 @@ public class MerchantServiceImpl implements MerchantService {
     private final KeeperService keeperService;
     private final UserMapper userMapper;
     private final RatingMapper ratingMapper;
+    private final RoleGrantService roleGrantService;
 
     /**
      * 【未来预约资格判定（唯一业务实现）】
@@ -342,6 +344,10 @@ public class MerchantServiceImpl implements MerchantService {
         merchant.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
         merchant.setStore_mode_wsh(MerchantStoreConstants.MODE_AUTO);
         merchantMapper.updateById(merchant);
+        // 审核通过后才授予商家后台权限，和照护师审核的角色状态保持一致。
+        if (merchant.getUser_id_wsh() != null) {
+            roleGrantService.grantRoleToUser(merchant.getUser_id_wsh(), "MERCHANT");
+        }
         if (merchant != null) refreshStoreStates(List.of(merchant));
     }
 

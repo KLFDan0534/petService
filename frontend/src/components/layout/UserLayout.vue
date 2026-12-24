@@ -149,14 +149,6 @@
           </ul>
         </div>
 
-        <div class="footer-col">
-          <h4 class="footer-heading">服务数据</h4>
-          <ul class="footer-list">
-            <li>入驻商家 {{ merchantCount }}+</li>
-            <li>注册用户 {{ userCount }}+</li>
-            <li>累计完成订单 {{ orderCount }}+</li>
-          </ul>
-        </div>
       </div>
       <div class="user-footer-bottom">
         <span>© {{ currentYear }} 栖屿宠护 版权所有</span>
@@ -285,11 +277,6 @@ onBeforeUnmount(() => {
 })
 
 const currentYear = new Date().getFullYear()
-// 底部「服务数据」展示用静态统计值
-const merchantCount = 120
-const userCount = 10000
-const orderCount = 50000
-
 const { avatarUrl, avatarFailed } = useAvatar(() => authStore.user?.avatar_wsh || '')
 const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?')[0])
 const isSupportOnly = computed(() =>

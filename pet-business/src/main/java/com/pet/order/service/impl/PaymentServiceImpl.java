@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 /**
  * {@link PaymentService} 支付处理的实现。
  * <p>
- * 负责支付记录的创建与执行。支持的支付方式包括：余额（内部账户）、微信、支付宝。
+ * 负责支付记录的创建与执行。当前用户主动支付只支持余额密码支付。
  * 支付执行会把订单从 PENDING 推进到 PAID，完成账务记账（从主人账户扣款或记入系统），
  * 并安排接单超时监控。
  * <p>
@@ -48,9 +48,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
     private static final String METHOD_BALANCE = "balance";
-    private static final String METHOD_WECHAT = "wechat";
-    private static final String METHOD_ALIPAY = "alipay";
-    private static final List<String> SUPPORTED_METHODS = List.of(METHOD_BALANCE, METHOD_WECHAT, METHOD_ALIPAY);
+    private static final List<String> SUPPORTED_METHODS = List.of(METHOD_BALANCE);
 
     private final PaymentMapper paymentMapper;
     private final OrderMapper orderMapper;
@@ -148,7 +146,7 @@ public class PaymentServiceImpl implements PaymentService {
      * 业务规则：
      * 1. 订单必须PENDING且未支付
      * 2. 支付超时检查：ensureOrderPaymentNotExpired()
-     * 3. 支付方式标准化：normalizeMethod()（online→wechat，null→balance）
+     * 3. 支付方式标准化：normalizeMethod()（null→balance）
      *
      * @param ownerId 主人ID
      * @param orderNo 订单号
@@ -331,14 +329,15 @@ public class PaymentServiceImpl implements PaymentService {
      * 已不再支持 "mock" 支付。
      *
      * @param method 原始支付方式字符串
-     * @return 标准化后的支付方式（balance、wechat 或 alipay）
+     * @return 标准化后的支付方式（balance）
      * @throws BusinessException 支付方式不受支持或为 mock（已废弃）时抛出
      */
     private String normalizeMethod(String method) {
         if (method == null || method.isBlank()) return METHOD_BALANCE;
         String value = method.trim().toLowerCase();
-        // 兼容旧客户端的 online 参数
-        if ("online".equals(value)) return METHOD_WECHAT;
+        if ("online".equals(value) || "wechat".equals(value) || "alipay".equals(value)) {
+            throw new BusinessException(400, "当前仅支持余额密码支付");
+        }
         if ("mock".equals(value)) {
             throw new BusinessException(400, "模拟支付已停用");
         }
@@ -348,8 +347,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     /**
      * 校验该支付方式能否由用户直接执行。
-     * 目前只有 "balance" 可直接执行；wechat/alipay 需等待外部支付平台确认，
-     * 无法通过本接口直接执行。
+     * 当前只有余额支付接入了完整的扣款、记账和订单状态变更链路。
      *
      * @param method 标准化后的支付方式
      * @throws BusinessException 需要外部确认或为 mock 时抛出
@@ -358,10 +356,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (METHOD_BALANCE.equals(method)) {
             return;
         }
-        if ("mock".equals(method)) {
-            throw new BusinessException(400, "模拟支付已停用");
-        }
-        throw new BusinessException(400, "该支付方式需等待支付平台确认");
+        throw new BusinessException(400, "当前仅支持余额密码支付");
     }
 
     /**

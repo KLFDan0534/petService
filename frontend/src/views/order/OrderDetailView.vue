@@ -294,7 +294,7 @@
             服务金额 ¥{{ formatMoney(order?.total_amount_wsh) }}<template v-if="discount > 0"> − 优惠减免 ¥{{ formatMoney(discount) }}</template> = 实付金额，按实付全额退回
           </p>
           <p class="od-refund-money-note">退款去向：退回账户余额，可在钱包提现</p>
-          <p v-if="order?.coupon_id_wsh" class="od-refund-warn">本单使用的优惠券不会随退款返还</p>
+          <p v-if="order?.coupon_id_wsh" class="od-refund-warn">本单使用的优惠券会在退款完成后返还</p>
         </div>
 
         <!-- 为什么退 -->
