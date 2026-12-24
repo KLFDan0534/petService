@@ -23,8 +23,8 @@ import java.util.function.Supplier;
  * 1. 连上后发送 {@link VoiceSettings}（听/想/说模型 + 界面函数清单）；
  * 2. 把浏览器的 16k PCM 音频转给 Deepgram，把 Deepgram 的 24k 播报音频与事件回调出去；
  * 3. 收到 FunctionCallRequest 时把函数调用交给浏览器执行（{@link Listener#onUiCommand}），
- *    等浏览器回结果后发 FunctionCallResponse；6 秒没回就回复超时，避免模型一直等；
- * 4. JDK WebSocket 不允许并发发送，所有出站消息串到一条发送链上。
+ *    等浏览器回结果后发 FunctionCallResponse；10 秒没回就回复超时，避免模型一直等；
+ * 4. JDK WebSocket 不允许并发发送，所有出站消息串到一条发送链上（enqueue 加锁，防多线程丢更新）。
  * <p>
  * 不依赖 Spring 上下文，方便单测直接 new 出来连真实 Deepgram。
  */
@@ -53,12 +53,16 @@ final class DeepgramBridge implements AutoCloseable {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-    /** 浏览器执行界面动作的最长等待时间，超时后告诉模型"没做成"，让它可以重新说。 */
-    private static final int UI_TIMEOUT_SECONDS = 6;
+    /** 浏览器执行界面动作的最长等待时间：超时后告诉模型"没做成"，让它可以重新说。 */
+    private static final long DEFAULT_UI_TIMEOUT_MS = 10_000;
+    /** 上游单条文本/二进制消息的最大累积量：防止异常连接把内存撑爆。 */
+    private static final int MAX_TEXT_CHARS = 256 * 1024;
+    private static final int MAX_BINARY_BYTES = 1024 * 1024;
 
     private final String apiKey;
     private final String endpoint;
     private final Listener listener;
+    private final long uiTimeoutMs;
     /** FunctionCallRequest 的 id → 函数名，浏览器回结果时用它组装 FunctionCallResponse。 */
     private final Map<String, String> pending = new ConcurrentHashMap<>();
 
@@ -70,9 +74,15 @@ final class DeepgramBridge implements AutoCloseable {
     private final ByteArrayOutputStream binaryBuffer = new ByteArrayOutputStream();
 
     DeepgramBridge(String apiKey, String endpoint, Listener listener) {
+        this(apiKey, endpoint, listener, DEFAULT_UI_TIMEOUT_MS);
+    }
+
+    /** 测试用：可自定义界面动作超时（毫秒）。 */
+    DeepgramBridge(String apiKey, String endpoint, Listener listener, long uiTimeoutMs) {
         this.apiKey = apiKey;
         this.endpoint = endpoint;
         this.listener = listener;
+        this.uiTimeoutMs = uiTimeoutMs;
     }
 
     void connect() {
@@ -83,6 +93,15 @@ final class DeepgramBridge implements AutoCloseable {
                     .whenComplete((ws, error) -> {
                         if (error != null) {
                             fail("连接语音服务失败：" + rootMessage(error));
+                            return;
+                        }
+                        if (closed) {
+                            // 握手期间浏览器已经关掉会话：迟到连上的上游必须立刻断开，否则白占 Deepgram 会话与计费
+                            try {
+                                ws.abort();
+                            } catch (Exception ignored) {
+                                // 已经关闭
+                            }
                             return;
                         }
                         upstream = ws;
@@ -161,7 +180,10 @@ final class DeepgramBridge implements AutoCloseable {
         for (JsonNode fn : message.path("functions")) {
             String id = fn.path("id").asText("");
             String name = fn.path("name").asText("");
-            String arguments = fn.path("arguments").asText("{}");
+            // arguments 正常是 JSON 字符串；个别实现会直接给对象，缺省给 {}
+            JsonNode argsNode = fn.path("arguments");
+            String arguments = argsNode.isTextual() ? argsNode.asText()
+                    : (argsNode.isMissingNode() || argsNode.isNull() ? "{}" : argsNode.toString());
             if (id.isEmpty() || !VoiceSettings.UI_FUNCTIONS.contains(name)) {
                 if (!id.isEmpty()) {
                     reply(id, name, "不支持的操作：" + name);
@@ -171,7 +193,7 @@ final class DeepgramBridge implements AutoCloseable {
             pending.put(id, name);
             listener.onUiCommand(id, name, arguments);
             // 浏览器可能来不及回（页面卡住/被关闭），超时后回复一句失败，避免模型原地等待
-            CompletableFuture.delayedExecutor(UI_TIMEOUT_SECONDS, TimeUnit.SECONDS).execute(() -> {
+            CompletableFuture.delayedExecutor(uiTimeoutMs, TimeUnit.MILLISECONDS).execute(() -> {
                 if (pending.remove(id) != null) {
                     reply(id, name, "界面操作超时，没有完成。");
                 }
@@ -180,6 +202,9 @@ final class DeepgramBridge implements AutoCloseable {
     }
 
     private void reply(String id, String name, String content) {
+        if (closed) {
+            return;
+        }
         ObjectNode node = MAPPER.createObjectNode();
         node.put("type", "FunctionCallResponse");
         node.put("id", id);
@@ -192,7 +217,12 @@ final class DeepgramBridge implements AutoCloseable {
         }
     }
 
-    private void enqueue(Supplier<CompletableFuture<WebSocket>> operation) {
+    /**
+     * 把一次发送挂到串行链尾部。
+     * 加锁是必须的：音频（Tomcat 线程）、函数应答（JDK 上游回调线程 / 超时线程）会同时进来，
+     * 不加锁的读-改-写会互相覆盖，导致有的发送永远不执行、或同一 JDK WebSocket 并发发送。
+     */
+    private synchronized void enqueue(Supplier<CompletableFuture<WebSocket>> operation) {
         sendChain = sendChain.handle((value, error) -> (Void) null).thenCompose(value -> {
             try {
                 return operation.get().thenApply(result -> (Void) null);
@@ -207,7 +237,29 @@ final class DeepgramBridge implements AutoCloseable {
             return;
         }
         closed = true;
+        pending.clear();
+        upstream = null;
         listener.onError(message);
+        listener.onClosed();
+    }
+
+    /** 上游消息超限时主动断开，避免异常连接把内存撑爆。 */
+    private void abortUpstream(String reason) {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        pending.clear();
+        WebSocket ws = upstream;
+        upstream = null;
+        if (ws != null) {
+            try {
+                ws.abort();
+            } catch (Exception ignored) {
+                // 已经关闭
+            }
+        }
+        listener.onError("语音服务异常：" + reason);
         listener.onClosed();
     }
 
@@ -231,29 +283,45 @@ final class DeepgramBridge implements AutoCloseable {
 
         @Override
         public CompletableFuture<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            if (closed) {
+                return null;
+            }
             textBuffer.append(data);
             if (last) {
                 String text = textBuffer.toString();
                 textBuffer.setLength(0);
                 handleUpstreamText(text);
+            } else if (textBuffer.length() > MAX_TEXT_CHARS) {
+                textBuffer.setLength(0);
+                abortUpstream("文本消息过大");
             }
-            webSocket.request(1);
+            if (!closed) {
+                webSocket.request(1);
+            }
             return null;
         }
 
         @Override
         public CompletableFuture<?> onBinary(WebSocket webSocket, ByteBuffer data, boolean last) {
+            if (closed) {
+                return null;
+            }
             byte[] chunk = new byte[data.remaining()];
             data.get(chunk);
-            binaryBuffer.write(chunk, 0, chunk.length);
-            if (last) {
-                byte[] pcm = binaryBuffer.toByteArray();
+            if (binaryBuffer.size() + chunk.length > MAX_BINARY_BYTES) {
                 binaryBuffer.reset();
-                if (!closed) {
+                abortUpstream("音频消息过大");
+            } else {
+                binaryBuffer.write(chunk, 0, chunk.length);
+                if (last) {
+                    byte[] pcm = binaryBuffer.toByteArray();
+                    binaryBuffer.reset();
                     listener.onAudio(pcm);
                 }
             }
-            webSocket.request(1);
+            if (!closed) {
+                webSocket.request(1);
+            }
             return null;
         }
 
@@ -261,6 +329,8 @@ final class DeepgramBridge implements AutoCloseable {
         public CompletableFuture<?> onClose(WebSocket webSocket, int statusCode, String reason) {
             if (!closed) {
                 closed = true;
+                pending.clear();
+                upstream = null;
                 listener.onClosed();
             }
             return null;
@@ -270,6 +340,8 @@ final class DeepgramBridge implements AutoCloseable {
         public void onError(WebSocket webSocket, Throwable error) {
             if (!closed) {
                 closed = true;
+                pending.clear();
+                upstream = null;
                 listener.onError("语音服务连接中断：" + rootMessage(error));
                 listener.onClosed();
             }

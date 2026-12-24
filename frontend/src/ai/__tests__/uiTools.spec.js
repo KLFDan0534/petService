@@ -82,8 +82,8 @@ describe('语音操作助手的界面工具', () => {
     const router = mockRouter('/payments')
     const tools = createUiTools(router)
 
-    expect(await tools.execute('ui_click', { text: '确认' })).toContain('支付相关页面')
-    expect(await tools.execute('ui_type', { text: '备注', value: '随便' })).toContain('支付相关页面')
+    expect(await tools.execute('ui_click', { text: '确认' })).toContain('资金相关页面')
+    expect(await tools.execute('ui_type', { text: '备注', value: '随便' })).toContain('资金相关页面')
   })
 
   it('填输入框：触发 input 事件，且密码框不进入清单', async () => {
@@ -153,5 +153,217 @@ describe('语音操作助手的界面工具', () => {
   it('未知函数名一律拒绝', async () => {
     const tools = createUiTools(mockRouter())
     expect(await tools.execute('pay_order', { orderId: 1 })).toContain('不支持的操作')
+  })
+})
+
+describe('语音操作助手的对抗式回归', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    window.history.replaceState(null, '')
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(RECT)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('取消订单弹窗没有关闭按钮：绝不能把「确认取消订单」当关闭按钮点掉', async () => {
+    document.body.innerHTML = `
+      <div role="dialog" aria-modal="true">
+        <h2>取消这笔订单？</h2>
+        <button id="keep">保留订单</button>
+        <button id="cancel">确认取消订单</button>
+      </div>`
+    let cancelled = false
+    document.getElementById('cancel').addEventListener('click', () => { cancelled = true })
+
+    const tools = createUiTools(mockRouter())
+    const result = await tools.execute('ui_close_dialog', {})
+
+    expect(result).toContain('没有单独的关闭按钮')
+    expect(cancelled).toBe(false)
+  })
+
+  it('关闭按钮只认整词：同时有「关闭」和「确认取消订单」时只点「关闭」', async () => {
+    document.body.innerHTML = `
+      <div role="dialog" aria-modal="true">
+        <button id="close">关闭</button>
+        <button id="confirm">确认取消订单</button>
+      </div>`
+    let closed = false
+    let cancelled = false
+    document.getElementById('close').addEventListener('click', () => { closed = true })
+    document.getElementById('confirm').addEventListener('click', () => { cancelled = true })
+
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_close_dialog', {})
+
+    expect(closed).toBe(true)
+    expect(cancelled).toBe(false)
+  })
+
+  it('aria-label 与文字相同的按钮不重复拼标签，精确匹配仍然命中', async () => {
+    document.body.innerHTML = `
+      <button aria-label="切换到夜间主题" title="切换到夜间主题">切换到夜间主题</button>
+      <button aria-label="退出登录">退出登录</button>`
+
+    const tools = createUiTools(mockRouter())
+    const list = await tools.execute('ui_list_elements', {})
+
+    expect(list).toContain('"切换到夜间主题"')
+    expect(list).not.toContain('切换到夜间主题 切换到夜间主题')
+    expect(await tools.execute('ui_click', { text: '退出登录' })).toContain('已点击「退出登录」')
+  })
+
+  it('弹窗打开后：底层按钮被遮罩挡住点不到，弹窗里的按钮能点到', async () => {
+    document.body.innerHTML = `<button id="under">打开</button><div id="slot"></div>`
+    let underClicked = false
+    document.getElementById('under').addEventListener('click', () => { underClicked = true })
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_list_elements', {}) // 采集时还没有弹窗
+
+    document.getElementById('slot').innerHTML = `
+      <div role="dialog" aria-modal="true"><button id="ok">弹窗确认</button></div>`
+    let okClicked = false
+    document.getElementById('ok').addEventListener('click', () => { okClicked = true })
+
+    expect(await tools.execute('ui_click', { text: '打开' })).toContain('没有找到')
+    expect(underClicked).toBe(false)
+
+    const list = await tools.execute('ui_list_elements', {})
+    expect(list).toContain('弹窗确认')
+    expect(list).not.toContain('"打开"')
+
+    expect(await tools.execute('ui_click', { text: '弹窗确认' })).toContain('已点击')
+    expect(okClicked).toBe(true)
+  })
+
+  it('旧编号不复用：页面换了元素后，用旧编号不会点到新元素', async () => {
+    document.body.innerHTML = `<button id="old">旧按钮</button>`
+    const tools = createUiTools(mockRouter())
+    const list = await tools.execute('ui_list_elements', {})
+    const oldId = /\[(e\d+)\]/.exec(list)[1]
+
+    document.body.innerHTML = `<button id="new">新按钮</button>`
+    let newClicked = false
+    document.getElementById('new').addEventListener('click', () => { newClicked = true })
+
+    expect(await tools.execute('ui_click', { id: oldId })).toContain('编号已过期')
+    expect(newClicked).toBe(false)
+  })
+
+  it('资金相关路由全部拒绝操作（充值/钱包/退款/支付密码）', async () => {
+    document.body.innerHTML = `<button>确认</button>`
+    const paths = ['/recharge', '/wallet', '/admin/wallets', '/admin/payments', '/refunds', '/profile/payment-password']
+    for (const path of paths) {
+      const tools = createUiTools(mockRouter(path))
+      expect(await tools.execute('ui_click', { text: '确认' }), path).toContain('资金相关页面')
+      expect(await tools.execute('ui_type', { text: '确认', value: 'x' }), path).toContain('资金相关页面')
+    }
+  })
+
+  it('勾选框：ui_type 拒绝，ui_click 可切换', async () => {
+    document.body.innerHTML = `<input type="checkbox" id="agree" aria-label="同意协议" />`
+    const box = document.getElementById('agree')
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_list_elements', {})
+
+    expect(await tools.execute('ui_type', { text: '同意协议', value: 'true' })).toContain('勾选项')
+    expect(box.checked).toBe(false)
+
+    await tools.execute('ui_click', { text: '同意协议' })
+    expect(box.checked).toBe(true)
+  })
+
+  it('label[for] 能带上标签文字；输入框里写着“支付”的备注不误伤、不回传', async () => {
+    document.body.innerHTML = `<label for="remark">备注</label><input id="remark" value="支付方式：现金" />`
+    const tools = createUiTools(mockRouter())
+    const list = await tools.execute('ui_list_elements', {})
+
+    expect(list).toContain('"备注"')
+    expect(list).not.toContain('支付方式')
+
+    const result = await tools.execute('ui_type', { text: '备注', value: '明天送' })
+    expect(result).toContain('填入「明天送」')
+    expect(document.getElementById('remark').value).toBe('明天送')
+  })
+
+  it('撤回筛选：分类按钮的 active 选中态会被点回', async () => {
+    document.body.innerHTML = `
+      <div role="group" aria-label="服务分类">
+        <button id="all" class="s-chip active">全部 5</button>
+        <button id="cat" class="s-chip">上门照护 2</button>
+      </div>`
+    const all = document.getElementById('all')
+    const cat = document.getElementById('cat')
+    all.addEventListener('click', () => { all.classList.add('active'); cat.classList.remove('active') })
+    cat.addEventListener('click', () => { cat.classList.add('active'); all.classList.remove('active') })
+
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_list_elements', {})
+    await tools.execute('ui_click', { text: '上门照护' })
+    expect(cat.classList.contains('active')).toBe(true)
+
+    const result = await tools.execute('ui_undo', {})
+    expect(result).toContain('筛选')
+    expect(all.classList.contains('active')).toBe(true)
+    expect(cat.classList.contains('active')).toBe(false)
+  })
+
+  it('列表重渲染后 nth 按当前 DOM 计算：不会点到旧清单残留的按钮', async () => {
+    // 初始顺序 101、102、103、104（旧清单记住这 4 个）
+    document.body.innerHTML = `
+      <button data-svc="101">立即预约</button>
+      <button data-svc="102">立即预约</button>
+      <button data-svc="103">立即预约</button>
+      <button data-svc="104">立即预约</button>`
+    const old = Object.fromEntries([...document.querySelectorAll('button')].map((b) => [b.dataset.svc, b]))
+    const clicked = []
+    document.addEventListener('click', (event) => {
+      const btn = event.target.closest?.('button[data-svc]')
+      if (btn) clicked.push(btn.dataset.svc)
+    })
+
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_list_elements', {}) // 旧清单：101,102,103,104
+
+    // 模拟筛选/撤回后的重排：101、102 是新建节点，103、104 复用了旧节点，当前顺序 101,103,104,102
+    document.body.innerHTML = ''
+    const wrap = document.createElement('div')
+    const fresh = (svc) => {
+      const btn = document.createElement('button')
+      btn.dataset.svc = svc
+      btn.textContent = '立即预约'
+      return btn
+    }
+    wrap.append(fresh('101'), old['103'], old['104'], fresh('102'))
+    document.body.appendChild(wrap)
+
+    // 当前 DOM 的第 2 个「立即预约」是 103；按旧清单残留的 [103,104] 会错点到 104
+    await tools.execute('ui_click', { text: '立即预约', nth: 2 })
+    expect(clicked).toEqual(['103'])
+  })
+
+  it('撤回不了时不假装成功：关闭的弹窗不重开；路由失败不在错页乱填字段', async () => {
+    document.body.innerHTML = `
+      <div role="dialog" aria-modal="true">
+        <button id="x" aria-label="关闭">×</button>
+      </div>`
+    document.getElementById('x').addEventListener('click', () => { document.body.innerHTML = '' })
+    const tools = createUiTools(mockRouter())
+    await tools.execute('ui_close_dialog', {})
+    expect(await tools.execute('ui_undo', {})).toContain('没法由我重新打开')
+
+    // 路由推送失败（比如权限守卫拦截）：不恢复字段、不谎称成功
+    document.body.innerHTML = `<input id="q" placeholder="搜索服务" />`
+    const input = document.getElementById('q')
+    const router = mockRouter('/services')
+    const tools2 = createUiTools(router)
+    await tools2.execute('ui_type', { text: '搜索服务', value: '猫' })
+    router.route.value = { path: '/other', fullPath: '/other' }
+    router.push = vi.fn(async () => ({ type: 4 })) // 模拟导航被中止
+    const result = await tools2.execute('ui_undo', {})
+    expect(result).toContain('无法撤回')
+    expect(input.value).toBe('猫')
   })
 })

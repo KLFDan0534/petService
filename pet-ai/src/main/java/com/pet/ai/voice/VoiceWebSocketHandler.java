@@ -2,7 +2,6 @@ package com.pet.ai.voice;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.pet.security.SseTokenService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,22 +10,24 @@ import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
-import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 语音操作助手的浏览器端点：{@code /api/voice/ws?token=<JWT>}。
  * <p>
- * 每个浏览器连接对应一条 Deepgram 上游连接（{@link DeepgramBridge}），本类只做四件事：
- * 1. 握手时用 {@link SseTokenService} 校验 JWT（浏览器 WebSocket 带不了 Authorization 头，所以走 query）；
- * 2. 浏览器二进制帧（16k PCM）→ 上游；上游二进制帧（24k PCM）→ 浏览器；
- * 3. 上游事件转成浏览器能懂的短 JSON（ready / transcript / user_speaking / agent_thinking / agent_audio_done / error）；
- * 4. 界面函数：上游 FunctionCallRequest → 下发 ui_command 给浏览器 → 浏览器回 ui_result → 桥接应答 Deepgram。
+ * 每个浏览器连接对应一条 Deepgram 上游连接（{@link DeepgramBridge}），本类只做五件事：
+ * 1. 握手鉴权由 {@link VoiceHandshakeInterceptor} 在升级前完成，这里从会话属性取 userId（拿不到就直接关）；
+ * 2. 每个用户同时在线的语音会话数受 {@link VoiceSessionLimiter} 限制（所有会话共用一把 Deepgram Key）；
+ * 3. 浏览器二进制帧（16k PCM）→ 上游；上游二进制帧（24k PCM）→ 浏览器；
+ * 4. 上游事件转成浏览器能懂的短 JSON（ready / transcript / user_speaking / agent_thinking / agent_audio_done / error）；
+ * 5. 界面函数：上游 FunctionCallRequest → 下发 ui_command 给浏览器 → 浏览器回 ui_result → 桥接应答 Deepgram。
+ * <p>
+ * 发送侧用 {@link ConcurrentWebSocketSessionDecorator} 包一层：浏览器很慢或假死时，发送超时/超缓冲会抛异常，
+ * 被这里捕获后关闭会话并回收上游，不会无限占住 Deepgram 回调线程。
  * <p>
  * 注意：界面动作（读元素、伪点击、撤回）全部在浏览器执行，本类不接触任何业务数据。
  */
@@ -36,26 +37,33 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(VoiceWebSocketHandler.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final SseTokenService sseTokenService;
+    /** 单个浏览器音频帧的最大字节数（16k/16bit 的 20ms 音频约 640 字节，64KB 已非常宽裕）。 */
+    private static final int MAX_AUDIO_FRAME_BYTES = 64 * 1024;
+    /** 向浏览器发送的时间上限与缓冲上限：慢了就判会话不可靠。 */
+    private static final int SEND_TIME_LIMIT_MS = 5000;
+    private static final int SEND_BUFFER_SIZE_LIMIT = 512 * 1024;
+    /** 会话属性：是否成功占用了一个并发名额（释放时据此配对）。 */
+    private static final String ATTR_COUNTED = "voiceCounted";
+
     private final String apiKey;
     private final String endpoint;
+    private final VoiceSessionLimiter limiter;
     /** 会话 id → 上游桥接。 */
     private final Map<String, DeepgramBridge> bridges = new ConcurrentHashMap<>();
 
-    public VoiceWebSocketHandler(SseTokenService sseTokenService,
-                                 @Value("${ai.voice.deepgram-key:}") String apiKey,
-                                 @Value("${ai.voice.deepgram-endpoint:wss://agent.deepgram.com/v1/agent/converse}") String endpoint) {
-        this.sseTokenService = sseTokenService;
+    public VoiceWebSocketHandler(@Value("${ai.voice.deepgram-key:}") String apiKey,
+                                 @Value("${ai.voice.deepgram-endpoint:wss://agent.deepgram.com/v1/agent/converse}") String endpoint,
+                                 @Value("${ai.voice.max-sessions-per-user:2}") int maxSessionsPerUser) {
         this.apiKey = apiKey;
         this.endpoint = endpoint;
+        this.limiter = new VoiceSessionLimiter(Math.max(1, maxSessionsPerUser));
     }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        Long userId;
-        try {
-            userId = sseTokenService.requireUserId(tokenOf(session.getUri()));
-        } catch (Exception e) {
+        Long userId = (Long) session.getAttributes().get(VoiceHandshakeInterceptor.ATTR_USER_ID);
+        if (userId == null) {
+            // 防御：正常情况下拦截器已经校验并把 userId 放进会话属性
             closeQuietly(session, CloseStatus.POLICY_VIOLATION);
             return;
         }
@@ -64,23 +72,30 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
             closeQuietly(session, CloseStatus.SERVER_ERROR);
             return;
         }
+        if (!limiter.tryAcquire(userId)) {
+            sendError(session, "语音会话数量已达上限，请先停止其它页面上的语音对话");
+            closeQuietly(session, CloseStatus.POLICY_VIOLATION);
+            return;
+        }
+        session.getAttributes().put(ATTR_COUNTED, Boolean.TRUE);
+        WebSocketSession out = new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, SEND_BUFFER_SIZE_LIMIT);
 
         DeepgramBridge bridge = new DeepgramBridge(apiKey, endpoint, new DeepgramBridge.Listener() {
             @Override
             public void onReady() {
-                send(session, Map.of("type", "ready"));
+                send(out, Map.of("type", "ready"));
             }
 
             @Override
             public void onEvent(String type, JsonNode message) {
                 switch (type) {
-                    case "ConversationText" -> send(session, Map.of("type", "transcript",
+                    case "ConversationText" -> send(out, Map.of("type", "transcript",
                             "role", message.path("role").asText(""),
                             "content", message.path("content").asText("")));
-                    case "UserStartedSpeaking" -> send(session, Map.of("type", "user_speaking"));
-                    case "AgentThinking" -> send(session, Map.of("type", "agent_thinking"));
-                    case "AgentAudioDone" -> send(session, Map.of("type", "agent_audio_done"));
-                    case "Error" -> sendError(session, message.path("description").asText("语音服务错误"));
+                    case "UserStartedSpeaking" -> send(out, Map.of("type", "user_speaking"));
+                    case "AgentThinking" -> send(out, Map.of("type", "agent_thinking"));
+                    case "AgentAudioDone" -> send(out, Map.of("type", "agent_audio_done"));
+                    case "Error" -> sendError(out, message.path("description").asText("语音服务错误"));
                     default -> {
                         // 其它事件浏览器不需要
                     }
@@ -89,22 +104,22 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
 
             @Override
             public void onUiCommand(String id, String name, String arguments) {
-                send(session, Map.of("type", "ui_command", "id", id, "name", name, "arguments", arguments));
+                send(out, Map.of("type", "ui_command", "id", id, "name", name, "arguments", arguments));
             }
 
             @Override
             public void onAudio(byte[] pcm) {
-                sendBinary(session, pcm);
+                sendBinary(out, pcm);
             }
 
             @Override
             public void onError(String message) {
-                sendError(session, message);
+                sendError(out, message);
             }
 
             @Override
             public void onClosed() {
-                closeQuietly(session, CloseStatus.NORMAL);
+                closeQuietly(out, CloseStatus.NORMAL);
             }
         });
         bridges.put(session.getId(), bridge);
@@ -136,7 +151,11 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         if (bridge == null) {
             return;
         }
-        byte[] pcm = new byte[message.getPayload().remaining()];
+        int length = message.getPayload().remaining();
+        if (length <= 0 || length > MAX_AUDIO_FRAME_BYTES) {
+            return; // 空帧或超大帧直接丢弃，避免被放大转发到上游
+        }
+        byte[] pcm = new byte[length];
         message.getPayload().get(pcm);
         bridge.sendAudio(pcm);
     }
@@ -147,6 +166,10 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         if (bridge != null) {
             bridge.close();
         }
+        Long userId = (Long) session.getAttributes().get(VoiceHandshakeInterceptor.ATTR_USER_ID);
+        if (userId != null && Boolean.TRUE.equals(session.getAttributes().remove(ATTR_COUNTED))) {
+            limiter.release(userId);
+        }
         log.info("语音会话 {} 已关闭：{}", session.getId(), status);
     }
 
@@ -155,6 +178,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         log.debug("语音 WebSocket 传输错误：{}", exception.toString());
     }
 
+    /** 发一条 JSON 文本事件；发送失败/超时说明浏览器连接不可靠，直接关闭会话回收上游。 */
     private void send(WebSocketSession session, Map<String, ?> payload) {
         try {
             String json = MAPPER.writeValueAsString(payload);
@@ -165,6 +189,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.debug("语音事件发送失败：{}", e.toString());
+            closeQuietly(session, CloseStatus.SESSION_NOT_RELIABLE);
         }
     }
 
@@ -177,6 +202,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.debug("语音音频发送失败：{}", e.toString());
+            closeQuietly(session, CloseStatus.SESSION_NOT_RELIABLE);
         }
     }
 
@@ -192,18 +218,5 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         } catch (Exception ignored) {
             // 已经关闭
         }
-    }
-
-    private static String tokenOf(URI uri) {
-        if (uri == null || uri.getQuery() == null) {
-            return null;
-        }
-        for (String pair : uri.getQuery().split("&")) {
-            int eq = pair.indexOf('=');
-            if (eq > 0 && "token".equals(pair.substring(0, eq))) {
-                return URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
-            }
-        }
-        return null;
     }
 }

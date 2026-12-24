@@ -235,6 +235,10 @@ ai:
   voice:
     deepgram-key: ${DEEPGRAM_API_KEY:}
     deepgram-endpoint: ${DEEPGRAM_ENDPOINT:wss://agent.deepgram.com/v1/agent/converse}
+    # 每个登录用户同时在线的语音会话上限（所有会话共用一把 Key，防止脚本刷连接打满 Deepgram 额度）
+    max-sessions-per-user: ${VOICE_MAX_SESSIONS_PER_USER:2}
+    # 允许的 WebSocket 握手来源，逗号分隔。默认 * 仅便于本地开发，上线请配成站点域名
+    allowed-origins: "${VOICE_ALLOWED_ORIGINS:*}"
 
 # ==================== 高德地图配置 ====================
 gao:
