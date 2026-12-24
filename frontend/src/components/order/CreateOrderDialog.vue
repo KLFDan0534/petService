@@ -1,9 +1,13 @@
 <template>
-  <AppDialog :visible="visible" :width="960" @close="handleClose">
+  <AppDialog :visible="visible" :width="960" className="order-create-dialog" @close="handleClose">
     <template #header>
       <div class="order-modal__header">
-        <h2>创建订单</h2>
-        <p class="order-modal__subtitle">先选好宠物，再安排送达、接回时间（看护人由商家自动分配）</p>
+        <div>
+          <p class="order-modal__eyebrow">预约服务</p>
+          <h2>创建订单</h2>
+          <p class="order-modal__subtitle">选择宠物和时间，确认后进入支付。看护人由商家自动分配。</p>
+        </div>
+        <span class="order-modal__status">价格实时计算</span>
       </div>
     </template>
 
@@ -1131,11 +1135,13 @@ function buildServiceDates(deliveryTime, pickupTime) {
 </script>
 
 <style scoped>
-.order-modal__header { text-align: center; margin-bottom: 4px; }
-.order-modal__header h2 { margin-bottom: 6px; font-size: 22px; }
-.order-modal__subtitle { color: var(--color-muted-foreground); font-size: 13px; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px 18px; margin-top: 20px; }
-.form-grid label { display: grid; gap: 6px; font-size: 13px; color: var(--color-muted-foreground); }
+.order-modal__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--ref-line); }
+.order-modal__header h2 { margin: 2px 0 6px; font-size: 24px; font-weight: 600; color: var(--ref-ink); }
+.order-modal__eyebrow { margin: 0; color: var(--ref-brand-deep); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.order-modal__subtitle { margin: 0; color: var(--ref-muted); font-size: 13px; line-height: 1.6; }
+.order-modal__status { flex: 0 0 auto; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--ref-brand) 28%, var(--ref-line)); border-radius: 999px; color: var(--ref-brand-deep); background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface)); font-size: 12px; white-space: nowrap; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 16px; }
+.form-grid label { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--ref-line); border-radius: var(--radius-sm); background: var(--ref-surface); font-size: 13px; color: var(--ref-ink-soft); }
 .form-grid__wide { grid-column: 1 / -1; }
 
 /* 分步标题：让流程一目了然，先选看护人再选时间 */
@@ -1143,7 +1149,8 @@ function buildServiceDates(deliveryTime, pickupTime) {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 12px;
+  padding-top: 4px;
   font-size: 14px;
   font-weight: 700;
   color: var(--color-foreground);
@@ -1171,21 +1178,30 @@ function buildServiceDates(deliveryTime, pickupTime) {
 
 .field-hint { min-height: 18px; color: var(--color-muted-foreground); font-size: 12px; line-height: 1.5; }
 .estimate {
-  margin-top: 20px;
-  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px 18px;
   border-radius: var(--radius-md);
   background: linear-gradient(135deg, rgba(249, 115, 22, 0.1), rgba(251, 146, 60, 0.04));
   border: 1px solid rgba(249, 115, 22, 0.28);
+  font-size: 15px;
   font-weight: 700;
   color: var(--color-primary);
 }
 
 .service-info-card {
-  margin-top: 16px;
-  padding: 12px 16px;
-  background: var(--color-muted);
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(180px, .8fr);
+  gap: 12px 24px;
+  margin-top: 0;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--ref-sand) 72%, var(--ref-surface));
+  border: 1px solid var(--ref-line);
   border-radius: var(--radius-md);
-  border-left: 3px solid var(--color-primary);
+  border-left: 3px solid var(--ref-brand);
 }
 
 .service-info-row { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.8; }
@@ -1196,6 +1212,10 @@ function buildServiceDates(deliveryTime, pickupTime) {
   display: grid;
   align-content: start;
   gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--ref-sand) 46%, var(--ref-surface));
   font-size: 13px;
   color: var(--color-muted-foreground);
 }
@@ -1210,5 +1230,15 @@ function buildServiceDates(deliveryTime, pickupTime) {
   color: #fff;
   border-radius: var(--radius-inline);
   white-space: nowrap;
+}
+
+:deep(.order-create-dialog .app-dialog__body) { padding-top: 4px; }
+:deep(.order-create-dialog .app-dialog__footer) { position: sticky; bottom: 0; z-index: 2; margin-top: 16px; padding-top: 14px; background: var(--ref-surface); border-top: 1px solid var(--ref-line); }
+
+@media (max-width: 700px) {
+  .order-modal__header { align-items: flex-start; }
+  .order-modal__status { display: none; }
+  .form-grid, .service-info-card { grid-template-columns: 1fr; }
+  .form-grid__wide { grid-column: auto; }
 }
 </style>
