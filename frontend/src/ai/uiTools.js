@@ -119,9 +119,12 @@ function isActive(el) {
     || (typeof el.className === 'string' && ACTIVE_CLASS_PATTERN.test(el.className))
 }
 
-/** 元素所在卡片/列表项的标题，帮模型区分"第二个服务"这类说法。 */
+/**
+ * 元素所在卡片/列表项的标题，帮模型区分"第二个服务""哪个套餐"这类说法。
+ * role="radio" 是会员套餐卡（套餐名在 h3 里），也要能取到标题。
+ */
 function contextOf(el) {
-  const holder = el.closest('article, li, tr, [role="listitem"]')
+  const holder = el.closest('article, li, tr, [role="listitem"], [role="radio"]')
   if (!holder) return ''
   const heading = holder.querySelector('h1, h2, h3, h4, h5')
   return heading ? heading.textContent.replace(/\s+/g, ' ').trim().slice(0, 16) : ''
@@ -132,6 +135,72 @@ function positionOf(el) {
   const x = Math.round(((rect.left + rect.width / 2) / (window.innerWidth || 1)) * 100)
   const y = Math.round(((rect.top + rect.height / 2) / (window.innerHeight || 1)) * 100)
   return `${Math.min(100, Math.max(0, x))}%,${Math.min(100, Math.max(0, y))}%`
+}
+
+/** 元素是否整个在当前视口之外：返回 "上" / "下" / ""。 */
+function offscreenOf(el) {
+  const rect = el.getBoundingClientRect()
+  const height = window.innerHeight || 0
+  if (!height) return ''
+  if (rect.top >= height) return '下'
+  if (rect.bottom <= 0) return '上'
+  return ''
+}
+
+/** 页面里可滚动的容器：弹窗打开时优先滚弹窗内容区，否则滚整个页面。 */
+function scrollTarget(dialog) {
+  if (dialog) {
+    const scroller = [dialog, ...dialog.querySelectorAll('*')].find((el) => {
+      if (el.scrollHeight <= el.clientHeight + 4) return false
+      const overflowY = getComputedStyle(el).overflowY
+      return overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay'
+    })
+    if (scroller) return { el: scroller, isWindow: false, inDialog: true }
+  }
+  return { el: document.scrollingElement || document.documentElement, isWindow: true, inDialog: false }
+}
+
+function readScroll(dialog) {
+  const target = scrollTarget(dialog)
+  const { el, isWindow } = target
+  const viewport = isWindow ? (window.innerHeight || 0) : el.clientHeight
+  const max = Math.max(0, (el.scrollHeight || 0) - viewport)
+  const top = isWindow ? (window.scrollY ?? el.scrollTop ?? 0) : (el.scrollTop || 0)
+  return { ...target, top, max, viewport }
+}
+
+/** 执行滚动：优先用平滑滚动；jsdom 或老浏览器没有 scrollTo 时退回直接设 scrollTop。 */
+function applyScroll(target, top) {
+  const options = { top, behavior: 'smooth' }
+  if (target.isWindow) {
+    if (typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(options)
+        return
+      } catch {
+        /* 退回 scrollTop */
+      }
+    }
+    const root = document.scrollingElement || document.documentElement
+    root.scrollTop = top
+  } else {
+    if (typeof target.el.scrollTo === 'function') {
+      try {
+        target.el.scrollTo(options)
+        return
+      } catch {
+        /* 退回 scrollTop */
+      }
+    }
+    target.el.scrollTop = top
+  }
+}
+
+/** 弹窗里是否有被禁止操作的支付/密码控件（用于给模型一句明确提示）。 */
+function dialogHasBlockedPayment(scope) {
+  if (!scope) return false
+  if (scope.querySelector('input[type="password"]')) return true
+  return [...scope.querySelectorAll('button, a[href], [role="button"]')].some((el) => PAYMENT_PATTERN.test(labelParts(el).join(' ')))
 }
 
 /**
@@ -210,7 +279,15 @@ export function createUiTools(router) {
     const scope = dialogScope()
     const notes = []
     if (scope) notes.push('当前有弹窗，只列出弹窗内元素')
+    if (scope && dialogHasBlockedPayment(scope)) notes.push('弹窗里有支付/密码控件，已被禁止由我操作，需要用户自己输入支付密码完成支付')
     if (isPayRoute()) notes.push('资金相关页面不提供操作，只能返回')
+    {
+      const scroll = readScroll(scope)
+      if (scroll.max > 0 && scroll.max - scroll.top > 8) {
+        if (scroll.inDialog) notes.push('弹窗内容可滚动，可调用 ui_scroll 向下查看')
+        else if (!scope) notes.push('当前页面下方还有内容，可调用 ui_scroll 向下查看')
+      }
+    }
     const suffix = notes.length ? `（${notes.join('；')}）` : ''
     if (!refs.size) return `当前页面：${route.path}。界面上没有可交互元素${suffix}。`
     const lines = []
@@ -219,11 +296,58 @@ export function createUiTools(router) {
       const ctx = contextOf(el)
       if (ctx) parts.push(`ctx=${ctx}`)
       parts.push(`pos=${positionOf(el)}`)
+      const offscreen = offscreenOf(el)
+      if (offscreen) parts.push(`屏外(${offscreen})`)
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') parts.push('不可用')
       if (el.checked) parts.push('已勾选')
       lines.push(parts.join(' '))
     }
     return `当前页面：${route.path}${suffix}，共 ${refs.size} 个可交互元素，按从上到下、从左到右排列：\n${lines.join('\n')}`
+  }
+
+  /**
+   * 滚动页面（或弹窗内容区）。
+   * args: { direction: 'down'|'up'|'top'|'bottom'（默认 down）, text?: 把文字包含该内容的元素滚到屏幕中间 }
+   */
+  async function scroll(args) {
+    const text = args.text == null ? '' : String(args.text).trim()
+    if (text) {
+      collect()
+      const hit = candidates(text)[0]
+      if (!hit) {
+        return `界面上没有找到文字包含「${text}」的元素${isPayRoute() ? '（资金相关页面不提供操作）' : '，请先重新读取界面清单'}。`
+      }
+      hit.el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+      await sleep(450)
+      return `已把「${labelOf(hit.el)}」滚动到屏幕中间。`
+    }
+
+    const raw = args.direction == null ? 'down' : String(args.direction).trim().toLowerCase()
+    const direction = ['down', 'up', 'top', 'bottom'].includes(raw) ? raw : 'down'
+    const before = readScroll(dialogScope())
+    if (dialogScope() && !before.inDialog) return '弹窗内容不需要滚动。'
+    if (before.max <= 0) return '当前页面没有可滚动的内容。'
+
+    const step = Math.max(200, Math.round((before.viewport || 600) * 0.75))
+    let goal
+    if (direction === 'down') goal = Math.min(before.max, before.top + step)
+    else if (direction === 'up') goal = Math.max(0, before.top - step)
+    else if (direction === 'top') goal = 0
+    else goal = before.max
+
+    if (Math.abs(goal - before.top) <= 2) {
+      if (direction === 'down' || direction === 'bottom') return '已经到页面底部了，没有更多内容。'
+      return '已经到页面顶部了。'
+    }
+    applyScroll(before, goal)
+    await sleep(450)
+    const after = readScroll(dialogScope())
+    const percent = Math.round((after.top / after.max) * 100)
+    const atBottom = after.max - after.top <= 8
+    if (direction === 'top') return '已回到页面顶部。'
+    if (direction === 'bottom') return '已滚动到页面底部。'
+    if (direction === 'up') return `已向上滚动，当前显示页面约 ${percent}%。`
+    return `已向下滚动，当前显示页面约 ${percent}%${atBottom ? '，已到页面底部' : '，下方还有内容'}。`
   }
 
   // ───────────────────────── 定位 ─────────────────────────
@@ -509,6 +633,8 @@ export function createUiTools(router) {
         return click(args)
       case 'ui_type':
         return type(args)
+      case 'ui_scroll':
+        return scroll(args)
       case 'ui_back':
         return back()
       case 'ui_close_dialog':

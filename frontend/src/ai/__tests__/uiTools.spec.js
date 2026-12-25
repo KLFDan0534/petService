@@ -366,4 +366,64 @@ describe('语音操作助手的对抗式回归', () => {
     expect(result).toContain('无法撤回')
     expect(input.value).toBe('猫')
   })
+
+  it('ui_scroll：向下滚一屏、直达底部、回到顶部、到底后如实提示', async () => {
+    document.body.innerHTML = `<button>立即开通</button>`
+    const state = { y: 0 }
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 3000 })
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => state.y })
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation((options) => {
+      state.y = Math.min(3000 - window.innerHeight, Math.max(0, options.top))
+    })
+    try {
+      const tools = createUiTools(mockRouter('/membership'))
+      const down = await tools.execute('ui_scroll', { direction: 'down' })
+      expect(down).toContain('已向下滚动')
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 576, behavior: 'smooth' }) // 768 * 0.75
+
+      const bottom = await tools.execute('ui_scroll', { direction: 'bottom' })
+      expect(bottom).toContain('页面底部')
+      expect(state.y).toBe(2232)
+
+      expect(await tools.execute('ui_scroll', { direction: 'down' })).toContain('已经到页面底部')
+      const top = await tools.execute('ui_scroll', { direction: 'top' })
+      expect(top).toContain('页面顶部')
+      expect(state.y).toBe(0)
+    } finally {
+      delete document.documentElement.scrollHeight
+      delete window.scrollY
+    }
+  })
+
+  it('清单标注屏外元素、提示可以滚动、套餐卡按钮带 ctx、弹窗支付控件给明确提示', async () => {
+    document.body.innerHTML = `
+      <div role="radio"><h3>钻石会员</h3><button id="open">立即开通</button></div>
+      <button id="far">查看详情</button>
+      <div role="dialog" aria-modal="true">
+        <h2>开通钻石会员</h2>
+        <input type="password" placeholder="请输入 6 位支付密码" />
+        <button>再想想</button>
+        <button>余额支付 ¥99</button>
+      </div>`
+    document.getElementById('far').getBoundingClientRect = () => ({ ...RECT, top: 1200, bottom: 1224 })
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 3000 })
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 0 })
+    try {
+      const tools = createUiTools(mockRouter('/membership'))
+      const dialogList = await tools.execute('ui_list_elements', {})
+      expect(dialogList).toContain('弹窗里有支付/密码控件')
+      expect(dialogList).not.toContain('余额支付')
+      expect(dialogList).not.toContain('立即开通')
+
+      // 关掉弹窗看整页：屏外标记、滚动提示、套餐 ctx
+      document.querySelector('[role="dialog"]').remove()
+      const list = await tools.execute('ui_list_elements', {})
+      expect(list).toContain('ctx=钻石会员')
+      expect(list).toContain('屏外(下)')
+      expect(list).toContain('可调用 ui_scroll 向下查看')
+    } finally {
+      delete document.documentElement.scrollHeight
+      delete window.scrollY
+    }
+  })
 })

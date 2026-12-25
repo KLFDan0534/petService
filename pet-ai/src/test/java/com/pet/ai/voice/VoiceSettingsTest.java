@@ -23,6 +23,9 @@ class VoiceSettingsTest {
 
         JsonNode think = root.path("agent").path("think");
         assertTrue(think.path("prompt").asText().contains("支付"), "提示词必须包含支付禁令");
+        assertTrue(think.path("prompt").asText().contains("ui_scroll"), "提示词必须告诉模型怎么滚动");
+        assertTrue(think.path("prompt").asText().contains("立即开通"), "提示词必须允许提交订单/开通类按钮");
+        assertTrue(VoiceSettings.UI_FUNCTIONS.contains("ui_scroll"), "函数白名单必须包含 ui_scroll");
 
         Set<String> names = new HashSet<>();
         for (JsonNode fn : think.path("functions")) {
