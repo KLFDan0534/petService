@@ -59,8 +59,11 @@ export function useVoiceAgent(router) {
       return
     }
     const digestChanged = ctx.digest !== lastContextDigest
+    const textChanged = ctx.text !== lastContextText
     if (digestOnly && !digestChanged) return
-    if (!force && ctx.text === lastContextText) return
+    // 文本完全没变就绝不重发：一次 UpdateThink 后端要重建约 12KB 的提示词+函数清单，
+    // Deepgram 回 ThinkUpdated 要 1 秒以上，还和麦克风音频共用同一条上行，重复发就是卡顿。
+    if (!textChanged) return
     // 未强制且只是文字摘要变化（结构没变）：至少间隔 1 秒，避免频繁 UpdateThink
     if (!force && !digestChanged && Date.now() - lastContextPushAt < 1000) return
     lastContextText = ctx.text

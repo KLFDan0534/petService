@@ -40,6 +40,22 @@ public class PetApplication {
     private static void applyJvmProxyFromDotEnv() {
         Map<String, String> env = readDotEnv();
 
+        // 语音模块专用代理：Spring 本身不读 .env，@Value("${VOICE_PROXY_HOST:}") 取到的是空值，
+        // 导致 ai.voice.proxy-* 永远不生效、语音上游一直直连 Deepgram（实测比走代理慢一倍以上）。
+        // 这里把 .env 里的两个键补进系统属性，Spring 占位符即可解析；只影响 ai.voice.*，不动其它 HTTP/SSE。
+        String voiceProxyHost = firstNonBlank(env.get("VOICE_PROXY_HOST"), System.getenv("VOICE_PROXY_HOST"));
+        String voiceProxyPort = firstNonBlank(env.get("VOICE_PROXY_PORT"), System.getenv("VOICE_PROXY_PORT"));
+        if (voiceProxyHost != null) {
+            System.setProperty("VOICE_PROXY_HOST", voiceProxyHost);
+        }
+        if (voiceProxyPort != null) {
+            System.setProperty("VOICE_PROXY_PORT", voiceProxyPort);
+        }
+        if (voiceProxyHost != null && voiceProxyPort != null) {
+            System.out.println("[PetApplication] 语音模块代理已启用：" + voiceProxyHost + ":" + voiceProxyPort
+                    + "（仅作用于 Deepgram 上游连接）");
+        }
+
         // 【显式开关】JVM_PROXY_ENABLED=false 时完全不设置代理，直接直连。
         // 场景：AI 端点已换成可直连的国内/官方地址（如 api.deepseek.com），
         // 此时若仍把 https.proxyHost 全局设为本机 Clash，Clash 未运行会导致

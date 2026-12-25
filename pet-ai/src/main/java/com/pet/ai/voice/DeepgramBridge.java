@@ -57,8 +57,14 @@ final class DeepgramBridge implements AutoCloseable {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Logger log = LoggerFactory.getLogger(DeepgramBridge.class);
-    /** 连续 context 的最小间隔：间隔小于它时只保留最新一条，延迟合并发送（防止脚本刷 UpdateThink 挤占发送链）。 */
-    private static final long CONTEXT_MIN_INTERVAL_MS = 300;
+    /**
+     * 连续 context 的最小间隔：间隔小于它时只保留最新一条，延迟合并发送。
+     * <p>
+     * 实测一次 UpdateThink 从发出到 Deepgram 回 ThinkUpdated 要 1.1~1.8 秒，且要把约 12KB 的
+     * 「提示词 + 8 个函数」重发一遍；推送太密既占满上行带宽，又会把同一时段要上传的麦克风音频
+     * 挤在后面，听感就是"卡、慢"。所以压到最多约 1 秒 1 次，并始终只发最新一条。
+     */
+    private static final long CONTEXT_MIN_INTERVAL_MS = 1200;
     /** 浏览器执行界面动作的最长等待时间：超时后告诉模型"没做成"，让它可以重新说。 */
     private static final long DEFAULT_UI_TIMEOUT_MS = 10_000;
     /** 上游单条文本/二进制消息的最大累积量：防止异常连接把内存撑爆。 */
