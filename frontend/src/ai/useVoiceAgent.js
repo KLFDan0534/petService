@@ -52,6 +52,8 @@ export function useVoiceAgent(router) {
         status.value = 'thinking'
         break
       case 'agent_audio_done':
+        // 这一句的音频已经全部到达：让播放器把不足起播阈值的尾巴也放完
+        audio?.markStreamEnd()
         status.value = 'listening'
         break
       case 'ui_command':
