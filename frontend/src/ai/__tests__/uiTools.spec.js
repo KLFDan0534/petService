@@ -426,4 +426,123 @@ describe('语音操作助手的对抗式回归', () => {
       delete window.scrollY
     }
   })
+
+  it('填写类控件不因 placeholder 含“退款/支付”被误杀：任意输入框/文本域都能进清单并填入', async () => {
+    document.body.innerHTML = `
+      <form>
+        <textarea placeholder="输入您的问题，例如：退款规则是什么？"></textarea>
+        <input aria-label="备注" placeholder="支付方式说明（选填）" />
+        <button type="button" disabled>发送</button>
+      </form>`
+    const textarea = document.querySelector('textarea')
+    const input = document.querySelector('input')
+    const inputs = []
+    textarea.addEventListener('input', () => inputs.push(textarea.value))
+    input.addEventListener('input', () => inputs.push(input.value))
+
+    const tools = createUiTools(mockRouter('/ai/chat'))
+    const list = await tools.execute('ui_list_elements', {})
+    expect(list).toContain('textarea "输入您的问题，例如：退款规则是什么？"')
+    expect(list).toContain('input "备注 支付方式说明（选填）"')
+
+    expect(await tools.execute('ui_type', { text: '输入您的问题', value: '我有哪些宠物' })).toContain('填入「我有哪些宠物」')
+    expect(textarea.value).toBe('我有哪些宠物')
+    expect(await tools.execute('ui_type', { text: '备注', value: '放门口' })).toContain('填入「放门口」')
+    expect(input.value).toBe('放门口')
+    expect(inputs).toEqual(['我有哪些宠物', '放门口'])
+  })
+
+  it('下拉框（任意 select）：点击不会选中，提示改用 ui_type；清单显示当前值与选项；ui_type 选中并触发 change', async () => {
+    document.body.innerHTML = `
+      <label>宠物
+        <select id="pet">
+          <option value="">请选择宠物</option>
+          <option value="1">大黄 (金毛)</option>
+          <option value="2">布丁 (缅因)</option>
+        </select>
+      </label>`
+    const select = document.getElementById('pet')
+    const changes = []
+    select.addEventListener('change', () => changes.push(select.value))
+
+    const tools = createUiTools(mockRouter())
+    const list = await tools.execute('ui_list_elements', {})
+    expect(list).toContain('select "宠物"')
+    expect(list).toContain('当前=未选择')
+    expect(list).toContain('选项=大黄 (金毛)、布丁 (缅因)')
+    expect(list).not.toContain('请选择宠物、')
+
+    const clickResult = await tools.execute('ui_click', { text: '宠物' })
+    expect(clickResult).toContain('是下拉框')
+    expect(clickResult).toContain('ui_type')
+    expect(clickResult).toContain('大黄 (金毛)')
+    expect(select.value).toBe('')
+    expect(changes).toEqual([])
+
+    const picked = await tools.execute('ui_type', { text: '宠物', value: '布丁' })
+    expect(picked).toContain('选择「布丁 (缅因)」')
+    expect(select.value).toBe('2')
+    expect(changes).toEqual(['2'])
+
+    const list2 = await tools.execute('ui_list_elements', {})
+    expect(list2).toContain('当前=布丁 (缅因)')
+
+    const bad = await tools.execute('ui_type', { text: '宠物', value: '兔子' })
+    expect(bad).toContain('没有「兔子」')
+    expect(bad).toContain('大黄 (金毛)')
+  })
+
+  it('输入框统一走 ui_type：点击只给指引；日期框支持今天/明天与多种格式；数字框提取数字', async () => {
+    document.body.innerHTML = `
+      <label>送达日期 <input id="d" type="date" /></label>
+      <label>预订夜数 <input id="n" type="number" /></label>
+      <label>备注 <input id="r" /></label>`
+    const date = document.getElementById('d')
+    const nights = document.getElementById('n')
+    const remark = document.getElementById('r')
+    const tools = createUiTools(mockRouter())
+
+    const clickDate = await tools.execute('ui_click', { text: '送达日期' })
+    expect(clickDate).toContain('日期框')
+    expect(clickDate).toContain('ui_type')
+    const clickRemark = await tools.execute('ui_click', { text: '备注' })
+    expect(clickRemark).toContain('输入框')
+
+    const pad = (v) => String(v).padStart(2, '0')
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const tomorrowText = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`
+    expect(await tools.execute('ui_type', { text: '送达日期', value: '明天' })).toContain(`填入「${tomorrowText}」`)
+    expect(date.value).toBe(tomorrowText)
+
+    await tools.execute('ui_type', { text: '送达日期', value: '2027年1月5日' })
+    expect(date.value).toBe('2027-01-05')
+    expect(await tools.execute('ui_type', { text: '送达日期', value: '大概后天吧' })).toContain('需要日期')
+
+    expect(await tools.execute('ui_type', { text: '预订夜数', value: '2晚' })).toContain('填入「2」')
+    expect(nights.value).toBe('2')
+    expect(await tools.execute('ui_type', { text: '预订夜数', value: '两晚' })).toContain('需要填数字')
+
+    expect(await tools.execute('ui_type', { text: '备注', value: '放门口' })).toContain('填入「放门口」')
+    expect(remark.value).toBe('放门口')
+  })
+
+  it('可编辑区域（contenteditable）同样能被采集、填写，点击时提示改用 ui_type', async () => {
+    document.body.innerHTML = `<div contenteditable="true" aria-label="消息内容"></div>`
+    const box = document.querySelector('[contenteditable]')
+    const inputs = []
+    box.addEventListener('input', () => inputs.push(box.textContent))
+
+    const tools = createUiTools(mockRouter())
+    const list = await tools.execute('ui_list_elements', {})
+    expect(list).toContain('"消息内容"')
+
+    const clickResult = await tools.execute('ui_click', { text: '消息内容' })
+    expect(clickResult).toContain('文本框')
+    expect(clickResult).toContain('ui_type')
+
+    expect(await tools.execute('ui_type', { text: '消息内容', value: '你好' })).toContain('填入「你好」')
+    expect(box.textContent).toBe('你好')
+    expect(inputs).toEqual(['你好'])
+  })
 })

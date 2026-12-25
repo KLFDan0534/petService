@@ -12,13 +12,15 @@
  * 5. 关闭弹窗的兜底按钮只认"关闭 / 取消 / 返回 / 收起 / ×"这几个整词，绝不拿"确认取消订单"去模糊匹配。
  */
 
-/** 可交互元素选择器（项目无 UI 框架，@click 都落在 button/a 或带 role 的节点上）。 */
+/** 可交互元素选择器（语义标签 + ARIA 角色 + 可编辑区域；不针对任何具体页面/组件写死）。 */
 const INTERACTIVE_SELECTOR = [
   'button',
   'a[href]',
   'input:not([type="hidden"])',
   'select',
   'textarea',
+  'summary',
+  '[contenteditable]:not([contenteditable="false"])',
   '[role="button"]',
   '[role="tab"]',
   '[role="option"]',
@@ -28,6 +30,12 @@ const INTERACTIVE_SELECTOR = [
   '[role="radio"]',
   '[role="switch"]',
 ].join(',')
+
+/** 用"点击"而不是"填写"操作的 input 类型（其余 input 都是填写类控件）。 */
+const CLICK_ONLY_INPUT_TYPES = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'range', 'color', 'hidden'])
+
+/** 日期填写的口语换算（今天/明天/后天）。 */
+const DATE_OFFSETS = { 今天: 0, 今日: 0, 明天: 1, 明日: 1, 后天: 2, 大后天: 3 }
 
 /** 能带"选中态"的控件：点一下会切换筛选/排序/标签页的按钮。 */
 const ACTIVE_SELECTOR = 'button, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="option"]'
@@ -59,6 +67,13 @@ function textOf(el) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim()
 }
 
+/** label 的文字，但去掉里面包着的控件（选项、输入框等）：select 包在 label 里时不能把全部选项拼进标签。 */
+function labelTextOf(label) {
+  const clone = label.cloneNode(true)
+  clone.querySelectorAll('select, input, textarea, option, button').forEach((node) => node.remove())
+  return clone.textContent
+}
+
 /**
  * 元素的各个可读文本（去重、去空），来源优先级：aria-label / title / label 关联 / placeholder / name。
  * 不含 text 输入框里的 value（用户内容不回传模型）；只有 submit/button 型 input 的 value 才是按钮文字。
@@ -72,16 +87,16 @@ function labelParts(el) {
   push(el.getAttribute('aria-label'))
   push(el.getAttribute('title'))
   if (el.labels && el.labels.length) {
-    for (const label of el.labels) push(label.textContent)
+    for (const label of el.labels) push(labelTextOf(label))
   } else if (el.id) {
     for (const label of document.querySelectorAll('label[for]')) {
-      if (label.htmlFor === el.id) push(label.textContent)
+      if (label.htmlFor === el.id) push(labelTextOf(label))
     }
   }
   push(el.getAttribute('placeholder'))
   push(el.getAttribute('name'))
   if (el.matches('input[type="submit"], input[type="button"]')) push(el.value)
-  push(textOf(el))
+  if (el.tagName !== 'SELECT') push(textOf(el)) // select 的 innerText 是所有选项，不是标签
   return parts
 }
 
@@ -103,9 +118,75 @@ function isVisible(el) {
   return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
 }
 
-/** 能否被 AI 操作：返回 null 表示允许，否则返回拒绝理由。 */
+/** 是否可编辑区域（contenteditable）。 */
+function isEditableHost(el) {
+  const attr = el.getAttribute('contenteditable')
+  return attr !== null && attr !== 'false'
+}
+
+/**
+ * 这是"填写类"控件（用 ui_type 操作）还是"动作类"控件（用 ui_click 操作）。
+ * 通用规则：所有 text/number/date/… 输入框、文本域、下拉框、可编辑区域都算填写类；
+ * 勾选框/单选框/按钮型 input 仍算动作类（点一下切换/触发）。
+ */
+function isFillable(el) {
+  const tag = el.tagName
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (tag === 'INPUT') return !CLICK_ONLY_INPUT_TYPES.has((el.type || 'text').toLowerCase())
+  return isEditableHost(el)
+}
+
+/** 下拉框的可选项（排除 value 为空的占位项）。 */
+function selectOptions(el) {
+  return [...el.options]
+    .filter((option) => option.value !== '')
+    .map((option) => ({ value: option.value, text: option.textContent.replace(/\s+/g, ' ').trim() }))
+    .filter((option) => option.text)
+}
+
+function selectOptionsText(el) {
+  const list = selectOptions(el)
+  if (!list.length) return '暂无可选项'
+  const shown = list.slice(0, 12).map((option) => option.text).join('、')
+  return list.length > 12 ? `${shown} 等 ${list.length} 项` : shown
+}
+
+/** 填写类控件当前的值（只回显下拉选中项 / 日期，不回显自由输入的文字）。 */
+function currentValueText(el) {
+  if (el.tagName === 'SELECT') {
+    const option = el.options[el.selectedIndex]
+    if (!option || option.value === '') return '未选择'
+    return option.textContent.replace(/\s+/g, ' ').trim()
+  }
+  if (el.tagName === 'INPUT' && (el.type === 'date' || el.type === 'datetime-local' || el.type === 'month')) {
+    return el.value || '未填写'
+  }
+  return ''
+}
+
+/** 把"今天/明天/后天"或 2026-12-26 / 2026年12月26日 / 2026/12/26 统一成 YYYY-MM-DD；认不出返回 null。 */
+function resolveDateValue(raw) {
+  const text = String(raw ?? '').trim()
+  const pad = (n) => String(n).padStart(2, '0')
+  if (Object.prototype.hasOwnProperty.call(DATE_OFFSETS, text)) {
+    const d = new Date()
+    d.setDate(d.getDate() + DATE_OFFSETS[text])
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  }
+  const match = text.match(/^(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})日?$/)
+  if (!match) return null
+  return `${match[1]}-${pad(Number(match[2]))}-${pad(Number(match[3]))}`
+}
+
+/**
+ * 能否被 AI 操作：返回 null 表示允许，否则返回拒绝理由。
+ * 支付/资金关键词只拦"动作类"控件（按钮/链接/role=button 等）；
+ * 填写类控件（输入框/文本域/下拉框）只拦密码框——它们的 placeholder 或标签里出现"退款/支付"
+ * 只是说明文字（例如聊天输入框提示“退款规则是什么？”），不代表资金动作，不能被误杀。
+ */
 function forbidReason(el) {
   if (el.matches('input[type="password"]')) return '密码输入框不能由我填写。'
+  if (isFillable(el)) return null
   if (PAYMENT_PATTERN.test(labelParts(el).join(' '))) return '支付、付款、充值等资金相关操作已被禁用，不能执行。'
   return null
 }
@@ -300,6 +381,9 @@ export function createUiTools(router) {
       if (offscreen) parts.push(`屏外(${offscreen})`)
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') parts.push('不可用')
       if (el.checked) parts.push('已勾选')
+      const current = currentValueText(el)
+      if (current) parts.push(`当前=${current}`)
+      if (el.tagName === 'SELECT') parts.push(`选项=${selectOptionsText(el)}`)
       lines.push(parts.join(' '))
     }
     return `当前页面：${route.path}${suffix}，共 ${refs.size} 个可交互元素，按从上到下、从左到右排列：\n${lines.join('\n')}`
@@ -488,6 +572,17 @@ export function createUiTools(router) {
 
   // ───────────────────────── 动作 ─────────────────────────
 
+  /** 对填写类控件点了 ui_click 时，给出通用指引（点击不会输入/选中，改用 ui_type）。 */
+  function fillGuidance(el, label) {
+    if (el.tagName === 'SELECT') {
+      return `「${label}」是下拉框，点它不会选中任何选项。请改用 ui_type：text 填「${label}」，value 填要选的选项文字（可选：${selectOptionsText(el)}）。`
+    }
+    let kind = '输入框'
+    if (el.tagName === 'TEXTAREA' || isEditableHost(el)) kind = '文本框'
+    else if (el.type === 'date') kind = '日期框'
+    return `「${label}」是${kind}，点它不会输入内容。请改用 ui_type：text 填「${label}」，value 填要填写的内容。`
+  }
+
   async function click(args) {
     if (isPayRoute()) return '当前是资金相关页面，我不能帮你操作，请你自己来点。'
     const target = resolve(args)
@@ -495,6 +590,8 @@ export function createUiTools(router) {
     const reason = forbidReason(target.el)
     if (reason) return reason
     if (target.el.disabled) return `「${target.label}」当前不可用（可能还有必填项没填）。`
+    // 通用规则：输入框/文本域/下拉框/可编辑区域的正确操作是 ui_type，不是点击
+    if (isFillable(target.el)) return fillGuidance(target.el, target.label)
     snapshot()
     target.el.scrollIntoView?.({ block: 'center' })
     target.el.focus?.()
@@ -505,38 +602,70 @@ export function createUiTools(router) {
 
   async function type(args) {
     if (isPayRoute()) return '当前是资金相关页面，我不能帮你操作，请你自己来点。'
-    const value = args.value == null ? '' : String(args.value)
+    let value = args.value == null ? '' : String(args.value)
     const target = resolve(args)
     if (target.error) return target.error
     const el = target.el
     const reason = forbidReason(el)
     if (reason) return reason
     if (el.disabled || el.readOnly) return `「${target.label}」当前不能输入。`
+    if (!isFillable(el)) {
+      if (el.matches('input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"]')) {
+        return `「${target.label}」是勾选项，请用“点击”来切换。`
+      }
+      return `「${target.label}」不是可填写的控件，请用 ui_click 点击。`
+    }
     const tag = el.tagName
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return `「${target.label}」不是输入框，没法填写。`
-    if (el.matches('input[type="checkbox"], input[type="radio"]')) return `「${target.label}」是勾选项，请用“点击”来切换。`
 
     if (tag === 'SELECT') {
-      const option = [...el.options].find((item) =>
-        item.value === value || normalize(item.textContent) === normalize(value))
-        || [...el.options].find((item) => normalize(item.textContent).includes(normalize(value)))
-      if (!option) return `下拉框「${target.label}」里没有「${value}」这个选项。`
+      const options = [...el.options]
+      const q = normalize(value)
+      const option = options.find((item) => item.value === value || normalize(item.textContent) === q)
+        || options.find((item) => normalize(item.textContent).includes(q))
+      if (!option || !q) {
+        return `下拉框「${target.label}」里没有「${value}」这个选项，可选：${selectOptionsText(el)}。`
+      }
       snapshot()
       el.value = option.value
       el.dispatchEvent(new Event('change', { bubbles: true }))
-    } else {
-      snapshot()
-      // 用原型上的 value setter 赋值，再派发 input/change，Vue 的 v-model 才会更新
-      const proto = tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
-      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
-      el.focus?.()
-      if (setter) setter.call(el, value)
-      else el.value = value
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-      el.dispatchEvent(new Event('change', { bubbles: true }))
-      el.dispatchEvent(new Event('blur', { bubbles: true }))
-      el.blur?.()
+      await sleep(150)
+      const picked = option.textContent.replace(/\s+/g, ' ').trim()
+      return `已在下拉框「${target.label}」选择「${picked}」。`
     }
+
+    if (isEditableHost(el) && tag !== 'TEXTAREA') {
+      snapshot()
+      el.focus?.()
+      el.textContent = value
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(150)
+      return `已在「${target.label}」填入「${value.slice(0, 30)}」。`
+    }
+
+    // 日期/数字输入框做通用规整：口语日期 → YYYY-MM-DD、带单位的数字 → 纯数字
+    if (tag === 'INPUT' && el.type === 'date') {
+      const resolved = resolveDateValue(value)
+      if (!resolved) return `「${target.label}」需要日期，请用 YYYY-MM-DD（例如 2026-12-26），或者说今天/明天/后天。`
+      if (el.min && resolved < el.min) return `「${target.label}」最早只能选 ${el.min}，${resolved} 太早了。`
+      if (el.max && resolved > el.max) return `「${target.label}」最晚只能选 ${el.max}，${resolved} 太晚了。`
+      value = resolved
+    } else if (tag === 'INPUT' && el.type === 'number') {
+      const number = value.match(/-?\d+(?:\.\d+)?/)
+      if (!number) return `「${target.label}」需要填数字，「${value}」里没有数字。`
+      value = number[0]
+    }
+
+    snapshot()
+    // 用原型上的 value setter 赋值，再派发 input/change，Vue 的 v-model 才会更新
+    const proto = tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+    el.focus?.()
+    if (setter) setter.call(el, value)
+    else el.value = value
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+    el.dispatchEvent(new Event('blur', { bubbles: true }))
+    el.blur?.()
     await sleep(150)
     return `已在「${target.label}」填入「${value.slice(0, 30)}」。`
   }
