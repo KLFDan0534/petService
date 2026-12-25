@@ -8,6 +8,11 @@
       </header>
 
       <p class="va-status" :class="`is-${status}`">{{ statusText }}</p>
+      <!-- 当前麦克风：戴耳机没识别时，先看这里是不是切到了耳机麦克风、有没有采到声音 -->
+      <p v-if="active && micInfo.label" class="va-mic" :class="{ 'is-silent': !micHeard }">
+        麦克风：{{ micInfo.label }}<span v-if="micInfo.sampleRate"> · {{ micInfo.sampleRate }}Hz</span>
+        <span v-if="!micHeard"> · 尚未收到声音</span>
+      </p>
       <p v-if="error" class="va-error" role="alert">{{ error }}</p>
 
       <div class="va-lines" aria-live="polite">
@@ -43,7 +48,7 @@ import { useVoiceAgent } from '@/ai/useVoiceAgent'
 const open = ref(false)
 const draft = ref('')
 const router = useRouter()
-const { status, mode, lines, error, start, stop, sendText } = useVoiceAgent(router)
+const { status, mode, lines, error, micInfo, micHeard, start, stop, sendText } = useVoiceAgent(router)
 
 const active = computed(() => !['idle', 'error'].includes(status.value))
 const statusText = computed(() => {
@@ -123,6 +128,14 @@ function submitText() {
 .va-status.is-listening { color: var(--color-success, #16a34a); }
 .va-status.is-thinking, .va-status.is-acting { color: var(--color-primary, #2563eb); }
 .va-status.is-error { color: var(--color-danger, #dc2626); }
+.va-mic {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--color-muted-foreground, #64748b);
+  word-break: break-all;
+}
+.va-mic.is-silent { color: var(--color-warning, #d97706); }
 .va-error {
   margin: 0;
   font-size: 12px;

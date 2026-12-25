@@ -16,17 +16,32 @@ import { VoiceAudio } from './audio'
  * - 所有 socket 回调先判断自己还是不是当前连接（socket !== ws 就忽略）；
  * - uiChain 串行执行 ui_command，且尾部 catch，任何一条指令抛错都不会让后续指令永久卡死。
  */
+/** 判定"确实收到人声"的峰值阈值：正常说话远高于它，底噪低于它。 */
+const SOUND_PEAK_THRESHOLD = 0.02
+/** 开麦后多久没收到任何声音就提示一次（毫秒）。 */
+const SILENCE_WARN_MS = 8000
+
 export function useVoiceAgent(router) {
   const status = ref('idle')
   /** 'voice' 麦克风会话；'text' 没开麦克风的纯文字会话 */
   const mode = ref('voice')
   const lines = ref([])
   const error = ref('')
+  /** 当前麦克风信息（设备名 / 原生采样率），用于"戴耳机没识别到"的排障展示。 */
+  const micInfo = ref({ label: '', sampleRate: 0 })
+  /** 这次会话是否已经收到过声音（用于静音告警与界面提示）。 */
+  const micHeard = ref(false)
 
   const tools = createUiTools(router)
   let ws = null
   let audio = null
   let sessionSeq = 0
+  /** 最后一次收到声音的时间戳与定时器（判断"完全没采到声音"）。 */
+  let lastSoundAt = 0
+  let levelWatchdog = 0
+  let restartingCapture = false
+  /** 是否已经提示过"没收到声音"，收到声音后要把它撤掉。 */
+  let silenceWarned = false
   /** 本次会话是否开麦克风（「开始对话」= true；打字自动发起的会话 = false）。 */
   let withMic = true
   /** 连接还没就绪时先记下要发的文字，ready 后立刻发；连接失败/停止会清空。 */
@@ -84,6 +99,37 @@ export function useVoiceAgent(router) {
     clearTimeout(observerTimer)
   }
 
+  /** 记录当前麦克风名称与原生采样率（戴耳机排障时要确认是否切到了耳机麦克风）。 */
+  function refreshMicInfo() {
+    const info = audio?.captureInfo
+    if (!info) return
+    micInfo.value = { label: info.label || '', sampleRate: info.sampleRate || 0 }
+  }
+
+  /** 停止静音看门狗。 */
+  function stopMicWatchdog() {
+    clearTimeout(levelWatchdog)
+    levelWatchdog = 0
+  }
+
+  /**
+   * 静音看门狗：开麦后 SILENCE_WARN_MS 内一帧超过底噪的声音都没收到，就明确告诉用户"没采到声音"，
+   * 而不是静默地一直等（戴耳机最常见的原因就是输入设备静音或切到了蓝牙 HFP 麦克风）。
+   * 一旦 onLevel 收到真实声音会自动停掉，并撤掉提示。
+   */
+  function startMicWatchdog() {
+    stopMicWatchdog()
+    silenceWarned = false
+    levelWatchdog = setTimeout(() => {
+      if (!withMic || lastSoundAt) return
+      silenceWarned = true
+      const label = micInfo.value.label
+      error.value = label
+        ? `没有从「${label}」采到声音：请确认耳机麦克风没有被静音，或在系统声音设置里把输入设备切换为可用的麦克风。`
+        : '没有从麦克风采到声音：请检查系统输入设备与麦克风权限。'
+    }, SILENCE_WARN_MS)
+  }
+
   function pushLine(role, text) {
     lines.value.push({ role, text })
     if (lines.value.length > 40) lines.value.shift()
@@ -102,11 +148,19 @@ export function useVoiceAgent(router) {
       case 'ready':
         status.value = 'listening'
         if (withMic) {
-          audio?.startCapture().catch((e) => {
-            if (socket !== ws) return
-            error.value = '无法使用麦克风：' + (e?.message || '权限被拒绝')
-            stop()
-          })
+          audio
+            ?.startCapture()
+            .then(() => {
+              if (socket !== ws) return
+              // 记下实际用的麦克风和原生采样率（戴耳机排障的关键信息），并启动静音看门狗
+              refreshMicInfo()
+              startMicWatchdog()
+            })
+            .catch((e) => {
+              if (socket !== ws) return
+              error.value = '无法使用麦克风：' + (e?.message || '权限被拒绝')
+              stop()
+            })
         }
         // 顺序很重要：先把当前界面上下文推给模型，再发用户的话（否则第一轮回答用的是旧上下文）
         pushContext({ force: true })
@@ -189,12 +243,44 @@ export function useVoiceAgent(router) {
     lastContextPushAt = 0
     withMic = !options || options.mic !== false
     mode.value = withMic ? 'voice' : 'text'
+    micHeard.value = false
+    micInfo.value = { label: '', sampleRate: 0 }
+    lastSoundAt = 0
     sessionSeq += 1
     const seq = sessionSeq
 
     audio = new VoiceAudio({
       onChunk: (pcm) => {
         if (withMic && ws?.readyState === 1) ws.send(pcm)
+      },
+      onLevel: (peak) => {
+        // 只有超过底噪阈值才算"真的收到了声音"，用来判断耳机麦克风是否在出静音
+        if (typeof peak !== 'number' || peak < SOUND_PEAK_THRESHOLD) return
+        lastSoundAt = Date.now()
+        micHeard.value = true
+        stopMicWatchdog()
+        // 之前提示过"没采到声音"，现在采到了：把提示撤掉，避免误导用户
+        if (silenceWarned) {
+          silenceWarned = false
+          error.value = ''
+        }
+      },
+      // 耳机插拔会切换系统默认输入设备：必须重开采集，否则还在读已经拔掉的那个设备（等于静音）
+      onDeviceChange: () => {
+        if (!withMic || restartingCapture) return
+        restartingCapture = true
+        audio
+          ?.restartCapture()
+          .then(() => {
+            refreshMicInfo()
+            startMicWatchdog()
+          })
+          .catch(() => {
+            // 重开失败不清空旧提示，由 watchdog 继续提示用户手动换设备
+          })
+          .finally(() => {
+            restartingCapture = false
+          })
       },
     })
     audio.initPlayback()
@@ -233,6 +319,7 @@ export function useVoiceAgent(router) {
       ws = null
       pendingText = ''
       clearContextTimers()
+      stopMicWatchdog()
       // 出错态保留，让用户看到错误提示；正常关闭回到未开始
       if (status.value !== 'error') status.value = 'idle'
     }
@@ -263,6 +350,7 @@ export function useVoiceAgent(router) {
     ws = null
     pendingText = ''
     clearContextTimers()
+    stopMicWatchdog()
     try {
       socket?.close()
     } catch {
@@ -306,5 +394,5 @@ export function useVoiceAgent(router) {
     if (window.__uiAgent === tools) delete window.__uiAgent
   })
 
-  return { status, mode, lines, error, start, stop, sendText }
+  return { status, mode, lines, error, micInfo, micHeard, start, stop, sendText }
 }
