@@ -21,41 +21,49 @@ class DeepgramBridgeTest {
     void deepgramAcceptsVoiceSettings() throws Exception {
         CountDownLatch ready = new CountDownLatch(1);
         AtomicReference<String> error = new AtomicReference<>();
-        DeepgramBridge bridge = new DeepgramBridge(
-                System.getenv("DEEPGRAM_API_KEY"),
-                "wss://agent.deepgram.com/v1/agent/converse",
-                new DeepgramBridge.Listener() {
-                    @Override
-                    public void onReady() {
-                        ready.countDown();
-                    }
+        DeepgramBridge.Listener listener = new DeepgramBridge.Listener() {
+            @Override
+            public void onReady() {
+                ready.countDown();
+            }
 
-                    @Override
-                    public void onEvent(String type, JsonNode message) {
-                        // 不做断言
-                    }
+            @Override
+            public void onEvent(String type, JsonNode message) {
+                // 不做断言
+            }
 
-                    @Override
-                    public void onUiCommand(String id, String name, String arguments) {
-                        // 冒烟测试不涉及语音指令
-                    }
+            @Override
+            public void onUiCommand(String id, String name, String arguments) {
+                // 冒烟测试不涉及语音指令
+            }
 
-                    @Override
-                    public void onAudio(byte[] pcm) {
-                        // 不做断言
-                    }
+            @Override
+            public void onAudio(byte[] pcm) {
+                // 不做断言
+            }
 
-                    @Override
-                    public void onError(String message) {
-                        error.set(message);
-                        ready.countDown();
-                    }
+            @Override
+            public void onError(String message) {
+                error.set(message);
+                ready.countDown();
+            }
 
-                    @Override
-                    public void onClosed() {
-                        // 不做断言
-                    }
-                });
+            @Override
+            public void onClosed() {
+                // 不做断言
+            }
+        };
+        // 与线上一致：配置了 VOICE_PROXY_HOST/PORT 时走语音专用代理，否则直连
+        String proxyHost = System.getenv("VOICE_PROXY_HOST");
+        String proxyPort = System.getenv("VOICE_PROXY_PORT");
+        DeepgramBridge bridge;
+        if (proxyHost != null && !proxyHost.isBlank() && proxyPort != null && !proxyPort.isBlank()) {
+            bridge = new DeepgramBridge(System.getenv("DEEPGRAM_API_KEY"),
+                    "wss://agent.deepgram.com/v1/agent/converse", listener, proxyHost, Integer.parseInt(proxyPort));
+        } else {
+            bridge = new DeepgramBridge(System.getenv("DEEPGRAM_API_KEY"),
+                    "wss://agent.deepgram.com/v1/agent/converse", listener);
+        }
         try {
             bridge.connect();
             // Deepgram 的 WS 握手偶尔要十几秒（网络抖动），给足余量

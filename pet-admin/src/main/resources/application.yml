@@ -239,6 +239,9 @@ ai:
     max-sessions-per-user: ${VOICE_MAX_SESSIONS_PER_USER:2}
     # 允许的 WebSocket 握手来源，逗号分隔。默认 * 仅便于本地开发，上线请配成站点域名
     allowed-origins: "${VOICE_ALLOWED_ORIGINS:*}"
+    # 仅语音模块连 Deepgram 上游时使用的本地代理（如 Clash 的 127.0.0.1:7897）；不影响项目其它 HTTP 请求。留空则直连
+    proxy-host: ${VOICE_PROXY_HOST:}
+    proxy-port: ${VOICE_PROXY_PORT:0}
 
 # ==================== 高德地图配置 ====================
 gao:

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayOutputStream;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -52,7 +54,6 @@ final class DeepgramBridge implements AutoCloseable {
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     /** 浏览器执行界面动作的最长等待时间：超时后告诉模型"没做成"，让它可以重新说。 */
     private static final long DEFAULT_UI_TIMEOUT_MS = 10_000;
     /** 上游单条文本/二进制消息的最大累积量：防止异常连接把内存撑爆。 */
@@ -63,6 +64,8 @@ final class DeepgramBridge implements AutoCloseable {
     private final String endpoint;
     private final Listener listener;
     private final long uiTimeoutMs;
+    /** 只属于这条语音上游连接的 HTTP 客户端（可带独立代理，不影响项目其它请求）。 */
+    private final HttpClient http;
     /** FunctionCallRequest 的 id → 函数名，浏览器回结果时用它组装 FunctionCallResponse。 */
     private final Map<String, String> pending = new ConcurrentHashMap<>();
 
@@ -74,20 +77,42 @@ final class DeepgramBridge implements AutoCloseable {
     private final ByteArrayOutputStream binaryBuffer = new ByteArrayOutputStream();
 
     DeepgramBridge(String apiKey, String endpoint, Listener listener) {
-        this(apiKey, endpoint, listener, DEFAULT_UI_TIMEOUT_MS);
+        this(apiKey, endpoint, listener, DEFAULT_UI_TIMEOUT_MS, null, 0);
+    }
+
+    /** 可指定语音上游专用代理（proxyHost 为空或端口 <= 0 时直连）。 */
+    DeepgramBridge(String apiKey, String endpoint, Listener listener, String proxyHost, int proxyPort) {
+        this(apiKey, endpoint, listener, DEFAULT_UI_TIMEOUT_MS, proxyHost, proxyPort);
     }
 
     /** 测试用：可自定义界面动作超时（毫秒）。 */
     DeepgramBridge(String apiKey, String endpoint, Listener listener, long uiTimeoutMs) {
+        this(apiKey, endpoint, listener, uiTimeoutMs, null, 0);
+    }
+
+    DeepgramBridge(String apiKey, String endpoint, Listener listener, long uiTimeoutMs, String proxyHost, int proxyPort) {
         this.apiKey = apiKey;
         this.endpoint = endpoint;
         this.listener = listener;
         this.uiTimeoutMs = uiTimeoutMs;
+        this.http = buildHttpClient(proxyHost, proxyPort);
+    }
+
+    /**
+     * 构造连接上游用的 HttpClient。只有这里配了代理，别的模块（普通 HTTP 接口、SSE 等）不受影响。
+     * 注意：JDK HttpClient 不会自动读取 HTTPS_PROXY 环境变量，必须显式传 ProxySelector 才会走代理。
+     */
+    static HttpClient buildHttpClient(String proxyHost, int proxyPort) {
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10));
+        if (proxyHost != null && !proxyHost.isBlank() && proxyPort > 0) {
+            builder.proxy(ProxySelector.of(new InetSocketAddress(proxyHost.trim(), proxyPort)));
+        }
+        return builder.build();
     }
 
     void connect() {
         try {
-            HTTP.newWebSocketBuilder()
+            http.newWebSocketBuilder()
                     .header("Authorization", "Token " + apiKey)
                     .buildAsync(URI.create(endpoint), new UpstreamListener())
                     .whenComplete((ws, error) -> {
@@ -129,6 +154,24 @@ final class DeepgramBridge implements AutoCloseable {
         String name = pending.remove(id);
         if (name != null) {
             reply(id, name, content);
+        }
+    }
+
+    /**
+     * 把用户在输入框里打的字当成一轮用户发言注入对话（Deepgram Voice Agent 的 InjectUserMessage）。
+     * 语音会话开着的时候也能用：Deepgram 会像听到这句话一样走完 识别→思考→调用函数→播报 全流程。
+     */
+    void injectUserMessage(String text) {
+        if (closed || text == null || text.isBlank()) {
+            return;
+        }
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("type", "InjectUserMessage");
+        node.put("content", text.trim());
+        String json = node.toString();
+        WebSocket ws = upstream;
+        if (ws != null) {
+            enqueue(() -> ws.sendText(json, true));
         }
     }
 

@@ -239,4 +239,23 @@ class VoiceFunctionCallTest {
         assertTrue(listener.uiCommands.get(0).contains("查看详情"));
         bridge.close();
     }
+
+    @Test
+    void injectedUserTextIsForwardedAsDeepgramInjectUserMessage() throws Exception {
+        FakeSocket fake = new FakeSocket();
+        RecordingListener listener = new RecordingListener();
+        DeepgramBridge bridge = new DeepgramBridge("test-key", "wss://invalid", listener, 2000);
+        attachUpstream(bridge, fake.proxy);
+
+        bridge.injectUserMessage("  帮我点第二个立即预约  ");
+        bridge.injectUserMessage("   "); // 空白不发送
+
+        waitUntil(() -> fake.texts.size() == 1, 2000);
+        String json = fake.texts.get(0);
+        assertTrue(json.contains("\"type\":\"InjectUserMessage\""), "应转发为 Deepgram 的 InjectUserMessage：" + json);
+        assertTrue(json.contains("\"content\":\"帮我点第二个立即预约\""), "文字应去掉首尾空白后作为 content：" + json);
+        Thread.sleep(80);
+        assertEquals(1, fake.texts.size(), "空白文字不应发给 Deepgram");
+        bridge.close();
+    }
 }

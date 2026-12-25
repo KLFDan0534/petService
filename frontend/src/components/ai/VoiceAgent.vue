@@ -12,11 +12,23 @@
 
       <div class="va-lines" aria-live="polite">
         <p v-for="(line, index) in lines" :key="index" class="va-line" :class="`is-${line.role}`">{{ line.text }}</p>
-        <p v-if="!lines.length" class="va-hint">点“开始对话”，然后说：帮我点第二个服务的立即预约</p>
+        <p v-if="!lines.length" class="va-hint">点“开始对话”说话，或直接在下面打字：帮我点第二个服务的立即预约</p>
       </div>
 
-      <button v-if="active" type="button" class="va-btn is-stop" @click="stop">停止</button>
-      <button v-else type="button" class="va-btn" @click="start">开始对话</button>
+      <button v-if="active" type="button" class="va-btn is-stop" @click="stop()">停止</button>
+      <button v-else type="button" class="va-btn" @click="start()">开始对话</button>
+
+      <form class="va-form" @submit.prevent="submitText">
+        <input
+          v-model="draft"
+          type="text"
+          class="va-input"
+          maxlength="500"
+          placeholder="也可以直接打字：点第二个立即预约"
+          aria-label="文字指令输入框"
+        />
+        <button type="submit" class="va-send" :disabled="!draft.trim()">发送</button>
+      </form>
     </section>
 
     <button v-else type="button" class="va-fab" @click="open = true">语音操作</button>
@@ -29,18 +41,30 @@ import { useRouter } from 'vue-router'
 import { useVoiceAgent } from '@/ai/useVoiceAgent'
 
 const open = ref(false)
+const draft = ref('')
 const router = useRouter()
-const { status, lines, error, start, stop } = useVoiceAgent(router)
+const { status, mode, lines, error, start, stop, sendText } = useVoiceAgent(router)
 
 const active = computed(() => !['idle', 'error'].includes(status.value))
-const statusText = computed(() => ({
-  idle: '未开始',
-  connecting: '连接语音服务中…',
-  listening: '聆听中，请说',
-  thinking: '思考中…',
-  acting: '正在操作界面…',
-  error: '出错了',
-}[status.value] || status.value))
+const statusText = computed(() => {
+  // 纯文字会话（没开麦克风）连接成功后不提示“请说”
+  if (status.value === 'listening' && mode.value === 'text') return '已连接，可以直接打字'
+  return {
+    idle: '未开始',
+    connecting: '连接语音服务中…',
+    listening: '聆听中，请说',
+    thinking: '思考中…',
+    acting: '正在操作界面…',
+    error: '出错了',
+  }[status.value] || status.value
+})
+
+/** 打字发送：语音会话开着就注入当前对话；没开会话则自动开一个纯文字会话。 */
+function submitText() {
+  const text = draft.value.trim()
+  if (!text) return
+  if (sendText(text)) draft.value = ''
+}
 </script>
 
 <style scoped>
@@ -137,4 +161,40 @@ const statusText = computed(() => ({
   cursor: pointer;
 }
 .va-btn.is-stop { background: var(--color-danger, #dc2626); }
+.va-form {
+  display: flex;
+  gap: 6px;
+}
+.va-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  color: var(--color-foreground, #0f172a);
+  background: var(--color-card, #fff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 8px;
+}
+.va-input:focus {
+  outline: none;
+  border-color: var(--color-primary, #2563eb);
+}
+.va-send {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-foreground, #0f172a);
+  background: var(--color-muted, #f1f5f9);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.va-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 </style>

@@ -39,6 +39,8 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
 
     /** 单个浏览器音频帧的最大字节数（16k/16bit 的 20ms 音频约 640 字节，64KB 已非常宽裕）。 */
     private static final int MAX_AUDIO_FRAME_BYTES = 64 * 1024;
+    /** 输入框文字一次最多注入多少字（正常一句话不超过 100 字，500 已很宽裕）。 */
+    private static final int MAX_USER_TEXT_CHARS = 500;
     /** 向浏览器发送的时间上限与缓冲上限：慢了就判会话不可靠。 */
     private static final int SEND_TIME_LIMIT_MS = 5000;
     private static final int SEND_BUFFER_SIZE_LIMIT = 512 * 1024;
@@ -47,15 +49,21 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
 
     private final String apiKey;
     private final String endpoint;
+    private final String proxyHost;
+    private final int proxyPort;
     private final VoiceSessionLimiter limiter;
     /** 会话 id → 上游桥接。 */
     private final Map<String, DeepgramBridge> bridges = new ConcurrentHashMap<>();
 
     public VoiceWebSocketHandler(@Value("${ai.voice.deepgram-key:}") String apiKey,
                                  @Value("${ai.voice.deepgram-endpoint:wss://agent.deepgram.com/v1/agent/converse}") String endpoint,
-                                 @Value("${ai.voice.max-sessions-per-user:2}") int maxSessionsPerUser) {
+                                 @Value("${ai.voice.max-sessions-per-user:2}") int maxSessionsPerUser,
+                                 @Value("${ai.voice.proxy-host:}") String proxyHost,
+                                 @Value("${ai.voice.proxy-port:0}") int proxyPort) {
         this.apiKey = apiKey;
         this.endpoint = endpoint;
+        this.proxyHost = proxyHost;
+        this.proxyPort = proxyPort;
         this.limiter = new VoiceSessionLimiter(Math.max(1, maxSessionsPerUser));
     }
 
@@ -121,7 +129,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
             public void onClosed() {
                 closeQuietly(out, CloseStatus.NORMAL);
             }
-        });
+        }, proxyHost, proxyPort);
         bridges.put(session.getId(), bridge);
         bridge.connect();
         log.info("语音会话 {} 已建立，用户 {}", session.getId(), userId);
@@ -139,9 +147,18 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         } catch (Exception e) {
             return;
         }
-        // 只接受浏览器执行界面函数后的回执，其它消息忽略
-        if ("ui_result".equals(payload.path("type").asText())) {
+        // 浏览器发来的文本消息只有两种：界面函数执行回执 ui_result、输入框打的字 user_text
+        String type = payload.path("type").asText("");
+        if ("ui_result".equals(type)) {
             bridge.completeFunction(payload.path("id").asText(""), payload.path("content").asText(""));
+        } else if ("user_text".equals(type)) {
+            String text = payload.path("text").asText("").trim();
+            if (!text.isEmpty()) {
+                if (text.length() > MAX_USER_TEXT_CHARS) {
+                    text = text.substring(0, MAX_USER_TEXT_CHARS);
+                }
+                bridge.injectUserMessage(text);
+            }
         }
     }
 
