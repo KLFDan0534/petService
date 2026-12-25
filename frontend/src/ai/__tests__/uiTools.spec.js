@@ -487,6 +487,13 @@ describe('语音操作助手的对抗式回归', () => {
     const list2 = await tools.execute('ui_list_elements', {})
     expect(list2).toContain('当前=布丁 (缅因)')
 
+    // “第二个/第2个”这类序号：按可选项顺序选（排除占位项）
+    expect(await tools.execute('ui_type', { text: '宠物', value: '第一个' })).toContain('选择「大黄 (金毛)」')
+    expect(select.value).toBe('1')
+    expect(await tools.execute('ui_type', { text: '宠物', value: '第2个' })).toContain('选择「布丁 (缅因)」')
+    expect(select.value).toBe('2')
+    expect(await tools.execute('ui_type', { text: '宠物', value: '第5个' })).toContain('只有 2 个可选项')
+
     const bad = await tools.execute('ui_type', { text: '宠物', value: '兔子' })
     expect(bad).toContain('没有「兔子」')
     expect(bad).toContain('大黄 (金毛)')
@@ -544,5 +551,42 @@ describe('语音操作助手的对抗式回归', () => {
     expect(await tools.execute('ui_type', { text: '消息内容', value: '你好' })).toContain('填入「你好」')
     expect(box.textContent).toBe('你好')
     expect(inputs).toEqual(['你好'])
+  })
+
+  it('点击后自动识别界面变化：打开弹窗/页面跳转给出下一步提示；弹窗内可继续选下拉框；找不到时提示先读弹窗清单', async () => {
+    document.body.innerHTML = `
+      <button id="open">立即预约 →</button>
+      <button id="nav">打开个人中心</button>`
+    document.getElementById('open').addEventListener('click', () => {
+      const dialog = document.createElement('div')
+      dialog.setAttribute('role', 'dialog')
+      dialog.setAttribute('aria-modal', 'true')
+      dialog.innerHTML = '<label>宠物<select><option value="">请选择宠物</option><option value="1">大黄 (金毛)</option><option value="2">布丁 (缅因)</option></select></label><button>取消</button>'
+      document.body.appendChild(dialog)
+    })
+    const router = mockRouter('/services/1001')
+    document.getElementById('nav').addEventListener('click', () => {
+      router.route.value = { path: '/profile', fullPath: '/profile' }
+    })
+    const tools = createUiTools(router)
+
+    const opened = await tools.execute('ui_click', { text: '立即预约' })
+    expect(opened).toContain('已点击「立即预约 →」')
+    expect(opened).toContain('已打开弹窗')
+    expect(opened).toContain('ui_list_elements')
+
+    // 弹窗打开后，页面底层按钮找不到时提示"当前有弹窗"并让模型先读弹窗清单
+    const missing = await tools.execute('ui_click', { text: '立即预约' })
+    expect(missing).toContain('当前有弹窗')
+    expect(missing).toContain('ui_list_elements')
+
+    // 弹窗里的下拉框按选项文字选中（"第二个宠物"对应的操作）
+    const picked = await tools.execute('ui_type', { text: '宠物', value: '布丁' })
+    expect(picked).toContain('选择「布丁 (缅因)」')
+
+    // 关掉弹窗后点击会跳转的按钮：结果里带跳转提示，模型才能接着走下一步
+    document.querySelector('[role="dialog"]').remove()
+    const navigated = await tools.execute('ui_click', { text: '打开个人中心' })
+    expect(navigated).toContain('页面已跳转到 /profile')
   })
 })

@@ -164,6 +164,19 @@ function currentValueText(el) {
   return ''
 }
 
+/** 中文数字（够用于选项序号）。 */
+const CN_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
+
+/** "第二个" / "第2个" / "2项" / "2" → 2；不是序号返回 null。 */
+function parseOrdinal(raw) {
+  const text = String(raw ?? '').trim().replace(/\s+/g, '')
+  const match = text.match(/^第?([一二两三四五六七八九十]|\d+)(?:个|项|只|条|张)?$/)
+  if (!match) return null
+  const token = match[1]
+  const n = /^\d+$/.test(token) ? Number(token) : CN_NUM[token]
+  return n && n >= 1 ? n : null
+}
+
 /** 把"今天/明天/后天"或 2026-12-26 / 2026年12月26日 / 2026/12/26 统一成 YYYY-MM-DD；认不出返回 null。 */
 function resolveDateValue(raw) {
   const text = String(raw ?? '').trim()
@@ -493,7 +506,11 @@ export function createUiTools(router) {
     const nth = Math.max(1, parseInt(args.nth, 10) || 1)
     const list = candidates(text)
     if (!list.length) {
-      return { error: `界面上没有找到文字包含「${text}」的元素${isPayRoute() ? '（资金相关页面不提供操作）' : '，请先重新读取界面清单'}。` }
+      const scope = dialogScope()
+      const hint = isPayRoute()
+        ? '（资金相关页面不提供操作）'
+        : (scope ? '（当前有弹窗，只能操作弹窗里的元素，请先调用 ui_list_elements 重新读取清单）' : '，请先重新读取界面清单')
+      return { error: `界面上没有找到文字包含「${text}」的元素${hint}。` }
     }
     if (nth > list.length) return { error: `文字包含「${text}」的元素只有 ${list.length} 个，没有第 ${nth} 个。` }
     const hit = list[nth - 1]
@@ -583,6 +600,23 @@ export function createUiTools(router) {
     return `「${label}」是${kind}，点它不会输入内容。请改用 ui_type：text 填「${label}」，value 填要填写的内容。`
   }
 
+  /** 当前页面状态的简要快照：路由 + 可见弹窗数量（用于点击后判断界面有没有变化）。 */
+  function pageState() {
+    const route = router.currentRoute.value
+    return { fullPath: route.fullPath || route.path || '', dialogs: dialogs().length }
+  }
+
+  /** 点击后等界面变化（路由跳转或弹窗开/关）：变了立刻返回，最多等 maxMs。 */
+  async function waitPageChange(before, maxMs = 450) {
+    const deadline = Date.now() + maxMs
+    let now = pageState()
+    while (Date.now() < deadline && now.fullPath === before.fullPath && now.dialogs === before.dialogs) {
+      await sleep(50)
+      now = pageState()
+    }
+    return now
+  }
+
   async function click(args) {
     if (isPayRoute()) return '当前是资金相关页面，我不能帮你操作，请你自己来点。'
     const target = resolve(args)
@@ -592,12 +626,19 @@ export function createUiTools(router) {
     if (target.el.disabled) return `「${target.label}」当前不可用（可能还有必填项没填）。`
     // 通用规则：输入框/文本域/下拉框/可编辑区域的正确操作是 ui_type，不是点击
     if (isFillable(target.el)) return fillGuidance(target.el, target.label)
+    const before = pageState()
     snapshot()
     target.el.scrollIntoView?.({ block: 'center' })
     target.el.focus?.()
     target.el.click()
-    await sleep(300)
-    return target.nth && target.nth > 1 ? `已点击第 ${target.nth} 个「${target.label}」。` : `已点击「${target.label}」。`
+    const after = await waitPageChange(before)
+    const base = target.nth && target.nth > 1 ? `已点击第 ${target.nth} 个「${target.label}」。` : `已点击「${target.label}」。`
+    // 通用反馈：把界面变化明确告诉模型，模型才会接着读弹窗/新页面并继续下一步
+    const notes = []
+    if (after.fullPath !== before.fullPath) notes.push(`页面已跳转到 ${after.fullPath}`)
+    if (after.dialogs > before.dialogs) notes.push('已打开弹窗，请调用 ui_list_elements 查看弹窗里的内容，再继续下一步')
+    else if (after.dialogs < before.dialogs) notes.push('弹窗已关闭')
+    return notes.length ? `${base}（${notes.join('；')}）` : base
   }
 
   async function type(args) {
@@ -618,19 +659,33 @@ export function createUiTools(router) {
     const tag = el.tagName
 
     if (tag === 'SELECT') {
-      const options = [...el.options]
+      const all = [...el.options]
       const q = normalize(value)
-      const option = options.find((item) => item.value === value || normalize(item.textContent) === q)
-        || options.find((item) => normalize(item.textContent).includes(q))
-      if (!option || !q) {
-        return `下拉框「${target.label}」里没有「${value}」这个选项，可选：${selectOptionsText(el)}。`
+      const real = selectOptions(el)
+      // 1) 选项值或选项文字完全一致；2) "第N个"按可选项顺序取；3) 文字包含
+      let chosen = all.find((item) => item.value === value || normalize(item.textContent) === q)
+      if (chosen) chosen = { value: chosen.value, text: chosen.textContent.replace(/\s+/g, ' ').trim() }
+      if (!chosen) {
+        const ordinal = parseOrdinal(value)
+        if (ordinal != null) {
+          if (ordinal > real.length) {
+            return `下拉框「${target.label}」只有 ${real.length} 个可选项，没有第 ${ordinal} 个，可选：${selectOptionsText(el)}。`
+          }
+          chosen = real[ordinal - 1]
+        }
+      }
+      if (!chosen) {
+        const partial = all.find((item) => q && normalize(item.textContent).includes(q))
+        if (partial) chosen = { value: partial.value, text: partial.textContent.replace(/\s+/g, ' ').trim() }
+      }
+      if (!chosen) {
+        return `下拉框「${target.label}」里没有「${value}」这个选项，可选：${selectOptionsText(el)}（也可以说“第几个”）。`
       }
       snapshot()
-      el.value = option.value
+      el.value = chosen.value
       el.dispatchEvent(new Event('change', { bubbles: true }))
       await sleep(150)
-      const picked = option.textContent.replace(/\s+/g, ' ').trim()
-      return `已在下拉框「${target.label}」选择「${picked}」。`
+      return `已在下拉框「${target.label}」选择「${chosen.text}」。`
     }
 
     if (isEditableHost(el) && tag !== 'TEXTAREA') {
