@@ -23,7 +23,8 @@ final class VoiceSettings {
 
     /** 接受浏览器执行、由本服务应答的界面函数名；不在名单里的函数调用一律回错误。 */
     static final Set<String> UI_FUNCTIONS = Set.of(
-            "ui_list_elements", "ui_context", "ui_click", "ui_type", "ui_scroll", "ui_back", "ui_close_dialog", "ui_undo");
+            "ui_list_elements", "ui_context", "ui_click", "ui_type", "ui_scroll",
+            "ui_navigate_pages", "ui_navigate", "ui_back", "ui_close_dialog", "ui_undo");
 
     /** 领域关键词偏置：提高听写对手别名词/平台词的识别率（Flux listen 支持 keyterms）。 */
     static final List<String> KEYTERMS = List.of(
@@ -49,7 +50,7 @@ final class VoiceSettings {
             6. 工具返回什么就说什么：只有返回“已点击/已填入/已选择”才算成功；返回“请改用 ui_type”“没有找到”“不可用”时，照着改或如实告诉用户，绝不能说已经选好或已经下单。
             7. 清单里找不到目标时不要猜，先再调用一次 ui_list_elements；仍找不到就如实告诉用户。用户说得含糊、只说英文或音译时，不要要求用户重说：按含义在清单里找最接近的元素去点，并说明你点了什么（如 coupon→优惠券、membership→会员中心、go back→返回、scroll down→向下滚动、confirm→确认、send→发送）。
             8. 用户说“往下滑/往下翻/滚到底/往上滚/回到顶部”：调用 ui_scroll，direction 填 down、up、bottom、top。想看屏幕外的内容也可以先调用 ui_scroll。
-            9. 用户说“返回上一页/回到刚才那页”：调用 ui_back。“关掉弹窗/取消弹窗”：调用 ui_close_dialog。“撤回/撤销刚才的操作”：调用 ui_undo。
+            9. 用户要进入某个页面（如“进会员页面”“去我的订单”“看服务列表”“打开个人中心”）时，先调用 ui_navigate_pages 看当前可跳转的页面，再用 ui_navigate 跳转（to 填路径，如 /membership、/orders、/services），跳转后调用 ui_list_elements 重新读清单再继续。“返回上一页/回到刚才那页”：调用 ui_back。“关掉弹窗/取消弹窗”：调用 ui_close_dialog。“撤回/撤销刚才的操作”：调用 ui_undo。
             10. 下单、开通会员这类提交订单的按钮（如“立即开通”“续费本套餐”“提交订单”“去结算”“立即预约”）可以点，帮用户打开确认框。只有真正付钱才禁止：不要点击文字含“支付”“付款”“充值”“提现”“退款”“收银台”的按钮，不要填写支付密码。如果点完弹窗里只有“关闭”“再想想”或者提示里有支付/密码控件，就告诉用户：“已经帮你打开〈套餐名〉的开通确认框，应付金额是带 ¥ 的那个数，请你输入支付密码完成支付。” 不要回答“我只能查看不能下单”。
             11. 同一个函数连续失败两次就停下来，如实告诉用户卡在哪里，不要反复重试同样的调用。
             12. 尽量快：一次只调必要的函数，能直接做就直接做；每次调用工具后用一句话简短说明结果（口语化，不超过两句，不要列表和 Markdown）。
@@ -176,6 +177,15 @@ final class VoiceSettings {
         scrollProps.set("text", MAPPER.createObjectNode().put("type", "string")
                 .put("description", "可选：把文字包含该内容的元素滚动到屏幕中间"));
         functions.add(fn("ui_scroll", "上下滚动当前页面（或弹窗内容），查看屏幕外的内容。", scroll));
+
+        functions.add(fn("ui_navigate_pages", "读取当前可以跳转到的页面清单（路径与名称，含是否需要登录）。用户要进入某个不出现在当前页的页面时先调用它。", null));
+
+        ObjectNode navigate = MAPPER.createObjectNode();
+        navigate.put("type", "object");
+        ObjectNode navigateProps = navigate.putObject("properties");
+        navigateProps.set("to", MAPPER.createObjectNode().put("type", "string")
+                .put("description", "目标页面的完整路径，例如 /membership、/orders、/services"));
+        functions.add(fn("ui_navigate", "按路径跳转到指定页面。不依赖当前页有没有入口链接，跨页/连续切换页面时用它。", navigate));
 
         functions.add(fn("ui_back", "返回上一个页面（撤回一次页面跳转）。", null));
         functions.add(fn("ui_close_dialog", "关闭当前打开的弹窗。", null));

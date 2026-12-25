@@ -844,6 +844,72 @@ export function createUiTools(router) {
     return `已在「${target.label}」填入「${value.slice(0, 30)}」。`
   }
 
+  // ───────────────────────── 导航 ─────────────────────────
+  // 跨页跳转 = 改变当前路由。第一性原理：点击是"操作当前页元素"，导航是"切换页面"，
+  // 是两个正交的原语。没有导航原语，跨页就只能靠页面里恰好存在的入口链接——
+  // 入口不存在（如 /services 页没有会员中心链接）时，AI 就只能停在当前页。
+
+  /**
+   * 当前可跳转的页面清单（由路由表动态生成，不硬编码具体页面）。
+   * 只保留用户端页面：layout 为 user，排除登录/错误页、资金相关页、未注入的动态路由。
+   */
+  function navPages() {
+    let routes = []
+    try {
+      routes = router.getRoutes?.() ?? []
+    } catch {
+      routes = []
+    }
+    const items = routes.filter((route) => {
+      if (route.path.startsWith('/login') || route.path.startsWith('/register') || route.path.startsWith('/forget-password')) return false
+      if (route.path.startsWith('/403') || route.path.startsWith('/404') || route.path.startsWith('/500') || route.path.startsWith('/503')) return false
+      if (PAY_ROUTE_PATTERN.test(route.path)) return false
+      return route.meta?.layout === 'user'
+    }).map((route) => {
+      const label = route.name && route.name !== route.path.slice(1) ? route.name : route.path
+      const needsAuth = route.meta?.requiresAuth
+      return `${route.path}${needsAuth ? '（需登录）' : ''} ${label}`
+    })
+    if (!items.length) return '当前没有可跳转的页面。'
+    return `可跳转页面（用 ui_navigate 跳转，to 填下面的路径）：\n${items.join('\n')}`
+  }
+
+  /**
+   * 导航到指定路径。参数 to：目标页面路径，如 /membership。
+   * 使用 router.push 走应用自身的路由守卫（登录态/角色校验仍然生效），
+   * 跳转后界面由 Vue 重新渲染，模型再读一次清单即可继续。
+   */
+  async function navigate(args) {
+    const raw = args.to == null ? '' : String(args.to).trim()
+    if (!raw.startsWith('/')) return '要跳转的目标需要以 / 开头的完整路径，例如 /membership。'
+    if (isPayRoute() || PAY_ROUTE_PATTERN.test(raw)) return '资金相关页面不能进入，请你自己操作。'
+    const here = router.currentRoute.value
+    if ((here.fullPath || here.path) === raw) return `当前已经在 ${raw}。`
+    const target = router.resolve(raw)
+    if (!target.matched || !target.matched.length) {
+      return `路径 ${raw} 没有对应的页面，请先调用 ui_navigate_pages 看可跳转的页面。`
+    }
+    snapshot()
+    try {
+      const result = await router.push(target)
+      if (result === false || result === undefined) {
+        // vue-router 在守卫拒绝时返回失败；按实际结果判断
+        if ((router.currentRoute.value.fullPath || router.currentRoute.value.path) !== raw) {
+          return `无法进入 ${raw}（可能缺少登录态或权限），请先处理登录或换个页面。`
+        }
+      }
+    } catch {
+      return `无法进入 ${raw}（可能被路由守卫拦截或没有权限）。`
+    }
+    await sleep(320)
+    const now = router.currentRoute.value
+    const current = now.fullPath || now.path || ''
+    if (!current.startsWith(raw)) {
+      return `跳转被拦截：现在在 ${current}，没有进入 ${raw}。`
+    }
+    return `已进入 ${raw}。请调用 ui_list_elements 重新读取当前页面的元素清单，再继续下一步。`
+  }
+
   async function back() {
     const state = window.history.state
     if (!state || !state.back) return '现在已经是第一个页面，没有上一页。'
@@ -940,6 +1006,10 @@ export function createUiTools(router) {
         return type(args)
       case 'ui_scroll':
         return scroll(args)
+      case 'ui_navigate_pages':
+        return navPages()
+      case 'ui_navigate':
+        return navigate(args)
       case 'ui_back':
         return back()
       case 'ui_close_dialog':

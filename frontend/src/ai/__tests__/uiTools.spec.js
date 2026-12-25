@@ -4,13 +4,31 @@ import { createUiTools } from '@/ai/uiTools'
 /** 假 router：push 会同步更新 currentRoute，back 只记录调用。 */
 function mockRouter(path = '/services') {
   const route = { value: { path, fullPath: path } }
+  const routes = [
+    { path: '/dashboard', name: 'Dashboard', meta: { layout: 'user' } },
+    { path: '/services', name: 'Services', meta: { layout: 'user' } },
+    { path: '/orders', name: 'Orders', meta: { layout: 'user', requiresAuth: true } },
+    { path: '/coupons', name: 'Coupons', meta: { layout: 'user', requiresAuth: true } },
+    { path: '/membership', name: 'Membership', meta: { layout: 'user', requiresAuth: true } },
+    { path: '/payments', name: 'Payments', meta: { layout: 'user' } },
+    { path: '/login', name: 'Login', meta: {} },
+  ]
   return {
     route,
     currentRoute: route,
     push: vi.fn(async (to) => {
-      route.value = { path: to.split('?')[0], fullPath: to }
+      const target =
+        to && typeof to === 'object'
+          ? (to.path || to.fullPath || (to.matched && to.matched.length ? to.matched[0].path : ''))
+          : to
+      route.value = { path: String(target).split('?')[0], fullPath: String(target) }
     }),
     back: vi.fn(),
+    getRoutes: () => routes,
+    resolve: (to) => {
+      const match = routes.find((r) => r.path === to)
+      return { matched: match ? [match] : [] }
+    },
   }
 }
 
@@ -673,5 +691,66 @@ describe('语音操作助手的对抗式回归', () => {
     const digest3 = tools.context().digest
     expect(digest3).toContain('确认取消订单')
     expect(digest3).not.toBe(digest2)
+  })
+
+  describe('ui_navigate 页面导航', () => {
+    it('ui_navigate_pages 列出用户端可跳转页面，不含登录/错误页与资金页', async () => {
+      const tools = createUiTools(mockRouter('/services'))
+      const list = await tools.execute('ui_navigate_pages', {})
+      expect(list).toContain('/membership（需登录） Membership')
+      expect(list).toContain('/coupons（需登录） Coupons')
+      expect(list).toContain('/dashboard Dashboard')
+      expect(list).not.toContain('/login')
+      expect(list).not.toContain('/payments')
+    })
+
+    it('ui_navigate 按路径跳转，路径写对则真的切换并返回结果', async () => {
+      const router = mockRouter('/services')
+      const tools = createUiTools(router)
+      const result = await tools.execute('ui_navigate', { to: '/membership' })
+      expect(router.push).toHaveBeenCalledTimes(1)
+      expect(router.route.value.path).toBe('/membership')
+      expect(result).toContain('/membership')
+      expect(result).toContain('已进入')
+    })
+
+    it('ui_navigate 拒绝不以 / 开头的路径', async () => {
+      const tools = createUiTools(mockRouter('/services'))
+      const result = await tools.execute('ui_navigate', { to: 'membership' })
+      expect(result).toContain('以 / 开头')
+    })
+
+    it('ui_navigate 对不存在的路径给出指引，而不是猜', async () => {
+      const tools = createUiTools(mockRouter('/services'))
+      const result = await tools.execute('ui_navigate', { to: '/no-such-page' })
+      expect(result).toContain('没有对应的页面')
+      expect(result).toContain('ui_navigate_pages')
+    })
+
+    it('ui_navigate 在当前页时直接说明，不重复跳转', async () => {
+      const router = mockRouter('/membership')
+      const tools = createUiTools(router)
+      const result = await tools.execute('ui_navigate', { to: '/membership' })
+      expect(router.push).not.toHaveBeenCalled()
+      expect(result).toContain('当前已经在 /membership')
+    })
+
+    it('ui_navigate 拒绝进入资金相关页面（代码层拦截，不靠提示词）', async () => {
+      const router = mockRouter('/services')
+      const tools = createUiTools(router)
+      const result = await tools.execute('ui_navigate', { to: '/payments' })
+      expect(result).toContain('资金相关页面不能进入')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('跳转被守卫拦截时如实告知，不假装成功', async () => {
+      const router = mockRouter('/services')
+      // 模拟路由守卫拒绝：push 后当前路由不变
+      router.push = vi.fn(async () => false)
+      const tools = createUiTools(router)
+      const result = await tools.execute('ui_navigate', { to: '/membership' })
+      expect(result).toContain('无法进入 /membership')
+      expect(router.route.value.path).toBe('/services')
+    })
   })
 })
