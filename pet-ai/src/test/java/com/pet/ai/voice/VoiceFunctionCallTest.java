@@ -258,4 +258,27 @@ class VoiceFunctionCallTest {
         assertEquals(1, fake.texts.size(), "空白文字不应发给 Deepgram");
         bridge.close();
     }
+
+    @Test
+    void contextUpdateIsSentAsUpdateThinkWithPromptAndAllFunctions() throws Exception {
+        FakeSocket fake = new FakeSocket();
+        RecordingListener listener = new RecordingListener();
+        DeepgramBridge bridge = new DeepgramBridge("test-key", "wss://invalid", listener, 2000);
+        attachUpstream(bridge, fake.proxy);
+        handleUpstreamText(bridge, "{\"type\":\"SettingsApplied\"}"); // 上游就绪后才发 UpdateThink
+
+        bridge.updateContext("当前页面：/membership「会员中心」\n弹窗：无");
+        bridge.updateContext("   "); // 空白上下文不发送
+
+        waitUntil(() -> fake.texts.size() == 1, 2000);
+        String json = fake.texts.get(0);
+        assertTrue(json.contains("\"type\":\"UpdateThink\""), "上下文要发 UpdateThink：" + json);
+        assertTrue(json.contains("当前页面：/membership「会员中心」"), "上下文要进 prompt");
+        assertTrue(json.contains("\"name\":\"ui_list_elements\"") && json.contains("\"name\":\"ui_context\"")
+                && json.contains("\"name\":\"ui_click\""), "UpdateThink 替换 Think 配置时必须带上全部函数");
+        assertTrue(json.contains("\"defer_until_eot\":true"), "函数仍要等用户说完再执行");
+        Thread.sleep(80);
+        assertEquals(1, fake.texts.size(), "空白上下文不发送");
+        bridge.close();
+    }
 }

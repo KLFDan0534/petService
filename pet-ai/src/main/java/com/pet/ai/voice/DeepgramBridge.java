@@ -3,6 +3,8 @@ package com.pet.ai.voice;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
@@ -54,6 +56,9 @@ final class DeepgramBridge implements AutoCloseable {
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Logger log = LoggerFactory.getLogger(DeepgramBridge.class);
+    /** 连续 context 的最小间隔：间隔小于它时只保留最新一条，延迟合并发送（防止脚本刷 UpdateThink 挤占发送链）。 */
+    private static final long CONTEXT_MIN_INTERVAL_MS = 300;
     /** 浏览器执行界面动作的最长等待时间：超时后告诉模型"没做成"，让它可以重新说。 */
     private static final long DEFAULT_UI_TIMEOUT_MS = 10_000;
     /** 上游单条文本/二进制消息的最大累积量：防止异常连接把内存撑爆。 */
@@ -71,6 +76,12 @@ final class DeepgramBridge implements AutoCloseable {
 
     private volatile WebSocket upstream;
     private volatile boolean closed;
+    /** SettingsApplied 之后才允许发 UpdateThink / InjectUserMessage。 */
+    private volatile boolean ready;
+    /** 最新待发送的界面上下文（上游未就绪时先存着，就绪后立刻补发；连续推送时只保留最新一条）。 */
+    private volatile String pendingContext;
+    private boolean contextFlushScheduled;
+    private long lastContextSentAt;
     /** 出站消息串行链：JDK WebSocket 同一时刻只允许一个发送未完成。 */
     private CompletableFuture<Void> sendChain = CompletableFuture.completedFuture(null);
     private final StringBuilder textBuffer = new StringBuilder();
@@ -175,13 +186,56 @@ final class DeepgramBridge implements AutoCloseable {
         }
     }
 
+    /**
+     * 浏览器同步的当前界面上下文（路径/标题/弹窗/文字摘要）。
+     * 用 Deepgram 的 UpdateThink 整段替换 Think 配置：基提示词 + 最新上下文 + 函数清单，
+     * 旧页面的上下文不会残留（UpdatePrompt 是追加，会越堆越多）。
+     * <p>
+     * 限频合并：上游未就绪时只缓存最新一条；就绪后第一条立即发，300ms 内的连续推送只保留最新一条、延迟合并发送，
+     * 避免脚本刷 context 把串行发送链堵满（音频与函数应答都在同一条链上）。
+     */
+    synchronized void updateContext(String context) {
+        if (closed || context == null || context.isBlank()) {
+            return;
+        }
+        pendingContext = context.strip();
+        if (!ready || upstream == null) {
+            return; // 等 SettingsApplied 后 flushContextNow 补发
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastContextSentAt >= CONTEXT_MIN_INTERVAL_MS) {
+            flushContextNow();
+        } else if (!contextFlushScheduled) {
+            contextFlushScheduled = true;
+            long delay = Math.max(20, CONTEXT_MIN_INTERVAL_MS - (now - lastContextSentAt));
+            CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS).execute(this::flushContextNow);
+        }
+    }
+
+    /** 把最新待发上下文通过 UpdateThink 发出去；上游未就绪时保留 pendingContext 等下次再发。 */
+    private synchronized void flushContextNow() {
+        contextFlushScheduled = false;
+        String context = pendingContext;
+        if (closed || context == null) {
+            return;
+        }
+        WebSocket ws = upstream;
+        if (!ready || ws == null) {
+            return; // 保留 pendingContext，SettingsApplied 时再补发
+        }
+        pendingContext = null;
+        lastContextSentAt = System.currentTimeMillis();
+        String json = VoiceSettings.updateThinkJson(context);
+        enqueue(() -> ws.sendText(json, true));
+    }
+
     @Override
     public void close() {
         if (closed) {
             return;
         }
         closed = true;
-        pending.clear();
+        pending.clear(); ready = false; pendingContext = null;
         WebSocket ws = upstream;
         upstream = null;
         if (ws == null) {
@@ -209,12 +263,21 @@ final class DeepgramBridge implements AutoCloseable {
         }
         String type = message.path("type").asText("");
         switch (type) {
-            case "SettingsApplied" -> listener.onReady();
+            case "SettingsApplied" -> {
+                ready = true;
+                listener.onReady();
+                // 上游就绪前浏览器已经推过上下文（或恰好这一瞬间到达）：立刻补发，保证第一轮回答就能看到当前页面
+                flushContextNow();
+            }
             case "FunctionCallRequest" -> handleFunctionRequest(message);
-            case "ConversationText", "UserStartedSpeaking", "AgentThinking", "AgentAudioDone", "Error" ->
+            case "Warning" -> {
+                log.warn("Deepgram 警告：{}", message.path("description").asText(""));
+                listener.onEvent(type, message);
+            }
+            case "ConversationText", "UserStartedSpeaking", "AgentThinking", "AgentAudioDone", "Error", "ThinkUpdated" ->
                     listener.onEvent(type, message);
             default -> {
-                // Welcome / InjectionRefused 等事件前端不用感知
+                // Welcome / History / LatencyReport 等事件前端不用感知
             }
         }
     }
@@ -270,6 +333,7 @@ final class DeepgramBridge implements AutoCloseable {
             try {
                 return operation.get().thenApply(result -> (Void) null);
             } catch (Exception e) {
+                log.warn("语音上游发送失败：{}", e.toString());
                 return CompletableFuture.completedFuture(null);
             }
         });
@@ -280,7 +344,7 @@ final class DeepgramBridge implements AutoCloseable {
             return;
         }
         closed = true;
-        pending.clear();
+        pending.clear(); ready = false; pendingContext = null;
         upstream = null;
         listener.onError(message);
         listener.onClosed();
@@ -292,7 +356,7 @@ final class DeepgramBridge implements AutoCloseable {
             return;
         }
         closed = true;
-        pending.clear();
+        pending.clear(); ready = false; pendingContext = null;
         WebSocket ws = upstream;
         upstream = null;
         if (ws != null) {
@@ -372,7 +436,7 @@ final class DeepgramBridge implements AutoCloseable {
         public CompletableFuture<?> onClose(WebSocket webSocket, int statusCode, String reason) {
             if (!closed) {
                 closed = true;
-                pending.clear();
+                pending.clear(); ready = false; pendingContext = null;
                 upstream = null;
                 listener.onClosed();
             }
@@ -383,7 +447,7 @@ final class DeepgramBridge implements AutoCloseable {
         public void onError(WebSocket webSocket, Throwable error) {
             if (!closed) {
                 closed = true;
-                pending.clear();
+                pending.clear(); ready = false; pendingContext = null;
                 upstream = null;
                 listener.onError("语音服务连接中断：" + rootMessage(error));
                 listener.onClosed();

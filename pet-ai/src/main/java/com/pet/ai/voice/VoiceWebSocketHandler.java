@@ -39,6 +39,8 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
 
     /** 单个浏览器音频帧的最大字节数（16k/16bit 的 20ms 音频约 640 字节，64KB 已非常宽裕）。 */
     private static final int MAX_AUDIO_FRAME_BYTES = 64 * 1024;
+    /** 单条浏览器文本消息的最大字符数（正常 ui_result / user_text / context 都远小于它）；超过直接丢弃。 */
+    private static final int MAX_TEXT_FRAME_CHARS = 32 * 1024;
     /** 输入框文字一次最多注入多少字（正常一句话不超过 100 字，500 已很宽裕）。 */
     private static final int MAX_USER_TEXT_CHARS = 500;
     /** 向浏览器发送的时间上限与缓冲上限：慢了就判会话不可靠。 */
@@ -65,6 +67,9 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         this.proxyHost = proxyHost;
         this.proxyPort = proxyPort;
         this.limiter = new VoiceSessionLimiter(Math.max(1, maxSessionsPerUser));
+        if (proxyHost != null && !proxyHost.isBlank() && proxyPort <= 0) {
+            log.warn("ai.voice.proxy-host={} 但 ai.voice.proxy-port={}，语音上游将直连（请同时配置端口）", proxyHost, proxyPort);
+        }
     }
 
     @Override
@@ -141,13 +146,16 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         if (bridge == null) {
             return;
         }
+        if (message.getPayloadLength() > MAX_TEXT_FRAME_CHARS) {
+            return; // 超大文本帧直接丢弃（正常消息远小于此上限）
+        }
         JsonNode payload;
         try {
             payload = MAPPER.readTree(message.getPayload());
         } catch (Exception e) {
             return;
         }
-        // 浏览器发来的文本消息只有两种：界面函数执行回执 ui_result、输入框打的字 user_text
+        // 浏览器发来的文本消息：界面函数回执 ui_result、输入框打的字 user_text、当前界面上下文 context
         String type = payload.path("type").asText("");
         if ("ui_result".equals(type)) {
             bridge.completeFunction(payload.path("id").asText(""), payload.path("content").asText(""));
@@ -158,6 +166,12 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
                     text = text.substring(0, MAX_USER_TEXT_CHARS);
                 }
                 bridge.injectUserMessage(text);
+            }
+        } else if ("context".equals(type)) {
+            // 截断与清洗统一在 VoiceSettings.sanitizeContext 里做（按码点截断，避免劈开 emoji），这里只判空
+            String context = payload.path("text").asText("");
+            if (!context.isBlank()) {
+                bridge.updateContext(context);
             }
         }
     }

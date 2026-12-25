@@ -589,4 +589,89 @@ describe('语音操作助手的对抗式回归', () => {
     const navigated = await tools.execute('ui_click', { text: '打开个人中心' })
     expect(navigated).toContain('页面已跳转到 /profile')
   })
+
+  it('ui_context：返回路径/标题/弹窗/页面文字摘要（排除助手浮窗）；清单头部带页面标题与弹窗标题', async () => {
+    document.body.innerHTML = `
+      <main>
+        <h1>标准寄养（小型犬）</h1>
+        <p>￥88 / 晚 · 测试宠物店 · 独立单间，24 小时看护</p>
+        <button>立即预约</button>
+      </main>
+      <div data-ai-ignore><button>语音操作</button><p>助手浮窗文字</p></div>`
+    const tools = createUiTools(mockRouter('/services/1001'))
+
+    const ctx1 = await tools.execute('ui_context', {})
+    expect(ctx1).toContain('当前页面：/services/1001「标准寄养（小型犬）」')
+    expect(ctx1).toContain('弹窗：无')
+    expect(ctx1).toContain('页面文字：')
+    expect(ctx1).toContain('￥88 / 晚')
+    expect(ctx1).not.toContain('助手浮窗文字')
+    expect(ctx1).toContain('ui_list_elements')
+
+    const list1 = await tools.execute('ui_list_elements', {})
+    expect(list1).toContain('当前页面：/services/1001「标准寄养（小型犬）」')
+
+    // 打开弹窗：上下文以弹窗为主，带弹窗标题、弹窗文字和支付控件提示
+    document.body.insertAdjacentHTML('beforeend', `
+      <div role="dialog" aria-modal="true">
+        <h2>开通钻石会员</h2>
+        <p>确认后从钱包余额扣款，支付成功立即生效。</p>
+        <input type="password" placeholder="请输入 6 位支付密码" />
+        <button>再想想</button>
+      </div>`)
+    const ctx2 = await tools.execute('ui_context', {})
+    expect(ctx2).toContain('弹窗：「开通钻石会员」打开中')
+    expect(ctx2).toContain('弹窗文字：')
+    expect(ctx2).toContain('确认后从钱包余额扣款')
+    expect(ctx2).toContain('弹窗里有支付/密码控件')
+    expect(ctx2).not.toContain('￥88 / 晚') // 弹窗打开时只给弹窗信息，页面文字不混入
+
+    const list2 = await tools.execute('ui_list_elements', {})
+    expect(list2).toContain('当前有弹窗「开通钻石会员」')
+  })
+
+  it('上下文脱敏与可见性：长数字打码、隐藏元素不进入摘要、资金页不推正文、digest 随 query 与弹窗变化', async () => {
+    document.body.innerHTML = `
+      <main>
+        <h1>订单详情</h1>
+        <p>联系人 13812345678，订单号 202612250001，金额 88 元</p>
+        <p style="display:none">隐藏的旧标题不该出现</p>
+        <div aria-hidden="true">装饰文字</div>
+        <script>var secret = '脚本内容'</script>
+      </main>`
+    const router = mockRouter('/orders/1')
+    const tools = createUiTools(router)
+    const ctx = await tools.execute('ui_context', {})
+    expect(ctx).toContain('当前页面：/orders/1「订单详情」')
+    expect(ctx).toContain('13****78')
+    expect(ctx).toContain('20****01')
+    expect(ctx).toContain('88 元')
+    expect(ctx).not.toContain('13812345678')
+    expect(ctx).not.toContain('202612250001')
+    expect(ctx).not.toContain('隐藏的旧标题不该出现')
+    expect(ctx).not.toContain('装饰文字')
+    expect(ctx).not.toContain('脚本内容')
+
+    // 资金相关页面：不把页面正文推给模型
+    const payTools = createUiTools(mockRouter('/payments'))
+    const payCtx = await payTools.execute('ui_context', {})
+    expect(payCtx).toContain('资金相关页面')
+    expect(payCtx).not.toContain('页面文字')
+    expect(payCtx).not.toContain('联系人')
+
+    // digest：query 变化、弹窗打开（含内容）都会变化，用来判断是否需要重新推送
+    const digest1 = tools.context().digest
+    router.route.value = { path: '/orders/1', fullPath: '/orders/1?tab=2' }
+    const digest2 = tools.context().digest
+    expect(digest2).not.toBe(digest1)
+    document.body.insertAdjacentHTML('beforeend', `
+      <div role="dialog" aria-modal="true">
+        <h2>确认取消订单</h2>
+        <p>取消后不可恢复</p>
+        <button>确认取消</button>
+      </div>`)
+    const digest3 = tools.context().digest
+    expect(digest3).toContain('确认取消订单')
+    expect(digest3).not.toBe(digest2)
+  })
 })

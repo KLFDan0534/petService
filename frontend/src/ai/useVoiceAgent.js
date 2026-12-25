@@ -33,6 +33,53 @@ export function useVoiceAgent(router) {
   let pendingText = ''
   /** 界面指令串行执行，避免两帧同时点击。 */
   let uiChain = Promise.resolve()
+  /** 最近一次已推送给后端的界面上下文（文本与结构摘要），用于去重。 */
+  let lastContextText = ''
+  let lastContextDigest = ''
+  let lastContextPushAt = 0
+  let contextTimer = 0
+  let settleTimer = 0
+  let observerTimer = 0
+  let observer = null
+  let removeRouteHook = null
+
+  /**
+   * 把当前界面上下文（路径/标题/弹窗/页面文字）同步给后端，后端用 Deepgram 的 UpdateThink
+   * 替换 Think 提示词，模型下一轮回答就能"看到"当前页面与弹窗。
+   * - force=true：文本有变化就推，忽略频率限制（ready / 路由切换 / 动作执行后的补推都用它，避免被限频吞掉）；
+   * - digestOnly=true：只有路径/标题/弹窗变化才推（MutationObserver 触发时用，页面文字流式变化不触发）。
+   */
+  function pushContext({ force = false, digestOnly = false } = {}) {
+    const socket = ws
+    if (!socket || socket.readyState !== 1 || status.value === 'connecting') return
+    let ctx
+    try {
+      ctx = tools.context()
+    } catch {
+      return
+    }
+    const digestChanged = ctx.digest !== lastContextDigest
+    if (digestOnly && !digestChanged) return
+    if (!force && ctx.text === lastContextText) return
+    // 未强制且只是文字摘要变化（结构没变）：至少间隔 1 秒，避免频繁 UpdateThink
+    if (!force && !digestChanged && Date.now() - lastContextPushAt < 1000) return
+    lastContextText = ctx.text
+    lastContextDigest = ctx.digest
+    lastContextPushAt = Date.now()
+    socket.send(JSON.stringify({ type: 'context', text: ctx.text }))
+  }
+
+  function scheduleContext(delay = 300, options = { digestOnly: true }) {
+    clearTimeout(contextTimer)
+    contextTimer = setTimeout(() => pushContext(options), delay)
+  }
+
+  /** 清除所有上下文推送定时器（停止/重连/卸载时调用，防止旧定时器把上下文推给新会话）。 */
+  function clearContextTimers() {
+    clearTimeout(contextTimer)
+    clearTimeout(settleTimer)
+    clearTimeout(observerTimer)
+  }
 
   function pushLine(role, text) {
     lines.value.push({ role, text })
@@ -58,11 +105,15 @@ export function useVoiceAgent(router) {
             stop()
           })
         }
+        // 顺序很重要：先把当前界面上下文推给模型，再发用户的话（否则第一轮回答用的是旧上下文）
+        pushContext({ force: true })
         if (pendingText) {
           const text = pendingText
           pendingText = ''
           sendUserText(socket, text)
         }
+        // 页面数据可能稍后才加载完：1.3 秒后强制补推一次（文本有变化才真正发送）
+        scheduleContext(1300, { force: true })
         break
       case 'user_speaking':
         // 用户插话（或打了字）：立刻停播，转回聆听
@@ -102,8 +153,13 @@ export function useVoiceAgent(router) {
       }
       if (seq !== sessionSeq) return
       pushLine('ui', content)
+      // 顺序很重要：先把动作后的新界面上下文推给模型，再回执 ui_result，
+      // 这样后端按 FIFO 入链时 UpdateThink 先于 FunctionCallResponse 到达 Deepgram，模型下一轮就用新上下文
+      pushContext({ force: true })
       if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'ui_result', id: msg.id, content }))
       if (status.value === 'acting') status.value = 'listening'
+      // 界面动作可能改变了页面/弹窗：等页面稳定后强制补推一次（异步加载的数据/表单值变化）
+      scheduleContext(800, { force: true })
     }).catch(() => {
       // 理论上不会到这里（execute 内部已兜住），兜一层防止链永久变 rejected
     })
@@ -124,6 +180,10 @@ export function useVoiceAgent(router) {
     error.value = ''
     lines.value = []
     status.value = 'connecting'
+    clearContextTimers()
+    lastContextText = ''
+    lastContextDigest = ''
+    lastContextPushAt = 0
     withMic = !options || options.mic !== false
     mode.value = withMic ? 'voice' : 'text'
     sessionSeq += 1
@@ -169,6 +229,7 @@ export function useVoiceAgent(router) {
       if (socket !== ws) return
       ws = null
       pendingText = ''
+      clearContextTimers()
       // 出错态保留，让用户看到错误提示；正常关闭回到未开始
       if (status.value !== 'error') status.value = 'idle'
     }
@@ -198,6 +259,7 @@ export function useVoiceAgent(router) {
     const socket = ws
     ws = null
     pendingText = ''
+    clearContextTimers()
     try {
       socket?.close()
     } catch {
@@ -211,9 +273,33 @@ export function useVoiceAgent(router) {
   // 调试/自动化测试入口（仅开发模式）：不经过语音也能直接执行界面函数
   onMounted(() => {
     if (import.meta.env.DEV) window.__uiAgent = tools
+    // 用户手动切换页面/弹窗时也要更新模型看到的上下文：
+    // 路由变化 → 250ms 后按结构变化推送，1.3s 后再强制补一次（等接口数据渲染完）
+    if (typeof router?.afterEach === 'function') {
+      removeRouteHook = router.afterEach(() => {
+        if (!ws || ws.readyState !== 1) return
+        scheduleContext(250, { digestOnly: true })
+        clearTimeout(settleTimer)
+        settleTimer = setTimeout(() => pushContext({ force: true }), 1300)
+      })
+    }
+    // 弹窗打开/关闭、页面局部重渲染：独立防抖定时器（不挤掉路由/就绪的推送），只按"结构摘要"变化推送
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      observer = new MutationObserver(() => {
+        if (!ws || ws.readyState !== 1) return
+        clearTimeout(observerTimer)
+        observerTimer = setTimeout(() => pushContext({ digestOnly: true }), 500)
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    }
   })
   onBeforeUnmount(() => {
     stop()
+    clearContextTimers()
+    if (observer) observer.disconnect()
+    if (removeRouteHook) removeRouteHook()
+    observer = null
+    removeRouteHook = null
     if (window.__uiAgent === tools) delete window.__uiAgent
   })
 

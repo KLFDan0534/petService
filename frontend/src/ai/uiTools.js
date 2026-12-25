@@ -297,6 +297,79 @@ function dialogHasBlockedPayment(scope) {
   return [...scope.querySelectorAll('button, a[href], [role="button"]')].some((el) => PAYMENT_PATTERN.test(labelParts(el).join(' ')))
 }
 
+/** 弹窗标题：优先标题元素，其次 aria-label。 */
+function dialogTitleOf(dialog) {
+  if (!dialog) return ''
+  const heading = dialog.querySelector('h1, h2, h3, [role="heading"]')
+  const title = heading ? textOf(heading) : (dialog.getAttribute('aria-label') || '')
+  return String(title || '').replace(/\s+/g, ' ').trim().slice(0, 30)
+}
+
+/** 文字摘要里要跳过的标签。 */
+const SKIP_TEXT_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'CANVAS'])
+
+/** 按 Unicode 码点截断（不劈开 emoji 代理对），超长加省略号。 */
+function clipText(text, limit) {
+  const chars = Array.from(String(text || ''))
+  return chars.length > limit ? `${chars.slice(0, limit).join('')}…` : chars.join('')
+}
+
+/** 页面文字脱敏：6 位及以上的连续数字（手机号、订单号、证件号、交接码等）只保留首尾两位。 */
+function redactDigits(text) {
+  return String(text || '').replace(/\d{6,}/g, (match) => `${match.slice(0, 2)}****${match.slice(-2)}`)
+}
+
+/**
+ * 收集 root 内"可见"的文字：跳过助手浮窗（data-ai-ignore）、脚本样式、
+ * display:none / visibility:hidden / opacity:0 / aria-hidden 的节点（v-show 隐藏的菜单不会被抓进来）。
+ */
+function visibleTextOf(root, limit = 170) {
+  if (!root) return ''
+  const pieces = []
+  let total = 0
+  const walk = (node) => {
+    if (total > limit * 2) return
+    if (node.nodeType === 3) {
+      const text = String(node.nodeValue || '').replace(/\s+/g, ' ').trim()
+      if (text) {
+        pieces.push(text)
+        total += text.length + 1
+      }
+      return
+    }
+    if (node.nodeType !== 1) return
+    if (SKIP_TEXT_TAGS.has(node.tagName) || node.hasAttribute('data-ai-ignore')) return
+    if (node.getAttribute('aria-hidden') === 'true') return
+    const style = getComputedStyle(node)
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return
+    for (const child of node.childNodes) walk(child)
+  }
+  walk(root)
+  return pieces.join(' ')
+}
+
+/** 区域的可读文字摘要：只取可见文字 → 长数字脱敏 → 按码点截断。 */
+function textSnippetOf(root, limit = 170) {
+  return clipText(redactDigits(visibleTextOf(root, limit)), limit)
+}
+
+/** 页面主内容容器（布局里的 main / role=main；没有就用 body）。 */
+function mainRoot() {
+  return document.querySelector('main, [role="main"]') || document.body
+}
+
+/** 页面标题：主内容里第一个可见的 h1，其次 document.title。 */
+function pageTitleOf() {
+  const main = mainRoot()
+  const headings = main ? [...main.querySelectorAll('h1')] : []
+  const visible = headings.find((el) => {
+    const rect = el.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  })
+  const title = visible ? textOf(visible) : (document.title || '')
+  return clipText(String(title || '').replace(/\s+/g, ' ').trim(), 30)
+}
+
 /**
  * 创建界面工具集。
  * @param {{ currentRoute: { value: { path: string, fullPath: string } }, push: Function, back: Function }} router vue-router 实例
@@ -367,12 +440,52 @@ export function createUiTools(router) {
     for (const [id, el] of next) refs.set(id, el)
   }
 
+  /**
+   * 当前界面上下文摘要（给模型"看"的页面/弹窗/文字信息）：
+   * - text：路径、标题、弹窗标题与弹窗文字（或页面文字摘要）、资金页/支付控件提示；
+   * - digest：只含"结构"（路径 + 标题 + 弹窗），用于判断界面是否实质变化（页面文字流式变化时不算）。
+   */
+  function context() {
+    const route = router.currentRoute.value
+    const path = route.path || ''
+    const fullPath = route.fullPath || path
+    const pageTitle = pageTitleOf()
+    const scope = dialogScope()
+    const lines = [`当前页面：${path}${pageTitle ? `「${pageTitle}」` : ''}`]
+    let dialogText = ''
+    if (scope) {
+      const title = dialogTitleOf(scope)
+      dialogText = textSnippetOf(scope, 140)
+      lines.push(`弹窗：「${title || '未命名弹窗'}」打开中，只能操作弹窗里的元素${dialogText ? `｜弹窗文字：${dialogText}` : ''}`)
+      if (dialogHasBlockedPayment(scope)) {
+        lines.push('提示：弹窗里有支付/密码控件，已被禁止由我操作，需要用户自己输入支付密码完成支付')
+      }
+    } else {
+      lines.push('弹窗：无')
+      // 资金相关页面不把正文（金额、账单等）推给模型
+      if (!isPayRoute()) {
+        const pageText = textSnippetOf(mainRoot(), 170)
+        if (pageText) lines.push(`页面文字：${pageText}`)
+      }
+    }
+    if (isPayRoute()) lines.push('资金相关页面：只能查看和返回，不能点击或填写')
+    // digest 用于判断"界面是否实质变化"：包含 fullPath（query 变化也算换页）与弹窗内容快照（金额/文字变化）
+    const dialogKey = scope
+      ? `${dialogTitleOf(scope)}|${dialogHasBlockedPayment(scope) ? 1 : 0}|${dialogText.slice(0, 60)}`
+      : 'none'
+    return { text: lines.join('\n'), digest: `${fullPath}|${pageTitle}|${dialogKey}` }
+  }
+
   function listElements() {
     collect()
     const route = router.currentRoute.value
     const scope = dialogScope()
+    const pageTitle = pageTitleOf()
     const notes = []
-    if (scope) notes.push('当前有弹窗，只列出弹窗内元素')
+    if (scope) {
+      const title = dialogTitleOf(scope)
+      notes.push(title ? `当前有弹窗「${title}」，只列出弹窗内元素` : '当前有弹窗，只列出弹窗内元素')
+    }
     if (scope && dialogHasBlockedPayment(scope)) notes.push('弹窗里有支付/密码控件，已被禁止由我操作，需要用户自己输入支付密码完成支付')
     if (isPayRoute()) notes.push('资金相关页面不提供操作，只能返回')
     {
@@ -383,7 +496,8 @@ export function createUiTools(router) {
       }
     }
     const suffix = notes.length ? `（${notes.join('；')}）` : ''
-    if (!refs.size) return `当前页面：${route.path}。界面上没有可交互元素${suffix}。`
+    const head = `当前页面：${route.path}${pageTitle ? `「${pageTitle}」` : ''}`
+    if (!refs.size) return `${head}。界面上没有可交互元素${suffix}。`
     const lines = []
     for (const [id, el] of refs) {
       const parts = [`[${id}]`, tagOf(el), `"${labelOf(el)}"`]
@@ -399,7 +513,12 @@ export function createUiTools(router) {
       if (el.tagName === 'SELECT') parts.push(`选项=${selectOptionsText(el)}`)
       lines.push(parts.join(' '))
     }
-    return `当前页面：${route.path}${suffix}，共 ${refs.size} 个可交互元素，按从上到下、从左到右排列：\n${lines.join('\n')}`
+    return `${head}${suffix}，共 ${refs.size} 个可交互元素，按从上到下、从左到右排列：\n${lines.join('\n')}`
+  }
+
+  /** ui_context：只需要页面/弹窗概况时的轻量函数（不用读整个控件清单）。 */
+  function pageContextText() {
+    return `${context().text}\n需要可点击/可填写的控件清单时，调用 ui_list_elements。`
   }
 
   /**
@@ -813,6 +932,8 @@ export function createUiTools(router) {
     switch (name) {
       case 'ui_list_elements':
         return listElements()
+      case 'ui_context':
+        return pageContextText()
       case 'ui_click':
         return click(args)
       case 'ui_type':
@@ -830,5 +951,5 @@ export function createUiTools(router) {
     }
   }
 
-  return { execute, listElements }
+  return { execute, listElements, context }
 }
