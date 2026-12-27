@@ -1,7 +1,6 @@
 <template>
   <AuthLayout>
     <header class="auth-head">
-      <p class="auth-eyebrow">创建账号</p>
       <h1 class="auth-title">开始为它安排照护</h1>
       <p class="auth-lede">注册后即可建立宠物档案、预约寄养，并实时查看照护日报。</p>
     </header>
@@ -80,7 +79,7 @@
           </div>
           <button
             type="button"
-            class="auth-send"
+            class="btn btn-outline auth-send"
             :disabled="captchaSending || captchaCountdown > 0"
             @click="sendCaptcha"
           >
@@ -124,10 +123,7 @@
 
       </div>
 
-      <button type="submit" class="cta cta-dark cta-lg" :disabled="loading">
-        {{ loading ? '注册中…' : '注册并登录' }}
-        <span class="cta-arrow" aria-hidden="true">→</span>
-      </button>
+      <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">{{ loading ? '注册中…' : '注册并登录' }}</button>
     </form>
 
     <!-- footer -->
@@ -185,6 +181,7 @@ function startCountdown(seconds = 60) {
 }
 
 async function sendCaptcha() {
+  if (captchaSending.value || captchaCountdown.value > 0) return
   formError.value = ''
   if (!canSendCaptcha.value) {
     errors.phone = '请填写 11 位手机号后再获取验证码'
@@ -220,6 +217,7 @@ function validate() {
 }
 
 async function handleRegister() {
+  if (loading.value) return
   formError.value = ''
   if (validate()) return
 
@@ -253,22 +251,16 @@ onUnmounted(() => {
 
 <style scoped src="@/assets/css/auth.css"></style>
 <style scoped>
-.auth-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+.auth-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-5); }
 .auth-hint {
-  margin: 0; font-size: 11px; line-height: 1.7; color: var(--ref-muted);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
 
-/* 验证码行 */
-.auth-captcha-row { display: flex; align-items: flex-end; gap: 12px; }
-.auth-captcha-input { flex: 1; min-width: 0; display: grid; gap: 8px; }
-.auth-send {
-  height: var(--control-height); padding: 0 16px; border-radius: var(--r-btn);
-  border: 1px solid var(--ref-line); background: var(--ref-surface);
-  color: var(--ref-ink-soft); font-size: 13px; font-weight: 500; cursor: pointer;
-  white-space: nowrap; transition: border-color 0.15s, color 0.15s, background 0.15s;
-}
-.auth-send:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); color: var(--ref-ink); }
-.auth-send:disabled { opacity: 0.5; cursor: not-allowed; }
+.auth-captcha-row { display: flex; align-items: flex-end; gap: var(--space-3); }
+.auth-captcha-input { display: grid; min-width: 0; flex: 1; gap: var(--space-2); }
+.auth-send { flex: 0 0 auto; }
 
 @media (min-width: 900px) {
   .auth-grid { grid-template-columns: 1fr 1fr; }

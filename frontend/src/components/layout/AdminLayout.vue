@@ -1,128 +1,74 @@
 <template>
-  <div class="app-layout">
-    <aside class="sidebar">
-      <div class="sidebar-logo">管理后台</div>
-      <div class="sidebar-user">
-        <div class="sidebar-avatar" @click="goProfile" title="个人中心">
-          <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
-          <span v-else>{{ userInitial }}</span>
-        </div>
-        <div class="sidebar-user-info">
-          <div class="name">{{ authStore.user?.nickname_wsh || authStore.user?.username_wsh }}</div>
-          <div class="role">{{ (authStore.user?.roles_wsh || []).join(', ') }}</div>
-        </div>
-      </div>
-      <!-- 菜单都来自下面算出来的 navItems，普通管理员看整张分组表，客服只看三个审核入口 -->
-      <nav class="sidebar-nav">
-        <template v-for="group in navItems" :key="group.label">
-          <div v-if="group.items" class="nav-group">
-            <div class="nav-group-title" @click="toggleGroup(group.label)">
-              <span>{{ group.label }}</span>
-              <span class="nav-group-arrow" :class="{ expanded: expandedGroups[group.label] }">▶</span>
-            </div>
-            <div v-show="expandedGroups[group.label]" class="nav-group-items">
-              <!-- 当前项不用自己算，router-link 地址一对上就自动挂 active 类 -->
-              <router-link
-                v-for="item in group.items"
-                :key="item.route"
-                :to="item.route"
-                active-class="active"
-                class="nav-item"
-              >
-                <span>{{ item.label }}</span>
-              </router-link>
-            </div>
-          </div>
-          <router-link v-else :key="group.route" :to="group.route" active-class="active" class="nav-item">
+  <WorkbenchLayout
+    title="管理后台"
+    :page-title="pageTitle"
+    :user-name="userName"
+    :role-name="roleName"
+    :avatar-url="authStore.user?.avatar_wsh || ''"
+    @logout="logout"
+    @profile="goProfile"
+  >
+    <template #navigation>
+      <template v-for="group in navItems" :key="group.label">
+        <div v-if="group.items" class="nav-group">
+          <button
+            type="button"
+            class="nav-group-title"
+            :aria-expanded="expandedGroups[group.label]"
+            @click="toggleGroup(group.label)"
+          >
             <span>{{ group.label }}</span>
-          </router-link>
-        </template>
-      </nav>
-      <div style="padding:12px 20px;border-top:1px solid rgba(255,255,255,.08)">
-        <a href="#" @click.prevent="logout" style="color:rgba(255,255,255,0.5);font-size:13px">退出登录</a>
-        <router-link to="/dashboard" style="display:block;margin-top:8px;color:rgba(255,255,255,0.5);font-size:13px">返回首页</router-link>
-      </div>
-    </aside>
-    <div class="main-content">
-      <div class="top-bar">
-        <div class="breadcrumb"><strong>{{ routeName }}</strong></div>
-        <div class="top-bar-right">
-          <ThemeToggle />
-          <MessageIndicator />
-          <div class="user-avatar" @click="goProfile" title="个人中心">
-            <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
-            <span v-else>{{ userInitial }}</span>
+            <AppIcon class="nav-group-arrow" :class="{ expanded: expandedGroups[group.label] }" aria-hidden="true">
+              <ArrowRight />
+            </AppIcon>
+          </button>
+          <div v-show="expandedGroups[group.label]" class="nav-group-items">
+            <router-link
+              v-for="item in group.items"
+              :key="item.route"
+              :to="item.route"
+              active-class="active"
+              class="nav-item"
+            >
+              {{ item.label }}
+            </router-link>
           </div>
         </div>
-      </div>
-      <div class="content-area">
-        <slot />
-      </div>
-    </div>
-  </div>
+        <router-link v-else :key="group.route" :to="group.route" active-class="active" class="nav-item">
+          {{ group.label }}
+        </router-link>
+      </template>
+    </template>
+
+    <template #header-actions>
+      <ThemeToggle />
+      <MessageIndicator />
+    </template>
+
+    <slot />
+  </WorkbenchLayout>
 </template>
 
 <script setup>
-import { useAvatar } from '@/composables/useAvatar'
-import { computed, reactive, onMounted, watch } from 'vue'
+import { computed, onMounted, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
-import { resetDynamicRoutes } from '@/router'
+import { ArrowRight } from '@element-plus/icons-vue'
+import AppIcon from '@/components/common/AppIcon.vue'
+import WorkbenchLayout from '@/components/layout/WorkbenchLayout.vue'
 import MessageIndicator from '@/components/common/MessageIndicator.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
+import { resetDynamicRoutes } from '@/router'
+import { useAuthStore } from '@/stores/auth'
 import { getCurrentUser } from '@/api/auth'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
-// 头像地址和名字首字母，没上传头像就先用首字母顶着
-const { avatarUrl, avatarFailed } = useAvatar(() => authStore.user?.avatar_wsh || '')
-const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?')[0])
-
-// 路由名是英文的，这里翻成中文给顶栏当标题用
-const routeName = computed(() => {
-  const names = {
-    'AdminDashboard': '控制台',
-    'AdminUsers': '用户管理',
-    'AdminRoles': '角色管理',
-    'AdminRealNameReviews': '实名审核',
-    'AdminMerchants': '商家审核',
-    'AdminKeepers': '寄养员管理',
-    'AdminQualifications': '资质审核',
-    'AdminPets': '宠物查看',
-    'AdminCategory': '宠物品种管理',
-    'AdminServiceCategory': '服务分类管理',
-    'AdminOrders': '订单管理',
-    'AdminRefunds': '退款审核',
-    'AdminCoupons': '优惠券管理',
-    'AdminMemberPlans': '会员套餐管理',
-    'AdminMembershipUsers': '会员用户管理',
-    'AdminMembershipOrders': '会员订单管理',
-    'AdminWallets': '钱包管理',
-    'AdminTransactions': '交易记录',
-    'AdminTickets': '工单管理',
-    'AdminComplaints': '投诉处理',
-    'AdminReviews': '内容审核',
-    'AdminNotices': '公告管理',
-    'AdminBanner': '广告管理',
-    'AdminOperationLogs': '操作日志',
-    'AdminPayments': '支付记录',
-    'AdminFiles': '文件资源',
-    'AdminNotifications': '通知推送',
-    'AdminAttendance': '看护出勤',
-  }
-  // 表里没登记的路由统一显示控制台，免得标题空着
-  return names[route.name] || '控制台'
-})
-
-// 后台菜单全写在这张表里，加页面只改这里，模板不用动
 const navGroups = [
   {
     label: '总览',
-    items: [
-      { route: '/admin/dashboard', label: '控制台' },
-    ]
+    items: [{ route: '/admin/dashboard', label: '控制台' }],
   },
   {
     label: '用户与权限',
@@ -130,7 +76,7 @@ const navGroups = [
       { route: '/admin/users', label: '用户管理' },
       { route: '/admin/roles', label: '角色管理' },
       { route: '/admin/real-name-reviews', label: '实名审核' },
-    ]
+    ],
   },
   {
     label: '订单与财务',
@@ -144,7 +90,7 @@ const navGroups = [
       { route: '/admin/wallets', label: '钱包管理' },
       { route: '/admin/transactions', label: '交易记录' },
       { route: '/admin/payments', label: '支付记录' },
-    ]
+    ],
   },
   {
     label: '商家与宠物',
@@ -156,7 +102,7 @@ const navGroups = [
       { route: '/admin/categories', label: '宠物品种管理' },
       { route: '/admin/service-categories', label: '服务分类管理' },
       { route: '/admin/attendance', label: '看护出勤' },
-    ]
+    ],
   },
   {
     label: '客服与审核',
@@ -164,7 +110,7 @@ const navGroups = [
       { route: '/admin/tickets', label: '工单管理' },
       { route: '/admin/complaints', label: '投诉处理' },
       { route: '/admin/reviews', label: '内容审核' },
-    ]
+    ],
   },
   {
     label: '内容与运营',
@@ -173,91 +119,97 @@ const navGroups = [
       { route: '/admin/banners', label: '广告管理' },
       { route: '/admin/files', label: '文件资源' },
       { route: '/admin/notifications', label: '通知推送' },
-    ]
+    ],
   },
   {
     label: '系统',
-    items: [
-      { route: '/admin/operation-logs', label: '操作日志' },
-    ]
+    items: [{ route: '/admin/operation-logs', label: '操作日志' }],
   },
 ]
 
-// 客服碰不到后台数据，只给这三个跟用户打交道的入口
 const csNavItems = [
   { route: '/admin/tickets', label: '工单管理' },
   { route: '/admin/complaints', label: '投诉处理' },
   { route: '/admin/reviews', label: '内容审核' },
 ]
 
-// 按角色挑菜单：是客服又不是管理员，才用精简的那份
 const isAdmin = computed(() => authStore.isAdmin)
 const isCs = computed(() => authStore.isCs)
-const navItems = computed(() => isCs.value && !isAdmin.value ? csNavItems : navGroups)
+const navItems = computed(() => (isCs.value && !isAdmin.value ? csNavItems : navGroups))
+const flatNavItems = computed(() => navItems.value.flatMap((item) => item.items || [item]))
+const pageTitle = computed(() => (
+  route.meta?.title
+  || flatNavItems.value.find((item) => item.route === route.path)?.label
+  || '控制台'
+))
+const userName = computed(() => authStore.user?.nickname_wsh || authStore.user?.username_wsh || '管理员')
+const roleName = computed(() => (isAdmin.value ? '管理员' : '客服'))
 
 const expandedGroups = reactive({})
-watch(() => route.path, path => {
-  const group = navGroups.find(group => group.items.some(item => item.route === path))
-  if (group) expandedGroups[group.label] = true
-}, { immediate: true })
+watch(
+  () => route.path,
+  (path) => {
+    const group = navGroups.find((item) => item.items?.some((navItem) => navItem.route === path))
+    if (group) expandedGroups[group.label] = true
+  },
+  { immediate: true },
+)
 
-// 点分组标题，把这一组收起来或展开
 function toggleGroup(label) {
   expandedGroups[label] = !expandedGroups[label]
 }
-
-// 进后台时再拉一次用户信息，主要是补上刚改过的头像
-onMounted(async () => {
-  try {
-    const r = await getCurrentUser()
-    if (r.code === 200 && r.data && 'avatar_wsh' in r.data) {
-      const url = r.data.avatar_wsh || ''
-      if (authStore.user) {
-        // 顺手写回本地，刷新页面时头像不会又变回旧的
-        authStore.user = { ...authStore.user, avatar_wsh: url }
-        localStorage.setItem('user', JSON.stringify(authStore.user))
-      }
-    }
-  } catch (e) {}
-})
 
 function goProfile() {
   router.push('/profile')
 }
 
-// 退出前先清掉动态加进来的路由，不然换个账号登进来还能点到上一个人的菜单
 async function logout() {
   await authStore.logout()
   resetDynamicRoutes()
   router.push('/login')
 }
+
+onMounted(async () => {
+  try {
+    const response = await getCurrentUser()
+    if (response.code === 200 && response.data && 'avatar_wsh' in response.data && authStore.user) {
+      authStore.user = { ...authStore.user, avatar_wsh: response.data.avatar_wsh || '' }
+      localStorage.setItem('user', JSON.stringify(authStore.user))
+    }
+  } catch {
+    // The layout still works with cached user information.
+  }
+})
 </script>
 
 <style scoped>
-.nav-group {
-  margin-bottom: 4px;
+.nav-group + .nav-group {
+  margin-top: var(--space-2);
 }
 
 .nav-group-title {
   display: flex;
-  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
   align-items: center;
-  padding: 12px 20px 6px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: rgba(255, 255, 255, 0.45);
-  cursor: pointer;
-  user-select: none;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-3);
+  color: rgba(255, 255, 255, 0.52);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-inline);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: left;
 }
 
 .nav-group-title:hover {
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .nav-group-arrow {
-  font-size: 10px;
-  transition: transform 0.2s;
+  transition: transform var(--transition-fast);
 }
 
 .nav-group-arrow.expanded {
@@ -265,82 +217,12 @@ async function logout() {
 }
 
 .nav-group-items {
-  overflow: hidden;
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
 }
 
 .nav-item {
-  padding-left: 32px !important;
-  font-size: 12px;
-}
-
-.top-bar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.user-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--ref-brand-deep);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  color: #fff;
-  cursor: pointer;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.user-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.sidebar-user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-}
-.sidebar-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  color: #fff;
-  cursor: pointer;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.sidebar-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.sidebar-user-info {
-  overflow: hidden;
-}
-.sidebar-user-info .name {
-  font-size: 14px;
-  font-weight: 500;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sidebar-user-info .role {
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding-left: var(--space-5);
 }
 </style>

@@ -5,7 +5,7 @@
         <h2>钱包管理</h2>
         <p>管理员可直接设置、增加或扣减用户余额，所有操作都会进入钱包流水。</p>
       </div>
-      <button class="btn btn-outline btn-sm" type="button" @click="loadWallets">刷新</button>
+      <button class="btn btn-outline btn-sm" type="button" :disabled="loading" @click="loadWallets">刷新</button>
     </section>
 
     <div class="table-wrap">
@@ -42,14 +42,15 @@
       </table>
     </div>
 
-    <div class="pagination-bar">
-      <span style="font-size:13px;color:var(--color-muted-foreground)">共 {{ total }} 条</span>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-sm" :disabled="page <= 1" @click="page--; loadWallets()">上一页</button>
-        <span style="line-height:32px">第 {{ page }} / {{ pages }} 页</span>
-        <button class="btn btn-sm" :disabled="page >= pages" @click="page++; loadWallets()">下一页</button>
-      </div>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[10, 20, 50]"
+      :loading="loading"
+      label="钱包列表分页"
+      @update:page="loadWallets"
+    />
 
     <AppDialog
       :visible="adjusting"
@@ -94,6 +95,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { adjustWallet, getWallets } from '@/api/wallet'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 
 const appStore = useAppStore()
 // 列表数据、分页和排序都放在这一组状态里
@@ -102,7 +104,7 @@ const wallets = ref([])
 const page = ref(1)
 const size = ref(10)
 const total = ref(0)
-const pages = ref(0)
+const loading = ref(false)
 const sortKey = ref('')
 const sortOrder = ref('')
 const adjusting = ref(false)
@@ -130,6 +132,7 @@ onMounted(loadWallets)
 
 // 分页和排序参数一起丢给后端，没选排序就不传这两个
 async function loadWallets() {
+  loading.value = true
   try {
     const params = { page: page.value, size: size.value }
     if (sortKey.value) {
@@ -140,10 +143,11 @@ async function loadWallets() {
     if (res.code === 200) {
       wallets.value = Array.isArray(res.data?.list) ? res.data.list : []
       total.value = res.data?.total || 0
-      pages.value = res.data?.pages || 0
     }
   } catch (e) {
     appStore.addToast(e?.message || '钱包加载失败', 'error')
+  } finally {
+    loading.value = false
   }
 }
 
@@ -303,15 +307,6 @@ async function submitAdjust() {
   color: var(--color-muted-foreground);
   padding: 32px;
   text-align: center;
-}
-.pagination-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
 }
 .adjust-modal {
   max-width: 560px;

@@ -35,7 +35,7 @@
       <div v-else-if="!keeperInfo" class="kw-card kw-onboard">
         <p class="kw-card-label">还没有照护师档案</p>
         <p class="kw-onboard-text">提交资质与从业信息，通过门店审核后就能在这里接单。</p>
-        <router-link to="/keeper-apply" class="cta cta-primary">去申请成为照护师</router-link>
+        <router-link to="/keeper-apply" class="btn btn-primary">去申请成为照护师</router-link>
       </div>
 
       <div v-else class="kw-layout">
@@ -280,7 +280,7 @@
                         <input ref="fileInput" type="file" hidden multiple accept="image/*" @change="addPhotos">
                         <button type="button" class="btn btn-sm btn-outline" :disabled="chatSending" @click="fileInput.click()"><Camera width="16" />照片</button>
                         <span class="kw-chat-hint">Enter 发送 · Shift+Enter 换行</span>
-                        <button type="button" data-testid="chat-send" class="cta cta-primary" :disabled="chatSending || (!chatText.trim() && !photos.length)" @click="sendMessage">
+                        <button type="button" data-testid="chat-send" class="btn btn-primary" :disabled="chatSending || (!chatText.trim() && !photos.length)" @click="sendMessage">
                           <Position width="16" aria-hidden="true" />{{ chatSending ? '发送中…' : '发送' }}
                         </button>
                       </div>
@@ -1307,7 +1307,7 @@ function orderPeriod(order) {
 .kw-chat-input:focus-within { border-color: var(--ref-brand); }
 .kw-input { display: block; width: 100%; resize: none; border: 0; padding: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1.6; }
 .kw-chat-sendbar { margin-top: var(--space-sm); }
-.kw-chat-sendbar .cta { margin-left: auto; }
+.kw-chat-sendbar .btn { margin-left: auto; }
 .kw-photo-list { flex-wrap: wrap; margin-bottom: var(--space-sm); }
 .kw-photo-list button { padding: var(--space-xs); border: none; border-radius: var(--radius-sm); background: var(--ref-canvas); color: inherit; cursor: pointer; }
 .kw-photo-list img { width: 48px; height: 48px; object-fit: cover; vertical-align: middle; }
@@ -1316,7 +1316,7 @@ function orderPeriod(order) {
 .badge,
 :deep(.badge) {
   display: inline-flex; align-items: center; gap: var(--space-sm);
-  border-radius: var(--r-tag); border: 1px solid transparent;
+  border-radius: var(--radius-inline); border: 1px solid transparent;
   padding: 4px 10px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap;
 }
 .badge-success, :deep(.badge-success) { background: color-mix(in srgb, var(--ref-moss, #3f5347) 12%, transparent); color: var(--ref-moss, #3f5347); border-color: color-mix(in srgb, var(--ref-moss, #3f5347) 25%, transparent); }
@@ -1335,7 +1335,7 @@ function orderPeriod(order) {
 :deep(.btn) {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
   min-height: 36px; padding: 8px 16px;
-  border-radius: var(--r-btn); border: 1px solid transparent;
+  border-radius: var(--radius-control); border: 1px solid transparent;
   font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
 }
@@ -1355,7 +1355,7 @@ function orderPeriod(order) {
 /* form controls inside panels */
 :deep(.form-control), :deep(.code-input) {
   width: 100%; height: 42px; padding: 0 14px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-btn);
+  border: 1px solid var(--ref-line); border-radius: var(--radius-control);
   background: var(--ref-surface); color: var(--ref-ink); font-size: 14px;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1381,7 +1381,7 @@ function orderPeriod(order) {
 :deep(.payment-countdown) {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 12px; padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, #b45309 30%, transparent); border-radius: var(--r-btn);
+  border: 1px solid color-mix(in srgb, #b45309 30%, transparent); border-radius: var(--radius-control);
   background: color-mix(in srgb, #b45309 6%, var(--ref-surface));
   font-size: 12.5px; color: var(--ref-ink-soft);
 }

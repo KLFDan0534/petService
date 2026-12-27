@@ -58,9 +58,10 @@ vi.mock('@/composables/useKeeperDetail', () => ({
 vi.mock('@/composables/useFavoriteState', () => ({
   useFavoriteState: () => ({
     isFavorited: { value: false },
-    favoriteLoading: { value: false },
-    favoriteToggling: { value: false },
-    toggleFavoriteState: vi.fn(),
+    loading: { value: false },
+    toggling: { value: false },
+    refresh: vi.fn(),
+    toggle: vi.fn(),
   }),
 }))
 

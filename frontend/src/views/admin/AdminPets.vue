@@ -1,7 +1,7 @@
 <template>
   <div>
     <button class="btn btn-primary" style="margin-bottom:16px" @click="addPet()">+ 添加宠物</button>
-    <DataTable :columns="[{label:'编号',key:'id_wsh'},{label:'宠物名',key:'name_wsh'},{label:'类型',key:'type_wsh'},{label:'品种',key:'breed_wsh'},{label:'主人',key:'owner_name_wsh'},]" :data="pets">
+    <DataTable :columns="[{label:'编号',key:'id_wsh'},{label:'宠物名',key:'name_wsh'},{label:'类型',key:'type_wsh'},{label:'品种',key:'breed_wsh'},{label:'主人',key:'owner_name_wsh'},]" :data="pets" :loading="loading">
       <template #default="{ row }">
         <button class="btn btn-sm btn-outline" @click="viewDetail(row)">查看</button>
         <button class="btn btn-sm btn-outline" @click="editPet(row)">编辑</button>
@@ -9,17 +9,15 @@
       </template>
     </DataTable>
 
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px">
-      <div style="display:inline-flex;align-items:center;gap:6px;margin-right:auto">
-        <span>每页</span>
-        <select v-model.number="size" :disabled="loading" style="width:auto;min-width:84px" @change="changeSize">
-          <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} 条</option>
-        </select>
-      </div>
-      <span>共 {{ total }} 条 · 第 {{ page }} / {{ pages || 1 }} 页</span>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || page <= 1" @click="goPage(page - 1)">上一页</button>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || pages === 0 || page >= pages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="宠物列表分页"
+      @update:page="loadPets"
+    />
 
     <AppDialog
       :visible="detailPet"
@@ -86,6 +84,7 @@ import { useAppStore } from '@/stores/app'
 import { getAdminPetsPage, createPet, updatePet, deletePet as apiDeletePet } from '@/api/pet'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 const appStore = useAppStore()
 // detailPet 有值就弹详情，editingPet 有值就说明是改而不是加
 const pets = ref([])
@@ -104,9 +103,7 @@ onMounted(loadPets)
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
 const loading = ref(false)
-const pageSizes = [20, 50, 100]
 
 async function loadPets() {
   loading.value = true
@@ -116,7 +113,6 @@ async function loadPets() {
       const data = r.data || {}
       pets.value = Array.isArray(data.list) ? data.list : []
       total.value = data.total || 0
-      pages.value = data.pages || 0
       if (data.page) page.value = data.page
     }
   } catch (e) {
@@ -124,18 +120,6 @@ async function loadPets() {
   } finally {
     loading.value = false
   }
-}
-
-async function changeSize() {
-  page.value = 1
-  await loadPets()
-}
-
-async function goPage(target) {
-  if (target < 1 || target === page.value) return
-  if (pages.value && target > pages.value) return
-  page.value = target
-  await loadPets()
 }
 
 function viewDetail(pet) { detailPet.value = pet }

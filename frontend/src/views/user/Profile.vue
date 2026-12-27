@@ -1,387 +1,331 @@
 <template>
-  <div class="pr-page">
-    <div class="pr-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="pr-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="pr-crumb-link">首页</router-link>
-        <span class="pr-crumb-sep" aria-hidden="true">›</span>
-        <span class="pr-crumb-here">个人中心</span>
-      </nav>
+  <div class="profile-page section-stack">
+    <PageHeader title="个人中心" />
 
-      <!-- ═══ Loading / error ═══ -->
-      <template v-if="loading">
-        <div class="ph-skeleton"></div>
-        <div class="ps-skeleton-stack">
-          <div class="ps-skeleton"></div>
-          <div class="ps-skeleton"></div>
-        </div>
-      </template>
+    <LoadingSpinner v-if="loading" text="正在加载个人中心…" />
 
-      <template v-else-if="loadError">
-        <div class="pr-error">
-          <p class="pr-error-title">个人中心加载失败</p>
-          <p class="pr-error-desc">{{ loadError }}</p>
-          <button type="button" class="cta cta-primary" @click="reloadAll">重新加载</button>
-        </div>
-      </template>
+    <EmptyState
+      v-else-if="loadError"
+      icon="!"
+      title="个人中心加载失败"
+      :description="loadError"
+    >
+      <button type="button" class="btn btn-primary" @click="reloadAll">重新加载</button>
+    </EmptyState>
 
-      <template v-else>
-        <!-- ═══════════════════════════════════════════
-             两栏骨架：左栏（身份 / 余额）
-                       右栏（我的服务 / 会员权益）
-             说明：顶部导航已不再挂「订单」「收藏」，
-             这两个入口下沉到右栏 01 的两张主卡，权重最高。
-             ═══════════════════════════════════════════ -->
-        <div class="pr-layout">
+    <div v-else class="profile-layout">
+      <aside class="profile-sidebar">
+        <section class="profile-card" aria-label="个人资料">
+          <div class="profile-card__main">
+            <div class="profile-identity">
+              <button
+                type="button"
+                class="profile-avatar"
+                :disabled="avatarUploading || submitting"
+                aria-label="更换头像"
+                @click="triggerAvatarInput"
+              >
+                <img
+                  v-if="avatarUrl"
+                  :src="avatarUrl"
+                  :alt="`${displayName} 的头像`"
+                  class="profile-avatar__img"
+                  @error="avatarFailed"
+                >
+                <span v-else class="profile-avatar__initial">{{ avatarInitial }}</span>
+                <span class="profile-avatar__overlay" aria-hidden="true">
+                  <AppIcon><Camera /></AppIcon>
+                </span>
+                <span v-if="avatarUploading" class="profile-avatar__busy" aria-hidden="true">上传中</span>
+              </button>
+              <input
+                ref="avatarInputRef"
+                type="file"
+                accept="image/*"
+                class="ph-avatar-file"
+                tabindex="-1"
+                @change="onAvatarFile"
+              >
 
-          <!-- ───────────── 左栏：我是谁 + 我的钱 ───────────── -->
-          <div class="pr-col-left">
-
-            <!-- ① 个人身份卡（紧凑） -->
-            <section class="ph-card ph-card-sm" aria-label="个人资料">
-              <div class="ph-top-sm">
-                <div class="ph-identity-sm">
-                  <button
-                    type="button"
-                    class="ph-avatar-btn ph-avatar-sm"
-                    :disabled="avatarUploading"
-                    aria-label="更换头像"
-                    @click="triggerAvatarInput"
-                  >
-                    <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" :alt="`${displayName} 的头像`" class="ph-avatar-img">
-                    <span v-else class="ph-avatar-initial">{{ avatarInitial }}</span>
-                    <span class="ph-avatar-overlay">
-                      <AppIcon aria-hidden="true"><Camera /></AppIcon>
-                    </span>
-                    <span v-if="avatarUploading" class="ph-avatar-busy">
-                      <span class="ph-spinner" aria-hidden="true"></span>
-                    </span>
-                  </button>
-                  <input
-                    ref="avatarInputRef"
-                    type="file"
-                    accept="image/*"
-                    class="ph-avatar-file"
-                    tabindex="-1"
-                    @change="onAvatarFile"
-                  >
-
-                  <div class="ph-id-copy">
-                    <h1 class="ph-name ph-name-sm">{{ displayName }}</h1>
-                    <div class="ph-tags ph-tags-sm">
-                      <MemberPill
-                        v-if="memberTag"
-                        :name="memberTag.name"
-                        :level="memberTag.level"
-                      />
-                      <span v-for="role in roleTags" :key="role" class="tag-pill tag-pill-sm">{{ roleLabel(role) }}</span>
-                    </div>
-                    <p class="ph-meta ph-meta-sm">
-                      <span v-if="profile.username_wsh">@{{ profile.username_wsh }}</span>
-                      <span v-if="profile.username_wsh && joinedLabel" class="ph-meta-sep" aria-hidden="true">·</span>
-                      <span v-if="joinedLabel">{{ joinedLabel }}</span>
-                    </p>
-                  </div>
+              <div class="profile-copy">
+                <h2 class="profile-name">{{ displayName }}</h2>
+                <div class="profile-tags">
+                  <MemberPill
+                    v-if="memberTag"
+                    :name="memberTag.name"
+                    :level="memberTag.level"
+                  />
+                  <span v-for="role in roleTags" :key="role" class="tag-pill">{{ roleLabel(role) }}</span>
                 </div>
-
-                <div class="ph-actions ph-actions-sm">
-                  <button type="button" class="cta cta-dark cta-sm" @click="openEditDialog">编辑资料</button>
-                  <router-link to="/profile/account" class="ph-link-btn ph-link-btn-sm">账户与安全</router-link>
-                </div>
-              </div>
-
-              <!-- 服务状态条（状态一行 + 入口一行） -->
-              <div v-if="activeStay" class="ph-stay ph-stay-sm">
-                <p class="ph-stay-text ph-stay-text-sm">
-                  <span class="ph-stay-dot" aria-hidden="true"></span>
-                  <span class="ph-stay-trunc">
-                    <span class="ph-stay-name">{{ activeStay.pet_name_wsh || '你的宠物' }}</span>
-                    正在 {{ activeStay.merchant_name_wsh || '门店' }}
-                    <span class="ph-stay-sep" aria-hidden="true">·</span>
-                    {{ statusLabel(activeStay.status_wsh) }}
-                  </span>
+                <p class="profile-meta">
+                  <span v-if="profile.username_wsh">@{{ profile.username_wsh }}</span>
+                  <span v-if="joinedLabel">{{ joinedLabel }}</span>
                 </p>
-                <router-link to="/orders" class="ph-stay-link ph-stay-link-sm">查看服务动态 →</router-link>
               </div>
-            </section>
+            </div>
 
-            <!-- ② 余额卡（紧凑高亮） -->
-            <section id="wallet" class="wp-balance wp-balance-sm" aria-label="账户余额">
+            <div class="profile-actions">
+              <button type="button" class="btn btn-primary btn-sm" @click="openEditDialog">编辑资料</button>
+              <router-link to="/profile/account" class="btn btn-secondary btn-sm">账户与安全</router-link>
+            </div>
+          </div>
+
+          <div v-if="activeStay" class="profile-stay">
+            <p class="profile-stay__text">
+              <span class="profile-stay__dot" aria-hidden="true"></span>
+              <span class="profile-stay__trunc">
+                <strong>{{ activeStay.pet_name_wsh || '你的宠物' }}</strong>
+                正在 {{ activeStay.merchant_name_wsh || '门店' }}
+                <span aria-hidden="true">·</span>
+                {{ statusLabel(activeStay.status_wsh) }}
+              </span>
+            </p>
+            <router-link to="/orders" class="profile-stay__link">查看服务动态</router-link>
+          </div>
+        </section>
+
+        <section id="wallet" class="wallet-card" aria-label="账户余额">
+          <div>
+            <p class="wallet-card__label">可用余额</p>
+            <p class="wallet-card__amount">
+              <span class="wallet-card__yen">¥</span>
+              <span>{{ formatMoney(walletAvailable) }}</span>
+            </p>
+            <dl class="wallet-card__stats">
               <div>
-                <p class="wp-b-label">可用余额</p>
-                <p class="wp-b-amount wp-b-amount-sm">
-                  <span class="wp-b-yen">¥</span>
-                  <span>{{ formatMoney(walletAvailable) }}</span>
-                </p>
-                <div class="wp-b-sub wp-b-sub-sm">
-                  <div>
-                    <p class="wp-b-sub-label">账户总额</p>
-                    <p class="wp-b-sub-val">¥ {{ formatMoney(wallet.balance_wsh) }}</p>
-                  </div>
-                  <div>
-                    <p class="wp-b-sub-label">冻结金额</p>
-                    <p class="wp-b-sub-val">¥ {{ formatMoney(wallet.frozen_amount_wsh) }}</p>
-                  </div>
-                </div>
+                <dt>账户总额</dt>
+                <dd>¥ {{ formatMoney(wallet.balance_wsh) }}</dd>
               </div>
               <div>
-                <div class="wp-b-actions">
-                  <button type="button" class="wp-btn wp-btn-light wp-btn-sm" @click="openRecharge">充值</button>
-                  <button type="button" class="wp-btn wp-btn-ghost wp-btn-sm" @click="openWithdraw">提现</button>
-                </div>
-                <router-link to="/wallet" class="wp-b-wallet">
-                  查看钱包 <span aria-hidden="true">→</span>
-                </router-link>
+                <dt>冻结金额</dt>
+                <dd>¥ {{ formatMoney(wallet.frozen_amount_wsh) }}</dd>
               </div>
-            </section>
-            <details class="withdraw-history" @toggle="toggleWithdrawalHistory">
-              <summary>提现记录</summary>
-              <p v-if="historyLoading">正在加载…</p>
-              <p v-else-if="historyError">提现记录加载失败，请重新展开。</p>
-              <p v-else-if="!withdrawals.length">暂无提现记录</p>
-              <ul v-else>
-                <li v-for="item in withdrawals" :key="item.id_wsh">
-                  <time>{{ String(item.created_at_wsh || '').replace('T', ' ').slice(0, 16) }}</time>
-                  <b>¥ {{ formatMoney(item.amount_wsh) }}</b>
-                  <span>{{ getStatusLabel(WithdrawalStatus, item.status_wsh) }}</span>
-                </li>
-              </ul>
-            </details>
+            </dl>
           </div>
-
-          <!-- ───────────── 右栏：我的服务 + 会员权益 ───────────── -->
-          <div class="pr-col-right">
-
-            <!-- 我的服务：宠物 / 订单为主卡，工单 / 投诉 / 收藏 / 身份为次要入口。
-                 不设区块标题，主卡顶部与左栏身份卡顶边对齐 -->
-            <section aria-label="我的服务">
-              <!-- 主入口 -->
-              <div class="svc-heroes">
-                <router-link
-                  v-for="card in heroCards"
-                  :key="card.key"
-                  :to="card.to"
-                  class="svc-hero"
-                >
-                  <span class="svc-hero-head">
-                    <span class="svc-hero-icon">
-                      <AppIcon aria-hidden="true"><component :is="card.icon" /></AppIcon>
-                    </span>
-                    <span class="svc-hero-go" aria-hidden="true">→</span>
-                  </span>
-                  <span class="svc-hero-body">
-                    <span class="svc-hero-title">{{ card.title }}</span>
-                    <span class="svc-hero-desc">{{ card.desc }}</span>
-                    <span class="svc-hero-foot">
-                      <span class="svc-hero-foot-label">{{ card.footLabel }}</span>
-                      <span class="svc-hero-foot-val">{{ card.footVal }}</span>
-                    </span>
-                  </span>
-                </router-link>
-              </div>
-
-              <!-- 次要入口：一行四格 -->
-              <nav class="svc-tiles" aria-label="更多入口">
-                <router-link
-                  v-for="entry in serviceEntries"
-                  :key="entry.key"
-                  :to="entry.to"
-                  class="svc-tile"
-                >
-                  <span class="svc-tile-icon">
-                    <AppIcon aria-hidden="true"><component :is="entry.icon" /></AppIcon>
-                  </span>
-                  <span class="svc-tile-copy">
-                    <span class="svc-tile-title">{{ entry.label }}</span>
-                    <span class="svc-tile-desc">{{ entry.desc }}</span>
-                  </span>
-                </router-link>
-              </nav>
-            </section>
-
-            <!-- 会员权益 -->
-            <section aria-label="权益与入口">
-              <header class="ps-head">
-                <div class="ps-head-copy">
-                  <h2 class="ps-title">为你推荐</h2>
-                </div>
-              </header>
-
-              <div class="rec-grid">
-                <router-link
-                  v-for="action in memberActions"
-                  :key="action.key"
-                  :to="action.to"
-                  class="rec-card"
-                >
-                  <span class="rec-top">
-                    <span class="rec-icon">
-                      <AppIcon aria-hidden="true"><component :is="action.icon" /></AppIcon>
-                    </span>
-                    <span class="rec-arrow" aria-hidden="true">→</span>
-                  </span>
-                  <span class="rec-body">
-                    <span class="rec-title">{{ action.label }}</span>
-                    <span class="rec-desc">
-                      {{ action.key === 'membership' && memberTag
-                        ? `${memberTag.name} · 会员有效期内`
-                        : action.desc }}
-                    </span>
-                  </span>
-                </router-link>
-              </div>
-            </section>
+          <div class="wallet-card__actions">
+            <button type="button" class="btn btn-primary btn-sm" @click="openRecharge">充值</button>
+            <router-link to="/wallet" class="wallet-card__link">
+              查看钱包
+            </router-link>
           </div>
-        </div>
+        </section>
+      </aside>
 
-      </template>
-    </div>
+      <div class="profile-main">
+        <section class="service-section" aria-label="我的服务">
+          <header class="profile-section-heading">
+            <h2>我的服务</h2>
+          </header>
 
-    <!-- ═══════════════════════════════════════════
-         DIALOGS
-         ═══════════════════════════════════════════ -->
+          <div class="service-panel">
+            <div class="service-heroes">
+              <router-link
+                v-for="card in heroCards"
+                :key="card.key"
+                :to="card.to"
+                class="service-hero"
+              >
+                <span class="service-hero__title">
+                  <AppIcon aria-hidden="true"><component :is="card.icon" /></AppIcon>
+                  <strong>{{ card.title }}</strong>
+                </span>
+                <span class="service-hero__desc">{{ card.desc }}</span>
+                <span class="service-hero__foot">
+                  <span>{{ card.footLabel }}</span>
+                  <strong>{{ card.footVal }}</strong>
+                </span>
+              </router-link>
+            </div>
 
-    <!-- 编辑资料 -->
-    <div v-if="editDialogOpen" class="dlg-overlay" @click.self="editDialogOpen = false">
-      <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="编辑资料">
-        <div class="dlg-head">
-          <h3 class="dlg-title">编辑资料</h3>
-          <button type="button" class="dlg-close" aria-label="关闭" @click="editDialogOpen = false">✕</button>
-        </div>
-        <div class="dlg-body">
-          <div class="dlg-avatar-row">
-            <button type="button" class="dlg-avatar" :disabled="avatarUploading" @click="triggerAvatarInput">
-              <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="头像">
-              <span v-else>{{ avatarInitial }}</span>
-              <span class="dlg-avatar-overlay"><AppIcon aria-hidden="true"><Camera /></AppIcon></span>
-            </button>
-            <p class="dlg-avatar-hint">点击头像上传，支持 JPG / PNG，不超过 5MB</p>
+            <nav class="service-tiles" aria-label="更多入口">
+              <router-link
+                v-for="entry in serviceEntries"
+                :key="entry.key"
+                :to="entry.to"
+                class="service-tile"
+              >
+                <span class="service-tile__icon">
+                  <AppIcon aria-hidden="true"><component :is="entry.icon" /></AppIcon>
+                </span>
+                <span class="service-tile__copy">
+                  <strong>{{ entry.label }}</strong>
+                  <span>{{ entry.desc }}</span>
+                </span>
+              </router-link>
+            </nav>
           </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-nickname">昵称</label>
-            <input id="dlg-nickname" v-model="editDraft.nickname_wsh" class="dlg-input" placeholder="请输入昵称">
+        </section>
+
+        <section class="benefits-section" aria-label="权益与入口">
+          <header class="profile-section-heading">
+            <h2>权益与入口</h2>
+          </header>
+
+          <div class="benefit-grid">
+            <router-link
+              v-for="action in memberActions"
+              :key="action.key"
+              :to="action.to"
+              class="benefit-card"
+            >
+              <span class="benefit-card__body">
+                <strong class="benefit-card__title">
+                  <AppIcon aria-hidden="true"><component :is="action.icon" /></AppIcon>
+                  {{ action.label }}
+                </strong>
+                <span>
+                  {{ action.key === 'membership' && memberTag
+                    ? `${memberTag.name} · 会员有效期内`
+                    : action.desc }}
+                </span>
+              </span>
+            </router-link>
           </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-gender">性别</label>
-            <select id="dlg-gender" v-model.number="editDraft.gender_wsh" class="dlg-input">
-              <option :value="1">男</option>
-              <option :value="2">女</option>
-            </select>
-          </div>
-        </div>
-        <div class="dlg-foot">
-          <button type="button" class="dlg-cancel" @click="editDialogOpen = false">取消</button>
-          <button type="button" class="cta cta-primary" :disabled="submitting" @click="submitProfileEdit">
-            {{ submitting ? '保存中...' : '保存修改' }}
-          </button>
-        </div>
+        </section>
       </div>
     </div>
 
-    <!-- 充值 -->
-    <div v-if="rechargeDialogOpen" class="dlg-overlay" @click.self="rechargeDialogOpen = false">
-      <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="充值">
-        <div class="dlg-head">
-          <h3 class="dlg-title">余额充值</h3>
-          <button type="button" class="dlg-close" aria-label="关闭" @click="rechargeDialogOpen = false">✕</button>
-        </div>
-        <div class="dlg-body">
-          <div class="dlg-balance">
-            <span>当前余额</span>
-            <b>¥ {{ formatMoney(wallet.balance_wsh) }}</b>
-            <small>冻结金额 ¥ {{ formatMoney(wallet.frozen_amount_wsh) }}</small>
-          </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-recharge-amount">充值金额 (¥)</label>
-            <input id="dlg-recharge-amount" v-model="rechargeAmount" type="number" min="0.01" step="0.01" class="dlg-input" placeholder="输入金额">
-          </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-recharge-method">支付方式</label>
-            <select id="dlg-recharge-method" v-model="rechargeMethod" class="dlg-input">
-              <option value="wechat">微信支付</option>
-              <option value="alipay">支付宝</option>
-              <option value="bank">银行卡</option>
-            </select>
-          </div>
-          <p class="dlg-note">充值成功后即时增加余额并生成充值记录，金额不能为 0 或负数。</p>
-        </div>
-        <div class="dlg-foot">
-          <button type="button" class="dlg-cancel" @click="rechargeDialogOpen = false">取消</button>
-          <button type="button" class="cta cta-primary" :disabled="rechargeSubmitting" @click="submitRecharge">
-            {{ rechargeSubmitting ? '充值中...' : '确认充值' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 提现 -->
-    <div v-if="withdrawDialogOpen" class="dlg-overlay" @click.self="closeWithdraw">
-      <div class="dlg-panel" role="dialog" aria-modal="true" aria-label="提现">
-        <div class="dlg-head">
-          <h3 class="dlg-title">模拟提现</h3>
-          <button type="button" class="dlg-close" aria-label="关闭" @click="closeWithdraw">✕</button>
-        </div>
-        <div class="dlg-body">
-          <div class="dlg-balance">
-            <span>可用余额</span>
-            <b>¥ {{ formatMoney(walletAvailable) }}</b>
-          </div>
-          <div class="dlg-field">
-            <label class="dlg-label" for="dlg-withdraw-amount">提现金额 (¥)</label>
-            <input id="dlg-withdraw-amount" v-model="withdrawAmount" type="number" step="0.01" class="dlg-input" placeholder="输入金额" :max="walletAvailable">
-          </div>
-          <label class="dlg-field">
-            <span class="dlg-label">支付密码</span>
-            <input v-model="withdrawPassword" class="dlg-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="请输入 6 位支付密码">
-          </label>
-          <p class="dlg-note">提交后立即扣减演示余额，不会真实到账。</p>
-        </div>
-        <div class="dlg-foot">
-          <button type="button" class="dlg-cancel" @click="closeWithdraw">取消</button>
+    <AppDialog
+      :visible="editDialogOpen"
+      title="编辑资料"
+      description="更新昵称、性别或头像，保存后立即生效。"
+      :width="500"
+      :show-close="!submitting"
+      :close-on-overlay="!submitting"
+      @close="closeEditDialog"
+    >
+      <div class="dialog-form">
+        <div class="dialog-avatar-row">
           <button
             type="button"
-            class="cta cta-primary"
-            :disabled="withdrawSubmitting || !withdrawAmount || !/^\d{6}$/.test(withdrawPassword)"
-            @click="submitWithdraw"
+            class="dialog-avatar"
+            :disabled="avatarUploading || submitting"
+            aria-label="更换头像"
+            @click="triggerAvatarInput"
           >
-            {{ withdrawSubmitting ? '提交中...' : '模拟提现' }}
+            <img v-if="avatarUrl" :src="avatarUrl" alt="头像" @error="avatarFailed">
+            <span v-else>{{ avatarInitial }}</span>
+            <span class="dialog-avatar__overlay" aria-hidden="true">
+              <AppIcon><Camera /></AppIcon>
+            </span>
+            <span v-if="avatarUploading" class="dialog-avatar__busy" aria-hidden="true">上传中</span>
           </button>
+          <p class="dialog-avatar__hint">点击头像上传，支持 JPG / PNG，不超过 5MB</p>
+        </div>
+
+        <div class="dialog-field">
+          <label for="dlg-nickname">昵称</label>
+          <input id="dlg-nickname" v-model="editDraft.nickname_wsh" placeholder="请输入昵称">
+        </div>
+        <div class="dialog-field">
+          <label for="dlg-gender">性别</label>
+          <select id="dlg-gender" v-model.number="editDraft.gender_wsh">
+            <option :value="1">男</option>
+            <option :value="2">女</option>
+          </select>
         </div>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" :disabled="submitting" @click="closeEditDialog">取消</button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="submitting || avatarUploading"
+          @click="submitProfileEdit"
+        >
+          {{ submitting ? '保存中...' : '保存修改' }}
+        </button>
+      </template>
+    </AppDialog>
+
+    <AppDialog
+      :visible="rechargeDialogOpen"
+      title="余额充值"
+      description="充值成功后余额即时到账，并生成对应充值记录。"
+      :width="440"
+      :show-close="!rechargeSubmitting"
+      :close-on-overlay="!rechargeSubmitting"
+      @close="closeRechargeDialog"
+    >
+      <div class="dialog-form">
+        <div class="dialog-balance">
+          <span>当前余额</span>
+          <strong>¥ {{ formatMoney(wallet.balance_wsh) }}</strong>
+          <small>冻结金额 ¥ {{ formatMoney(wallet.frozen_amount_wsh) }}</small>
+        </div>
+        <div class="dialog-field">
+          <label for="dlg-recharge-amount">充值金额 (¥)</label>
+          <input
+            id="dlg-recharge-amount"
+            v-model="rechargeAmount"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="输入金额"
+            :disabled="rechargeSubmitting"
+          >
+        </div>
+        <div class="dialog-field">
+          <label for="dlg-recharge-method">支付方式</label>
+          <select id="dlg-recharge-method" v-model="rechargeMethod" :disabled="rechargeSubmitting">
+            <option value="wechat">微信支付</option>
+            <option value="alipay">支付宝</option>
+            <option value="bank">银行卡</option>
+          </select>
+        </div>
+        <p class="dialog-note">金额不能为 0 或负数。支付方式仅用于记录本次充值来源。</p>
+      </div>
+      <template #footer>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="rechargeSubmitting"
+          @click="closeRechargeDialog"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="rechargeSubmitting"
+          @click="submitRecharge"
+        >
+          {{ rechargeSubmitting ? '充值中...' : '确认充值' }}
+        </button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { useAvatar } from '@/composables/useAvatar'
-import { computed, ref, reactive, onMounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import {
-  ArrowRight,
   Camera,
   ChatDotRound,
   Collection,
   Medal,
-  Message,
   Shop,
   Star,
   Ticket,
   Warning,
 } from '@element-plus/icons-vue'
+import { useAvatar } from '@/composables/useAvatar'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { getCurrentUser, updateCurrentUser } from '@/api/auth'
 import { uploadFileToDirectory } from '@/api/file'
-import { getStatusLabel, WithdrawalStatus } from '@/constants/statusMaps'
-import { getMyWallet, getMyWithdrawals, createWithdrawal, rechargeWallet } from '@/api/wallet'
+import { getMyWallet, rechargeWallet } from '@/api/wallet'
 import { getUserStatistics } from '@/api/statistics'
 import { getOrders } from '@/api/order'
 import { getMyMembership } from '@/api/membership'
 import { getPage as getFavoritePage } from '@/services/favoriteService'
+import PageHeader from '@/components/common/PageHeader.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MemberPill from '@/components/membership/MemberPill.vue'
 import { isActiveMembership, memberName } from '@/domain/MembershipTier'
 
-const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 
@@ -406,7 +350,9 @@ function statusLabel(status) {
 
 function formatMoney(value) {
   const n = Number(value || 0)
-  return Number.isFinite(n) ? n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '0.00'
+  return Number.isFinite(n)
+    ? n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '0.00'
 }
 function orderAmount(order) {
   return Number(order.final_amount_wsh || order.total_amount_wsh || 0) || 0
@@ -441,18 +387,11 @@ const editDialogOpen = ref(false)
 /* 编辑弹窗的草稿：只有点“保存修改”并成功后才写回 profile，避免切换选项就改掉页面数据 */
 const editDraft = reactive({ nickname_wsh: '', gender_wsh: 0 })
 const rechargeDialogOpen = ref(false)
-const withdrawDialogOpen = ref(false)
-const deleteDialogOpen = ref(false)
 const rechargeAmount = ref('')
 const rechargeMethod = ref('wechat')
 const rechargeSubmitting = ref(false)
-const withdrawAmount = ref('')
-const withdrawPassword = ref('')
-const withdrawSubmitting = ref(false)
-const withdrawals = ref([])
-const historyLoading = ref(false)
-const historyError = ref(false)
-const historyOpen = ref(false)
+let rechargeRequestId = ''
+let rechargeRequestAmount = ''
 
 /* computed */
 const { avatarUrl, avatarFailed } = useAvatar(() => profile.avatar_wsh || authStore.user?.avatar_wsh || '')
@@ -602,6 +541,10 @@ function openEditDialog() {
   editDialogOpen.value = true
 }
 
+function closeEditDialog() {
+  if (!submitting.value) editDialogOpen.value = false
+}
+
 function triggerAvatarInput() { avatarInputRef.value?.click() }
 function onAvatarFile(event) {
   const file = event.target.files?.[0]
@@ -609,6 +552,7 @@ function onAvatarFile(event) {
   event.target.value = ''
 }
 async function uploadAvatar(file) {
+  if (avatarUploading.value || submitting.value) return
   if (!file.type.startsWith('image/')) { appStore.addToast('请选择图片文件', 'error'); return }
   if (file.size > 5 * 1024 * 1024) { appStore.addToast('头像需小于 5MB', 'error'); return }
   avatarUploading.value = true
@@ -626,7 +570,7 @@ async function uploadAvatar(file) {
 }
 
 async function submitProfileEdit() {
-  if (submitting.value) return
+  if (submitting.value || avatarUploading.value) return
   submitting.value = true
   try {
     const payload = {
@@ -643,67 +587,44 @@ async function submitProfileEdit() {
   } catch (e) { appStore.addToast('保存失败', 'error') } finally { submitting.value = false }
 }
 
-function openRecharge() { rechargeDialogOpen.value = true }
-function closeWithdraw() {
-  if (withdrawSubmitting.value) return
-  withdrawPassword.value = ''
-  withdrawDialogOpen.value = false
+function openRecharge() {
+  if (rechargeSubmitting.value) return
+  rechargeAmount.value = ''
+  rechargeMethod.value = 'wechat'
+  rechargeDialogOpen.value = true
 }
-function openWithdraw() { withdrawDialogOpen.value = true }
+
+function closeRechargeDialog() {
+  if (!rechargeSubmitting.value) rechargeDialogOpen.value = false
+}
 
 async function submitRecharge() {
+  if (rechargeSubmitting.value) return
   if (!rechargeAmount.value || Number(rechargeAmount.value) <= 0) {
     appStore.addToast('请输入大于 0 的充值金额', 'warning'); return
   }
-  const reqId = `recharge-fe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const amount = Number(Number(rechargeAmount.value).toFixed(2))
+  if (!rechargeRequestId || rechargeRequestAmount !== String(amount)) {
+    rechargeRequestId = `recharge-fe-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    rechargeRequestAmount = String(amount)
+  }
   rechargeSubmitting.value = true
   try {
-    const res = await rechargeWallet({ amount_wsh: Number(Number(rechargeAmount.value).toFixed(2)), request_id_wsh: reqId })
+    const res = await rechargeWallet({ amount_wsh: amount, request_id_wsh: rechargeRequestId })
     if (res.code === 200) {
+      rechargeRequestId = ''
+      rechargeRequestAmount = ''
       if (res.data) wallet.value = res.data
       rechargeAmount.value = ''
       appStore.addToast('充值成功，余额已到账', 'success')
       rechargeDialogOpen.value = false
       loadWallet()
-    } else { appStore.addToast(res.msg || '充值失败', 'error') }
+    } else {
+      rechargeRequestId = ''
+      rechargeRequestAmount = ''
+      appStore.addToast(res.msg || res.message || '充值失败', 'error')
+    }
   } catch (e) { appStore.addToast(e?.message || '充值失败', 'error') } finally { rechargeSubmitting.value = false }
-}
-
-function toggleWithdrawalHistory(event) {
-  historyOpen.value = event.target.open
-  if (historyOpen.value) void loadWithdrawalHistory()
-}
-
-async function loadWithdrawalHistory() {
-  historyLoading.value = true
-  historyError.value = false
-  try {
-    const result = await getMyWithdrawals()
-    if (result.code === 200) withdrawals.value = normalizeList(result.data)
-    else historyError.value = true
-  } catch {
-    historyError.value = true
-  } finally {
-    historyLoading.value = false
-  }
-}
-
-async function submitWithdraw() {
-  if (withdrawSubmitting.value || !withdrawAmount.value || !/^\d{6}$/.test(withdrawPassword.value)) return
-  if (Number(withdrawAmount.value) > walletAvailable.value) {
-    appStore.addToast('提现金额超出可用余额', 'error'); return
-  }
-  withdrawSubmitting.value = true
-  try {
-    const res = await createWithdrawal({ amount_wsh: withdrawAmount.value, payment_password_wsh: withdrawPassword.value })
-    if (res.code === 200) {
-      appStore.addToast('模拟提现已完成，不会真实到账', 'success')
-      withdrawAmount.value = ''
-      withdrawDialogOpen.value = false
-      await loadWallet()
-      if (historyOpen.value) await loadWithdrawalHistory()
-    } else { appStore.addToast(res.message || '提现失败', 'error') }
-  } catch (e) { appStore.addToast('提交失败', 'error') } finally { withdrawPassword.value = ''; withdrawSubmitting.value = false }
 }
 
 function syncUser(userData) {
@@ -725,480 +646,547 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-/* ═══════════════════════════════════════════════════════
-   Uses shared --ref-* tokens from assets/css/design-tokens.css.
-   Dark mode is handled globally via html[data-theme="dark"].
-   Intentional dark "paper" panels use a fixed #17130f slab.
-   ═══════════════════════════════════════════════════════ */
-.pr-page {
-  --paper: #17130f;
-  --cream-fixed: #f5efe7;
-  --r-tag: 6px;
-  --r-btn: 10px;
-  --r-card: 14px;
-  --r-panel: 20px;
-  --r-frame: 26px;
+.profile-page {
   width: 100%;
-  padding: 6px 0 72px;
-  min-height: 60vh;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
 }
 
-.pr-shell { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
-
-/* Breadcrumb */
-.pr-crumb {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 0; font-size: 12.5px; color: var(--ref-muted);
-}
-.pr-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.pr-crumb-link:hover { color: var(--ref-ink); }
-.pr-crumb-sep { color: var(--ref-line); }
-.pr-crumb-here { color: var(--ref-ink-soft); }
-
-/* Badges */
-.badge {
-  display: inline-flex; align-items: center; gap: 6px;
-  border-radius: var(--r-tag); border: 1px solid transparent;
-  padding: 4px 10px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap;
-}
-.badge-action { background: var(--ref-brand); color: #fff; }
-.badge-queued { background: var(--ref-surface); color: var(--ref-ink); border-color: color-mix(in srgb, var(--ref-ink) 20%, transparent); }
-.badge-active { background: color-mix(in srgb, var(--ref-moss, #3f5347) 12%, transparent); color: var(--ref-moss, #3f5347); border-color: color-mix(in srgb, var(--ref-moss, #3f5347) 25%, transparent); }
-.badge-done { background: color-mix(in srgb, var(--ref-ink) 5%, transparent); color: var(--ref-ink-soft); }
-.badge-closed { background: transparent; color: var(--ref-muted); border-color: var(--ref-line); }
-.tag-pill {
-  display: inline-flex; align-items: center;
-  border-radius: var(--r-tag); border: 1px solid var(--ref-line);
-  background: color-mix(in srgb, var(--ref-cream) 70%, var(--ref-surface));
-  padding: 4px 10px; font-size: 11px; font-weight: 500; line-height: 1; color: var(--ref-ink-soft);
+.profile-page :deep(.page-header) {
+  margin-bottom: 0;
 }
 
-/* CTA */
-.cta {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 42px; padding: 0 18px; border-radius: var(--r-btn);
-  font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid transparent;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 304px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
 }
-.cta:hover { transform: translateY(-1px); }
-.cta:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.cta-primary { background: var(--ref-brand); color: #fff; }
-.cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); }
-.cta-dark { background: var(--paper); color: var(--cream-fixed); }
-.cta-dark:hover { background: #000; }
-.cta-outline { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-.cta-outline:hover { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
 
-/* PROFILE HERO */
-.ph-card {
-  position: relative; overflow: hidden;
-  border: 1px solid var(--ref-line); border-radius: var(--r-frame);
+.profile-sidebar {
+  min-width: 0;
+  overflow: hidden;
   background: var(--ref-surface);
-  box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.08);
-}
-.ph-top {
-  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
-  gap: 28px 40px; padding: 28px 28px 32px;
-}
-.ph-identity { display: flex; min-width: 0; gap: 24px; }
-.ph-avatar-btn {
-  position: relative; display: block; width: 104px; height: 104px; flex-shrink: 0;
-  overflow: hidden; border-radius: var(--r-panel);
-  border: 1px solid var(--ref-line); background: var(--ref-sand);
-  cursor: pointer; padding: 0;
-  transition: border-color 0.2s, box-shadow 0.2s;
-}
-.ph-avatar-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--ref-ink) 20%, transparent);
-  box-shadow: 0 18px 40px -26px color-mix(in srgb, var(--ref-ink) 55%, transparent);
-}
-.ph-avatar-btn:disabled { opacity: 0.7; cursor: wait; }
-.ph-avatar-img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1); }
-.ph-avatar-btn:hover .ph-avatar-img { transform: scale(1.05); }
-.ph-avatar-initial {
-  display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
-  font-family: var(--ref-font-display); font-size: 2rem; color: var(--ref-ink-soft);
-}
-.ph-avatar-overlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  background: color-mix(in srgb, var(--paper) 55%, transparent); color: var(--cream-fixed);
-  font-size: 11px; opacity: 0; transition: opacity 0.15s;
-}
-.ph-avatar-btn:hover .ph-avatar-overlay, .ph-avatar-btn:focus-visible .ph-avatar-overlay { opacity: 1; }
-.ph-avatar-overlay .el-icon { font-size: 15px; }
-.ph-avatar-busy {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--paper) 60%, transparent);
-}
-.ph-spinner {
-  width: 20px; height: 20px; border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.25); border-left-color: var(--cream-fixed);
-  animation: pr-spin 0.8s linear infinite;
-}
-.ph-avatar-file { display: none; }
-.ph-id-copy { min-width: 0; }
-.ph-eyebrow {
-  display: flex; align-items: center; gap: 10px;
-  font-size: 9.5px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ref-muted);
-}
-.ph-eyebrow-line { width: 24px; height: 1px; background: var(--ref-line); }
-.ph-eyebrow-idx { letter-spacing: 0.28em; }
-.ph-name {
-  margin: 14px 0 0; font-family: var(--ref-font-display);
-  font-size: clamp(30px, 3.6vw, 42px); font-weight: 500; line-height: 1.1;
-  letter-spacing: -0.01em; color: var(--ref-ink); text-wrap: balance;
-}
-.ph-meta {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin: 10px 0 0; font-size: 13px; color: var(--ref-muted);
-}
-.ph-meta-sep { color: var(--ref-line); }
-.ph-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.ph-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; padding-top: 4px; }
-.ph-link-btn {
-  display: inline-flex; align-items: center; height: 42px; padding: 0 16px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-btn);
-  color: var(--ref-ink-soft); font-size: 13px; font-weight: 500; text-decoration: none;
-  transition: border-color 0.15s, color 0.15s;
-}
-.ph-link-btn:hover { border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); color: var(--ref-ink); }
-
-/* active stay */
-.ph-stay {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
-  padding: 14px 28px; border-top: 1px solid var(--ref-line);
-  background: color-mix(in srgb, var(--ref-cream) 60%, transparent);
-}
-.ph-stay-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--ref-brand); }
-.ph-stay-text { margin: 0; min-width: 0; font-size: 13px; color: var(--ref-ink-soft); }
-.ph-stay-name { font-weight: 500; color: var(--ref-ink); }
-.ph-stay-sep { margin: 0 6px; color: var(--ref-line); }
-.ph-stay-link { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--ref-ink); text-decoration: none; transition: color 0.15s; }
-.ph-stay-link:hover { color: var(--ref-brand); }
-
-/* SECTION SHELL */
-.ps-head {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: 16px 24px;
-}
-.ps-head-copy { min-width: 0; }
-.ps-title {
-  margin: 0; font-family: var(--ref-font-display);
-  font-size: 24px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; color: var(--ref-ink);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
 }
 
-/* 01 我的服务：主入口（订单 / 收藏）—— 承接原顶部导航的两个入口 */
-.svc-heroes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 0; }
-.svc-hero {
-  display: flex; flex-direction: column; gap: 16px;
-  padding: 20px; border: 1px solid var(--ref-line); border-radius: var(--r-card);
-  background: var(--ref-surface); text-decoration: none;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-}
-.svc-hero:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--ref-ink) 15%, transparent);
-  box-shadow: 0 22px 50px -38px color-mix(in srgb, var(--ref-ink) 45%, transparent);
-}
-.svc-hero-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.svc-hero-icon {
-  display: flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--r-btn);
-  background: var(--ref-sand); color: var(--ref-brand); font-size: 17px;
-  transition: background 0.15s, color 0.15s;
-}
-.svc-hero:hover .svc-hero-icon { background: var(--ref-brand); color: #fff; }
-.svc-hero-go { padding-top: 2px; font-size: 14px; color: var(--ref-muted); transition: transform 0.2s, color 0.2s; }
-.svc-hero:hover .svc-hero-go { transform: translateX(3px); color: var(--ref-brand); }
-.svc-hero-body { display: block; min-width: 0; }
-.svc-hero-title { display: block; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; color: var(--ref-ink); transition: color 0.15s; }
-.svc-hero:hover .svc-hero-title { color: var(--ref-brand); }
-.svc-hero-desc { display: block; margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--ref-muted); }
-.svc-hero-foot {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--ref-line);
-}
-.svc-hero-foot-label { font-size: 10.5px; letter-spacing: 0.04em; color: var(--ref-muted); }
-.svc-hero-foot-val { font-size: 13px; font-weight: 500; color: var(--ref-ink); font-variant-numeric: tabular-nums; }
-
-/* 01 次要入口：一行三格 */
-.svc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
-.svc-tile {
-  display: flex; align-items: center; gap: 10px; min-width: 0;
-  padding: 12px 14px; border: 1px solid var(--ref-line); border-radius: var(--r-card);
-  background: var(--ref-surface); text-decoration: none;
-  transition: background 0.15s, border-color 0.15s;
-}
-.svc-tile:hover {
-  background: color-mix(in srgb, var(--ref-cream) 55%, transparent);
-  border-color: color-mix(in srgb, var(--ref-ink) 15%, transparent);
-}
-.svc-tile-icon {
-  display: flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px;
-  background: var(--ref-sand); color: var(--ref-brand); font-size: 14px;
-  transition: background 0.15s, color 0.15s;
-}
-.svc-tile:hover .svc-tile-icon { background: var(--ref-brand); color: #fff; }
-.svc-tile-copy { display: block; min-width: 0; }
-.svc-tile-title {
-  display: block; font-size: 12.5px; font-weight: 500; color: var(--ref-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.svc-tile-desc {
-  display: block; margin-top: 2px; font-size: 10.5px; color: var(--ref-muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.profile-card {
+  padding: 0;
 }
 
-/* WALLET */
-.wp-grid { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 16px; margin-top: 20px; }
-.wp-balance {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
-  padding: 24px; border-radius: var(--r-panel); background: var(--paper); color: var(--cream-fixed);
+.profile-card__main {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
 }
-.wp-b-label { margin: 0; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); }
-.wp-b-amount {
-  margin: 10px 0 0; display: flex; align-items: baseline; gap: 6px;
-  font-family: var(--ref-font-display); font-size: 38px; font-weight: 400; line-height: 1; letter-spacing: -0.02em;
+
+.profile-identity {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.profile-avatar,
+.dialog-avatar {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  color: var(--ref-ink-soft);
+  background: var(--ref-sand);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+}
+
+.profile-avatar {
+  width: 56px;
+  height: 56px;
+}
+
+.dialog-avatar {
+  width: 64px;
+  height: 64px;
+  font-size: var(--text-lg);
+}
+
+.profile-avatar:disabled,
+.dialog-avatar:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.profile-avatar__img,
+.dialog-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-avatar__initial {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.profile-avatar__overlay,
+.dialog-avatar__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ref-inverse-ink);
+  background: color-mix(in srgb, var(--ref-inverse-surface) 58%, transparent);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.profile-avatar:hover .profile-avatar__overlay,
+.profile-avatar:focus-visible .profile-avatar__overlay,
+.dialog-avatar:hover .dialog-avatar__overlay,
+.dialog-avatar:focus-visible .dialog-avatar__overlay {
+  opacity: 1;
+}
+
+.profile-avatar__busy,
+.dialog-avatar__busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ref-inverse-ink);
+  background: color-mix(in srgb, var(--ref-inverse-surface) 72%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.ph-avatar-file {
+  display: none;
+}
+
+.profile-copy {
+  min-width: 0;
+}
+
+.profile-name {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.tag-pill {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0 var(--space-2);
+  color: var(--ref-ink-soft);
+  background: var(--ref-sand);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.profile-meta {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.profile-stay {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-6);
+  background: var(--ref-cream);
+  border-top: 1px solid var(--ref-line);
+}
+
+.profile-stay__text {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+}
+
+.profile-stay__dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  background: var(--ref-brand);
+  border-radius: var(--radius-full);
+}
+
+.profile-stay__trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-stay__link {
+  justify-self: start;
+  color: var(--ref-brand-deep);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.profile-stay__link:hover {
+  text-decoration: underline;
+}
+
+.wallet-card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  color: var(--ref-ink);
+  background: var(--ref-cream);
+  border-top: 1px solid var(--ref-line);
+}
+
+.wallet-card__label {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.wallet-card__amount {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.wp-b-yen { font-size: 14px; color: rgba(255, 255, 255, 0.55); }
-.wp-b-sub {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
-  margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.12);
-}
-.wp-b-sub-label { margin: 0; font-size: 10px; color: rgba(255, 255, 255, 0.45); }
-.wp-b-sub-val { margin: 6px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
-.withdraw-history { font-size: 13px; color: var(--ref-ink-soft); }
-.withdraw-history summary { cursor: pointer; padding: 8px 0; }
-.withdraw-history ul { margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
-.withdraw-history li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--ref-line); font-variant-numeric: tabular-nums; }
-.withdraw-history time { color: var(--ref-muted); }
-.wp-b-actions { display: flex; gap: 10px; }
-.wp-btn {
-  height: 40px; flex: 1; border-radius: var(--r-btn);
-  font-size: 13px; font-weight: 500; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.15s;
-}
-.wp-btn:hover { transform: translateY(-1px); }
-.wp-btn-light { background: var(--cream-fixed); color: var(--paper); border: 1px solid transparent; }
-.wp-btn-light:hover { background: #fff; }
-.wp-btn-ghost { background: transparent; color: var(--cream-fixed); border: 1px solid rgba(255, 255, 255, 0.25); }
-.wp-btn-ghost:hover { border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.1); }
-.wp-b-note { margin: 16px 0 0; font-size: 11px; line-height: 1.7; color: rgba(255, 255, 255, 0.45); }
 
-/* EMPTY / ERROR / SKELETON */
-.pr-error {
-  padding: 64px 24px; border: 1px dashed var(--ref-line); border-radius: var(--r-frame);
-  background: var(--ref-surface); text-align: center;
+.wallet-card__yen {
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
 }
-.pr-error-title { margin: 0; font-family: var(--ref-font-display); font-size: 22px; font-weight: 500; color: var(--ref-ink); }
-.pr-error-desc { margin: 10px 0 0; font-size: 13.5px; color: var(--ref-muted); }
-.pr-error .cta { margin-top: 22px; }
-.ph-skeleton {
-  height: 320px; border-radius: var(--r-frame);
-  border: 1px solid var(--ref-line);
-  background: linear-gradient(90deg, var(--ref-sand) 25%, var(--ref-surface) 50%, var(--ref-sand) 75%);
-  background-size: 200% 100%; animation: pr-shimmer 1.3s linear infinite;
-}
-.ps-skeleton-stack { display: grid; gap: 20px; margin-top: 32px; }
-.ps-skeleton { height: 180px; border-radius: var(--r-card); border: 1px solid var(--ref-line); background: var(--ref-sand); animation: pr-pulse 1.4s ease-in-out infinite; }
 
-/* DIALOG */
-.dlg-overlay {
-  position: fixed; inset: 0; z-index: 2000;
-  display: flex; align-items: center; justify-content: center;
-  padding: 20px; background: rgba(10, 8, 6, 0.5); backdrop-filter: blur(2px);
-  animation: pr-fade 0.15s ease;
-}
-.dlg-panel {
-  width: 100%; max-width: 420px; max-height: min(90vh, 720px); overflow-y: auto;
-  border-radius: var(--r-panel); background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  box-shadow: var(--shadow-pop);
-  animation: pr-pop 0.18s cubic-bezier(0.23, 1, 0.32, 1);
-}
-.dlg-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 20px 24px 0;
-}
-.dlg-title { margin: 0; font-family: var(--ref-font-display); font-size: 20px; font-weight: 500; color: var(--ref-ink); }
-.dlg-close {
-  display: flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; border-radius: 8px; background: transparent; border: none;
-  color: var(--ref-muted); font-size: 13px; cursor: pointer; transition: background 0.15s, color 0.15s;
-}
-.dlg-close:hover { background: var(--ref-sand); color: var(--ref-ink); }
-.dlg-body { padding: 20px 24px 8px; display: grid; gap: 16px; }
-.dlg-avatar-row { display: flex; align-items: center; gap: 14px; }
-.dlg-avatar {
-  position: relative; width: 64px; height: 64px; flex-shrink: 0; overflow: hidden;
-  border-radius: 14px; border: 1px solid var(--ref-line); background: var(--ref-sand);
-  font-family: var(--ref-font-display); font-size: 20px; color: var(--ref-ink-soft);
-  display: flex; align-items: center; justify-content: center; cursor: pointer;
-}
-.dlg-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.dlg-avatar-overlay {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--paper) 50%, transparent); color: var(--cream-fixed);
-  font-size: 16px; opacity: 0; transition: opacity 0.15s;
-}
-.dlg-avatar:hover .dlg-avatar-overlay { opacity: 1; }
-.dlg-avatar-hint { margin: 0; font-size: 12px; color: var(--ref-muted); line-height: 1.6; }
-.dlg-field { display: grid; gap: 8px; }
-.dlg-label { font-size: 12.5px; font-weight: 500; color: var(--ref-ink-soft); }
-.dlg-input {
-  width: 100%; height: 42px; padding: 0 14px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-btn);
-  background: var(--ref-surface); color: var(--ref-ink); font-size: 14px;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.dlg-input::placeholder { color: var(--ref-muted); }
-.dlg-input:focus { outline: none; border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent); }
-.dlg-balance {
-  display: grid; gap: 4px; padding: 16px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-card);
-  background: var(--ref-sand);
-}
-.dlg-balance span, .dlg-balance small { font-size: 12px; color: var(--ref-muted); }
-.dlg-balance b { font-family: var(--ref-font-display); font-size: 28px; font-weight: 400; color: var(--ref-brand); font-variant-numeric: tabular-nums; }
-.dlg-note { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--ref-muted); }
-.dlg-foot {
-  display: flex; justify-content: flex-end; gap: 10px;
-  padding: 16px 24px 24px;
-}
-.dlg-cancel {
-  height: 42px; padding: 0 18px; border-radius: var(--r-btn);
-  background: var(--ref-surface); border: 1px solid var(--ref-line);
-  color: var(--ref-ink-soft); font-size: 13px; font-weight: 500; cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.dlg-cancel:hover { background: var(--ref-sand); border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); }
-
-/* ANIMATIONS */
-@keyframes pr-spin { to { transform: rotate(360deg); } }
-@keyframes pr-shimmer { to { background-position: -200% 0; } }
-@keyframes pr-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-@keyframes pr-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pr-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-
-/* RESPONSIVE */
-@media (max-width: 1100px) {
-  .wp-grid { grid-template-columns: 1fr; }
-}
-@media (max-width: 900px) {
-  .ph-actions { width: 100%; }
-}
-@media (max-width: 560px) {
-  .pr-shell { padding: 0 16px; }
-  .ph-top { padding: 20px 20px 24px; }
-  .ph-identity { flex-direction: column; gap: 16px; }
-  .ph-avatar-btn { width: 88px; height: 88px; }
-  .ph-stay { padding: 12px 20px; }
-  .svc-heroes { grid-template-columns: 1fr; }
-  .svc-tiles { grid-template-columns: 1fr; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ph-skeleton { animation: none; }
-  .ps-skeleton { animation: none; }
-  .ph-spinner { animation-duration: 1.4s; }
-}
-/* ═══════════════════════════════════════════════════════
-   两栏布局（结构重排新增）—— 只含 grid / flex / 间距 / 尺寸，
-   颜色、字体、圆角全部沿用上面的 --ref-* 与 --r-* 变量。
-   ═══════════════════════════════════════════════════════ */
-.pr-layout {
+.wallet-card__stats {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  align-items: stretch;
-  gap: 32px;
-  margin-top: 16px;
-}
-.pr-col-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-/* 左栏跟随右栏高度：余额卡吃掉剩余空间，两栏底边对齐 */
-.pr-col-left > :last-child { flex: 1 1 auto; }
-.pr-col-right { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
-
-/* ① 紧凑身份卡 */
-.ph-card-sm { border-radius: var(--r-panel); }
-.ph-top-sm { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
-.ph-identity-sm { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.ph-avatar-sm { width: 48px; height: 48px; border-radius: var(--r-btn); }
-.ph-avatar-sm .ph-avatar-initial { font-size: 1.1rem; }
-.ph-avatar-sm .ph-avatar-overlay { font-size: 0; }
-.ph-avatar-sm .ph-avatar-overlay .el-icon { font-size: 14px; }
-.ph-avatar-sm .ph-spinner { width: 16px; height: 16px; }
-.ph-name-sm { margin: 0; font-size: 20px; line-height: 1.2; }
-.ph-tags-sm { margin-top: 6px; gap: 5px; }
-.ph-meta-sm { margin-top: 6px; gap: 6px; font-size: 11.5px; }
-.ph-actions-sm { width: auto; padding-top: 0; gap: 8px; }
-.cta-sm { height: 34px; padding: 0 14px; font-size: 12.5px; }
-.ph-link-btn-sm { height: 34px; padding: 0 14px; font-size: 12.5px; }
-.tag-pill-sm { padding: 3px 8px; font-size: 10px; }
-.badge-sm { padding: 3px 8px; font-size: 10px; }
-
-/* 状态条：状态一行 + 入口一行 */
-.ph-stay-sm {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  padding: 7px 16px;
-}
-.ph-stay-text-sm { display: flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.5; }
-.ph-stay-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-stay-link-sm { margin-left: 0; align-self: flex-start; font-size: 11.5px; }
-
-/* ② 紧凑余额卡 */
-.wp-balance-sm { gap: 12px; padding: 16px; }
-/* 左栏被拉到与右栏等高时，余额卡吃掉多余高度：
-   底部操作区加一条分隔线，避免数字与按钮之间出现无意义的空洞 */
-.wp-balance-sm > div:last-child { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-.wp-b-amount-sm { margin-top: 6px; font-size: 24px; }
-.wp-b-amount-sm .wp-b-yen { font-size: 12px; }
-.wp-b-sub-sm { gap: 12px; margin-top: 12px; padding-top: 10px; }
-.wp-b-sub-sm .wp-b-sub-label { font-size: 9px; }
-.wp-b-sub-sm .wp-b-sub-val { margin-top: 3px; font-size: 12px; }
-.wp-btn-sm { height: 34px; font-size: 12.5px; }
-.wp-b-wallet {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  margin-top: 6px; padding: 4px 0; border-radius: var(--r-btn);
-  font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.72);
-  text-decoration: none; transition: color 0.15s;
-}
-.wp-b-wallet:hover { color: var(--cream-fixed); }
-
-/* 02 为你推荐：两张横向大卡 */
-.rec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; }
-.rec-card {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
-  padding: 20px; border: 1px solid var(--ref-line); border-radius: var(--r-card);
-  background: var(--ref-surface); text-decoration: none;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-}
-.rec-card:hover {
-  transform: translateY(-2px); border-color: color-mix(in srgb, var(--ref-ink) 15%, transparent);
-  box-shadow: 0 22px 50px -38px color-mix(in srgb, var(--ref-ink) 45%, transparent);
-}
-.rec-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.rec-icon {
-  display: flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--r-btn);
-  background: var(--ref-sand); color: var(--ref-brand); font-size: 17px;
-}
-.rec-arrow { padding-top: 2px; font-size: 14px; color: var(--ref-muted); transition: transform 0.2s, color 0.2s; }
-.rec-card:hover .rec-arrow { transform: translateX(3px); color: var(--ref-brand); }
-.rec-body { display: block; min-width: 0; }
-.rec-title { display: block; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; color: var(--ref-ink); transition: color 0.15s; }
-.rec-card:hover .rec-title { color: var(--ref-brand); }
-.rec-desc { display: block; margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--ref-muted); }
-
-/* 窄屏：两栏退化为单栏，左栏在上 */
-@media (max-width: 1023px) {
-  .pr-layout { grid-template-columns: 1fr; gap: 24px; }
-}
-@media (max-width: 720px) {
-  .rec-grid { grid-template-columns: 1fr; }
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
 }
 
+.wallet-card__stats dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.wallet-card__stats dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
+}
+
+.wallet-card__link {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.wallet-card__link:hover {
+  color: var(--ref-brand-deep);
+  text-decoration: underline;
+}
+
+.profile-main {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
+.service-section,
+.benefits-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.profile-section-heading h2 {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.service-panel,
+.benefit-grid {
+  overflow: hidden;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+}
+
+.service-panel {
+  display: grid;
+}
+
+.service-heroes,
+.benefit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.service-hero,
+.benefit-card {
+  min-width: 0;
+  color: var(--ref-ink);
+  background: transparent;
+  transition: background-color var(--transition-fast);
+}
+
+.service-hero {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+}
+
+.service-hero + .service-hero,
+.benefit-card + .benefit-card {
+  border-left: 1px solid var(--ref-line);
+}
+
+.service-hero:hover,
+.service-tile:hover,
+.benefit-card:hover {
+  color: var(--ref-ink);
+  background: var(--ref-cream);
+}
+
+.service-hero__title,
+.benefit-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.service-hero__title .el-icon,
+.benefit-card__title .el-icon {
+  flex: 0 0 auto;
+  color: var(--ref-muted);
+  font-size: 18px;
+}
+
+.service-hero__desc,
+.benefit-card__body > span {
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.service-hero__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  color: var(--ref-muted);
+  border-top: 1px solid var(--ref-line);
+  font-size: var(--text-xs);
+}
+
+.service-hero__foot strong {
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.service-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--ref-line);
+}
+
+.service-tile {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  color: var(--ref-ink);
+  transition: background-color var(--transition-fast);
+}
+
+.service-tile + .service-tile {
+  border-left: 1px solid var(--ref-line);
+}
+
+.service-tile__icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: var(--ref-muted);
+  font-size: 18px;
+}
+
+.service-tile__copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.service-tile__copy strong {
+  overflow: hidden;
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.service-tile__copy span {
+  overflow: hidden;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.benefit-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-6);
+}
+
+.benefit-card__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.dialog-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.dialog-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.dialog-avatar__hint {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.dialog-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.dialog-field label {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.dialog-balance {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--ref-cream);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+}
+
+.dialog-balance span,
+.dialog-balance small {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.dialog-balance strong {
+  color: var(--ref-brand-deep);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog-note {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+@media (max-width: 900px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .service-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .service-tile:nth-child(3) {
+    border-top: 1px solid var(--ref-line);
+    border-left: 0;
+  }
+
+  .service-tile:nth-child(4) {
+    border-top: 1px solid var(--ref-line);
+  }
+}
+
+@media (max-width: 640px) {
+  .service-heroes,
+  .benefit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .service-hero + .service-hero,
+  .benefit-card + .benefit-card {
+    border-top: 1px solid var(--ref-line);
+    border-left: 0;
+  }
+}
 </style>

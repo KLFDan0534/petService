@@ -14,6 +14,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -48,6 +49,9 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
     private static final int SEND_BUFFER_SIZE_LIMIT = 512 * 1024;
     /** 会话属性：是否成功占用了一个并发名额（释放时据此配对）。 */
     private static final String ATTR_COUNTED = "voiceCounted";
+    private static final Set<String> TRACE_EVENTS = Set.of(
+            "turn", "interpreting", "transcript", "no_action", "local_start", "model_start", "interrupted",
+            "await_confirmation", "blocked", "invalid_target", "ambiguous", "error", "unknown", "returned");
 
     private final String apiKey;
     private final String endpoint;
@@ -106,6 +110,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
                             "role", message.path("role").asText(""),
                             "content", message.path("content").asText("")));
                     case "UserStartedSpeaking" -> send(out, Map.of("type", "user_speaking"));
+                    case "FunctionCallCancelled" -> send(out, Map.of("type", "ui_cancel", "id", message.path("id").asText("")));
                     case "AgentThinking" -> send(out, Map.of("type", "agent_thinking"));
                     case "AgentAudioDone" -> send(out, Map.of("type", "agent_audio_done"));
                     case "Error" -> sendError(out, message.path("description").asText("语音服务错误"));
@@ -157,7 +162,17 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
         }
         // 浏览器发来的文本消息：界面函数回执 ui_result、输入框打的字 user_text、当前界面上下文 context
         String type = payload.path("type").asText("");
-        if ("ui_result".equals(type)) {
+        if ("voice_trace".equals(type)) {
+            String event = payload.path("event_wsh").asText("");
+            String tool = payload.path("tool_wsh").asText("");
+            if (!TRACE_EVENTS.contains(event) || !(tool.isEmpty() || VoiceSettings.UI_FUNCTIONS.contains(tool))) return;
+            int turn = payload.path("turn_wsh").asInt(-1);
+            int elapsed = payload.path("elapsed_ms_wsh").asInt(-1);
+            int count = payload.path("count_wsh").asInt(-1);
+            if (turn < 0 || turn > 100000 || elapsed < 0 || elapsed > 3600000 || count < 0 || count > 10000) return;
+            log.info("voice_action session={} turn={} tool={} event={} elapsed_ms={} count={}",
+                    session.getId(), turn, tool, event, elapsed, count);
+        } else if ("ui_result".equals(type)) {
             bridge.completeFunction(payload.path("id").asText(""), payload.path("content").asText(""));
         } else if ("user_text".equals(type)) {
             String text = payload.path("text").asText("").trim();

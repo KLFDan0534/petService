@@ -23,7 +23,7 @@
         <option value="1">成功</option>
         <option value="0">失败</option>
       </select>
-      <button class="btn btn-primary btn-sm" @click="load">查询</button>
+      <button class="btn btn-primary btn-sm" type="button" :disabled="loading" @click="applyFilter">查询</button>
     </div>
     <div style="overflow-x:auto">
       <table class="table">
@@ -44,34 +44,42 @@
         </tbody>
       </table>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
-      <span style="font-size:13px;color:var(--color-muted-foreground)">共 {{ total }} 条</span>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-sm" :disabled="page <= 1" @click="page--; load()">上一页</button>
-        <span style="line-height:32px">第 {{ page }} / {{ pages }} 页</span>
-        <button class="btn btn-sm" :disabled="page >= pages" @click="page++; load()">下一页</button>
-      </div>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="操作日志分页"
+      @update:page="load"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { getOperationLogs } from '@/api/admin'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 
 
 const logs = ref([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
+const loading = ref(false)
 // status 用空字符串表示「全部」，所以下面判断要写 !== ''，不能只看真假
 const filter = reactive({ module: '', operation: '', status: '' })
 
 onMounted(() => { load() })
 
+function applyFilter() {
+  page.value = 1
+  load()
+}
+
 // 三个下拉只有选了才往参数里放，没选就让后端返回全部
 async function load() {
+  loading.value = true
   try {
     const params = { page: page.value, size: size.value }
     if (filter.module) params.module = filter.module
@@ -81,10 +89,10 @@ async function load() {
     if (r.code === 200) {
       logs.value = r.data?.list || r.data?.records || []
       total.value = r.data.total || 0
-      // 总页数各接口叫法不一样，pages 取不到就退回 pages_wsh
-      pages.value = r.data.pages || r.data.pages_wsh || 0
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ } finally {
+    loading.value = false
+  }
 }
 </script>
 

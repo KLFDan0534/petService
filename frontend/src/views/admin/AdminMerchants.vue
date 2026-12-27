@@ -1,71 +1,231 @@
 <template>
-  <div>
-    <DataTable :columns="[
-      { key: 'id_wsh', label: 'ID' },
-      { key: 'name_wsh', label: '商家名称' },
-      { key: 'phone_wsh', label: '联系人' },
-      { key: 'status_label_wsh', label: '状态' },
-    ]" :data="merchants">
+  <div class="page-shell">
+    <PageHeader title="商家管理" description="审核商家入驻申请，并维护商家状态。">
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="loadMerchants">
+        {{ loading ? '刷新中…' : '刷新' }}
+      </button>
+    </PageHeader>
+
+    <DataTable
+      :columns="columns"
+      :data="merchants"
+      row-key="id_wsh"
+      :loading="loading"
+      :error="errorMessage"
+      empty-text="暂无商家"
+      empty-description="新的商家入驻申请会出现在这里。"
+      @retry="loadMerchants"
+    >
       <template #default="{ row }">
-        <div style="display:flex;gap:4px;flex-wrap:wrap">
-          <button v-if="row.status_wsh === 0" class="btn btn-sm btn-success" @click="approve(row.id_wsh)">通过</button>
-          <button v-if="row.status_wsh === 0" class="btn btn-sm btn-danger" @click="reject(row.id_wsh)">拒绝</button>
-            <select class="form-control" style="width:100px;display:inline-block" :value="row.status_wsh" @change="changeStatus(row.id_wsh, Number($event.target.value))">
+        <div class="row-actions">
+          <button
+            v-if="row.status_wsh === 0"
+            class="btn btn-sm btn-success"
+            type="button"
+            :disabled="submitting"
+            @click="runDirect(row.id_wsh, approveMerchant, '已通过')"
+          >
+            通过
+          </button>
+          <button
+            v-if="row.status_wsh === 0"
+            class="btn btn-sm btn-danger"
+            type="button"
+            :disabled="submitting"
+            @click="runDirect(row.id_wsh, rejectMerchant, '已拒绝')"
+          >
+            拒绝
+          </button>
+          <select
+            class="merchant-status"
+            :value="row.status_wsh"
+            :disabled="submitting"
+            aria-label="商家状态"
+            @change="confirmChangeStatus(row, $event)"
+          >
             <option :value="0">待审核</option>
             <option :value="1">已通过</option>
             <option :value="2">已拒绝</option>
           </select>
-          <button class="btn btn-sm btn-danger" @click="deleteMerchant(row.id_wsh)">删除</button>
+          <button
+            class="btn btn-sm btn-danger"
+            type="button"
+            :disabled="submitting"
+            @click="askDelete(row)"
+          >
+            删除
+          </button>
         </div>
       </template>
     </DataTable>
+
+    <AppDialog
+      :visible="!!pendingAction"
+      size="sm"
+      :title="pendingAction?.title"
+      @close="closePending"
+    >
+      <p class="confirm-text">{{ pendingAction?.description }}</p>
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="submitting" @click="closePending">取消</button>
+        <button
+          :class="['btn', pendingAction?.danger ? 'btn-danger' : 'btn-primary']"
+          type="button"
+          :disabled="submitting"
+          @click="runPending"
+        >
+          {{ submitting ? '处理中…' : pendingAction?.confirmText || '确认' }}
+        </button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useAppStore } from '@/stores/app'
-import { getMerchants, approveMerchant, rejectMerchant, updateMerchantStatus, deleteMerchant as deleteMerchantApi } from '@/api/merchant'
-import { MerchantStatus, enrichWithStatus } from '@/constants/statusMaps'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import PageHeader from '@/components/common/PageHeader.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
+import { useAppStore } from '@/stores/app'
+import {
+  getMerchants,
+  approveMerchant,
+  rejectMerchant,
+  updateMerchantStatus,
+  deleteMerchant as deleteMerchantApi,
+} from '@/api/merchant'
+import { MerchantStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 const appStore = useAppStore()
-// 商家状态就三种：待审核 / 已通过 / 已拒绝，下面的按钮和下拉都围着它转
+const route = useRoute()
+// 商家状态就三种：待审核 / 已通过 / 已拒绝
 const merchants = ref([])
+const loading = ref(false)
+const errorMessage = ref('')
+const submitting = ref(false)
+const pendingAction = ref(null)
 
-function enrichMerchant(m) {
-  return enrichWithStatus(m, 'status_wsh', MerchantStatus)
+const columns = [
+  { key: 'id_wsh', label: 'ID' },
+  { key: 'name_wsh', label: '商家名称' },
+  { key: 'phone_wsh', label: '联系人' },
+  { key: 'status_label_wsh', label: '状态' },
+]
+
+function enrichMerchant(merchant) {
+  return enrichWithStatus(merchant, 'status_wsh', MerchantStatus)
 }
 
 async function loadMerchants() {
-  try { const r = await getMerchants(); if (r.code === 200) merchants.value = (Array.isArray(r.data) ? r.data : []).map(enrichMerchant) }
-  catch (e) {}
-}
-onMounted(loadMerchants)
-
-async function approve(id) {
-  try { const r = await approveMerchant(id); if (r.code === 200) { appStore.addToast('已通过', 'success'); await loadMerchants() } }
-  catch (e) { appStore.addToast('操作失败', 'error') }
-}
-
-async function reject(id) {
-  try { const r = await rejectMerchant(id); if (r.code === 200) { appStore.addToast('已拒绝', 'success'); await loadMerchants() } }
-  catch (e) { appStore.addToast('操作失败', 'error') }
-}
-
-// 下拉框直接改状态，先弹一句确认，防止手滑点错
-async function changeStatus(id, status) {
-  const labels = { 0: '待审核', 1: '已通过', 2: '已拒绝' }
-  if (!confirm(`确定将状态变更为"${labels[status]}"？`)) return
+  if (loading.value) return
+  loading.value = true
+  errorMessage.value = ''
   try {
-    const r = await updateMerchantStatus(id, status)
-    if (r.code === 200) { appStore.addToast(`状态已变更为 ${labels[status]}`, 'success'); await loadMerchants() }
-  } catch (e) { appStore.addToast('操作失败', 'error') }
+    const response = await getMerchants()
+    if (response.code !== 200) throw new Error(response.message || '商家列表加载失败')
+    merchants.value = (Array.isArray(response.data) ? response.data : []).map(enrichMerchant)
+  } catch (caught) {
+    errorMessage.value = caught?.message || '商家列表加载失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
 }
 
-async function deleteMerchant(id) {
-  if (!confirm('确定删除该商家？')) return
-  try { await deleteMerchantApi(id); appStore.addToast('已删除', 'success'); await loadMerchants() }
-  catch (e) { appStore.addToast('删除失败', 'error') }
+// 后端业务失败也按异常处理，避免界面提示成功但实际没改
+function ensureOk(response) {
+  if (response && typeof response.code === 'number' && response.code !== 200) {
+    throw new Error(response.message || '操作失败')
+  }
+  return response
 }
+
+async function execute(request, successMessage) {
+  try {
+    ensureOk(await request())
+    appStore.addToast(successMessage, 'success')
+    await loadMerchants()
+  } catch (caught) {
+    appStore.addToast(caught?.message || '操作失败', 'error')
+  }
+}
+
+// 通过 / 拒绝直接执行，提交期间禁用所有行操作防止连点
+async function runDirect(id, request, successMessage) {
+  if (submitting.value) return
+  submitting.value = true
+  try {
+    await execute(() => request(id), successMessage)
+  } finally {
+    submitting.value = false
+  }
+}
+
+// 下拉框先回退到当前值，确认后再提交，取消或失败都不会显示错误状态
+function confirmChangeStatus(row, event) {
+  const nextStatus = Number(event.target.value)
+  event.target.value = row.status_wsh
+  if (nextStatus === row.status_wsh || submitting.value) return
+  const label = MerchantStatus[nextStatus]?.label || String(nextStatus)
+  pendingAction.value = {
+    title: '变更商家状态',
+    description: `确定将「${row.name_wsh || row.id_wsh}」的状态变更为“${label}”？`,
+    confirmText: '确认变更',
+    run: () => execute(() => updateMerchantStatus(row.id_wsh, nextStatus), `状态已变更为 ${label}`),
+  }
+}
+
+function askDelete(row) {
+  if (submitting.value) return
+  pendingAction.value = {
+    title: '删除商家',
+    description: `确定删除商家「${row.name_wsh || row.id_wsh}」吗？删除后无法恢复。`,
+    confirmText: '删除',
+    danger: true,
+    run: () => execute(() => deleteMerchantApi(row.id_wsh), '已删除'),
+  }
+}
+
+function closePending() {
+  if (submitting.value) return
+  pendingAction.value = null
+}
+
+async function runPending() {
+  const pending = pendingAction.value
+  if (!pending || submitting.value) return
+  submitting.value = true
+  try {
+    await pending.run()
+  } finally {
+    submitting.value = false
+    pendingAction.value = null
+  }
+}
+
+// 路由复用时重新加载
+watch(() => route?.fullPath, (next, prev) => {
+  if (prev && next !== prev && route?.name === 'AdminMerchants') loadMerchants()
+})
+
+onMounted(loadMerchants)
 </script>
+
+<style scoped>
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.merchant-status {
+  width: 112px;
+}
+
+.confirm-text {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+</style>

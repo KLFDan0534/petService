@@ -203,7 +203,7 @@ function pawTransform(paw) {
 
 @media (prefers-reduced-motion: reduce) {
   .te, .te.is-hot { transition: none; transform: none; }
-  .te.is-beat .te-svg { animation: none; }
+  .te-ring, .te.is-beat .te-svg { animation: none; }
   .te-lit { transition-property: opacity !important; }
 }
 </style>

@@ -121,26 +121,33 @@
         </div>
 
         <div ref="messageBox" class="message-box">
-          <div v-for="m in threadMessages" :key="m.id_wsh" class="msg" :class="{ mine: m.fromUserId === currentUserId }">
-            <div class="msg-bubble">
-              <span class="msg-meta">{{ m.fromUserId === currentUserId ? '我' : (m.fromName || '用户') }}</span>
-              <a
-                v-if="m.fileUrl"
-                :href="normalizeMediaUrl(m.fileUrl)"
-                target="_blank"
-                rel="noreferrer"
-                class="chat-photo"
-              >
-                <img v-if="isImageUrl(m.fileUrl)" :src="normalizeMediaUrl(m.fileUrl)" alt="图片消息" loading="lazy">
-                <span v-else>查看附件</span>
-              </a>
-              <p v-if="m.content">{{ m.content }}</p>
-              <time>{{ formatTime(m.time) }}</time>
+          <div v-if="threadLoading" class="loading small" role="status">正在加载会话...</div>
+          <div v-else-if="threadLoadError" class="empty-inline" role="alert">
+            <span>{{ threadLoadError }}</span>
+            <button class="btn btn-sm btn-outline" type="button" @click="retryThread">重试</button>
+          </div>
+          <template v-else>
+            <div v-for="m in threadMessages" :key="m.id_wsh" class="msg" :class="{ mine: m.fromUserId === currentUserId }">
+              <div class="msg-bubble">
+                <span class="msg-meta">{{ m.fromUserId === currentUserId ? '我' : (m.fromName || '用户') }}</span>
+                <a
+                  v-if="m.fileUrl"
+                  :href="normalizeMediaUrl(m.fileUrl)"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="chat-photo"
+                >
+                  <img v-if="isImageUrl(m.fileUrl)" :src="normalizeMediaUrl(m.fileUrl)" alt="图片消息" loading="lazy">
+                  <span v-else>查看附件</span>
+                </a>
+                <p v-if="m.content">{{ m.content }}</p>
+                <time>{{ formatTime(m.time) }}</time>
+              </div>
             </div>
-          </div>
-          <div v-if="!threadMessages.length" class="empty-inline">
-            {{ threadContext.type_wsh === 'complaint' ? '暂无投诉留言，发送第一条回复吧（用户会在投诉详情中看到）' : '暂无工单留言，发送第一条回复吧（用户会在工单详情中看到）' }}
-          </div>
+            <div v-if="!threadMessages.length" class="empty-inline">
+              {{ threadContext.type_wsh === 'complaint' ? '暂无投诉留言，发送第一条回复吧（用户会在投诉详情中看到）' : '暂无工单留言，发送第一条回复吧（用户会在工单详情中看到）' }}
+            </div>
+          </template>
         </div>
         <div class="chat-composer">
           <div v-if="threadPhotoUrls.length" class="photo-preview">
@@ -157,18 +164,20 @@
               multiple
               class="chat-file-input"
               hidden
+              :disabled="threadLoading || Boolean(threadLoadError) || threadSending"
               @change="handleThreadPhoto"
             >
-            <button class="btn btn-outline chat-photo-btn" type="button" title="发送照片（可多选）" :disabled="threadSending" @click="threadFileInput.click()">
+            <button class="btn btn-outline chat-photo-btn" type="button" title="发送照片（可多选）" :disabled="threadLoading || Boolean(threadLoadError) || threadSending" @click="threadFileInput.click()">
               📷
             </button>
             <input
               v-model="threadDraft"
               class="form-control"
               placeholder="输入消息，Enter 发送"
+              :disabled="threadLoading || Boolean(threadLoadError)"
               @keyup.enter="sendThreadMessage"
             >
-            <button class="btn btn-primary" type="button" :disabled="(!threadDraft.trim() && !threadPhotoUrls.length) || threadSending" @click="sendThreadMessage">
+            <button class="btn btn-primary" type="button" :disabled="(!threadDraft.trim() && !threadPhotoUrls.length) || threadLoading || Boolean(threadLoadError) || threadSending" @click="sendThreadMessage">
               {{ threadSending ? '发送中...' : '发送' }}
             </button>
           </footer>
@@ -271,8 +280,11 @@ const threadEvidence = ref(null)
 const threadShowEvidence = ref(false)
 const threadDraft = ref('')
 const threadSending = ref(false)
+const threadLoading = ref(false)
+const threadLoadError = ref('')
 const threadPhotoUrls = ref([])
 const threadFileInput = ref(null)
+let threadLoadSeq = 0
 // 订阅全局客服消息中心（SSE 由 csChat store 统一维护）
 let unsubscribeChat = null
 let unsubscribeThread = null
@@ -318,8 +330,11 @@ async function reloadAll() {
 
 function selectChat(c) {
   if (threadSending.value || sending.value) return
+  threadLoadSeq += 1
   activeThreadKey.value = null
   threadContext.value = {}
+  threadLoading.value = false
+  threadLoadError.value = ''
   csChatStore.setActive('conv', chatKey(c))
   return openConversation(c)
 }
@@ -327,12 +342,15 @@ function selectChat(c) {
 async function openThread(thread) {
   if (threadSending.value || sending.value) return
   const key = `${thread.type_wsh}-${thread.biz_id_wsh}`
+  const seq = ++threadLoadSeq
   activeThreadKey.value = key
   closeConversation()
   csChatStore.setActive('thread', key)
   threadContext.value = { ...thread }
   threadMessages.value = []
   threadEvidence.value = null
+  threadLoading.value = true
+  threadLoadError.value = ''
   threadShowEvidence.value = false
   threadDraft.value = ''
   threadPhotoUrls.value = []
@@ -344,9 +362,10 @@ async function openThread(thread) {
     if (thread.type_wsh === 'complaint') {
       const [mr, er] = await Promise.all([
         getComplaintMessages(thread.biz_id_wsh),
-        getComplaintEvidence(thread.biz_id_wsh),
+        getComplaintEvidence(thread.biz_id_wsh).catch(() => null),
       ])
-      if (key !== activeThreadKey.value) return
+      if (seq !== threadLoadSeq || key !== activeThreadKey.value) return
+      if (mr?.code !== 200) throw new Error(mr?.message || '投诉留言加载失败')
       threadMessages.value = (mr.data || []).map(m => ({
         id_wsh: m.id_wsh,
         fromUserId: m.from_user_id_wsh,
@@ -355,10 +374,11 @@ async function openThread(thread) {
         fileUrl: m.file_url_wsh,
         time: m.created_at_wsh,
       }))
-      threadEvidence.value = er.code === 200 ? er.data : null
+      threadEvidence.value = er?.code === 200 ? er.data : null
     } else {
       const mr = await getTicketMessages(thread.biz_id_wsh)
-      if (key !== activeThreadKey.value) return
+      if (seq !== threadLoadSeq || key !== activeThreadKey.value) return
+      if (mr?.code !== 200) throw new Error(mr?.message || '工单留言加载失败')
       threadMessages.value = (mr.data || []).map(m => ({
         id_wsh: m.id_wsh,
         fromUserId: m.user_id_wsh,
@@ -368,12 +388,25 @@ async function openThread(thread) {
         time: m.created_at_wsh,
       }))
     }
-  } catch (e) { /* ignore */ }
-  await nextTick()
-  scrollToBottom()
+  } catch (e) {
+    if (seq !== threadLoadSeq || key !== activeThreadKey.value) return
+    threadLoadError.value = e?.response?.data?.message || e?.message || '会话加载失败，请重试'
+  } finally {
+    if (seq === threadLoadSeq && key === activeThreadKey.value) threadLoading.value = false
+  }
+  if (seq === threadLoadSeq && !threadLoadError.value) {
+    await nextTick()
+    scrollToBottom()
+  }
+}
+
+function retryThread() {
+  if (threadLoading.value || !threadContext.value.type_wsh) return
+  void openThread(threadContext.value)
 }
 
 async function handleThreadPhoto(event) {
+  if (threadLoading.value || threadLoadError.value || threadSending.value) return
   const key = activeThreadKey.value
   const files = Array.from(event.target.files || [])
   event.target.value = ''
@@ -403,24 +436,30 @@ function removeThreadPhoto(index) {
 }
 
 async function sendThreadMessage() {
-  if (!activeThreadKey.value || threadSending.value) return
+  if (!activeThreadKey.value || threadLoading.value || threadLoadError.value || threadSending.value) return
   if (!threadDraft.value.trim() && !threadPhotoUrls.value.length) return
   const type = threadContext.value.type_wsh
   const bizId = threadContext.value.biz_id_wsh
   threadSending.value = true
   const content = threadDraft.value.trim()
   const urls = [...threadPhotoUrls.value]
-  let lastOk = null
+  const sentUrls = new Set()
+  let sentText = false
+  let sentAny = false
+  let lastPreview = ''
+
+  function errorMessage(error, fallback) {
+    return error?.response?.data?.message || error?.message || fallback
+  }
+
   try {
     // 每张照片发送一条图片留言
     for (const url of urls) {
-      let r
-      if (type === 'complaint') {
-        r = await sendComplaintMessage(bizId, '', url)
-      } else {
-        r = await sendTicketMessage(bizId, { content_wsh: '', file_url_wsh: url })
-      }
-      if (r && r.code === 200) {
+      try {
+        const r = type === 'complaint'
+          ? await sendComplaintMessage(bizId, '', url)
+          : await sendTicketMessage(bizId, { content_wsh: '', file_url_wsh: url })
+        if (!r || r.code !== 200) throw new Error(r?.message || '照片发送失败')
         threadMessages.value.push({
           id_wsh: r.data?.id_wsh || Date.now(),
           fromUserId: currentUserId.value,
@@ -429,20 +468,20 @@ async function sendThreadMessage() {
           fileUrl: r.data?.file_url_wsh || url,
           time: r.data?.created_at_wsh,
         })
-        lastOk = r
-      } else {
-        appStore.addToast(r?.message || '照片发送失败', 'error')
+        sentUrls.add(url)
+        sentAny = true
+        lastPreview = '[图片]'
+      } catch (e) {
+        appStore.addToast(errorMessage(e, '照片发送失败，可重试'), 'error')
       }
     }
     // 文字作为最后一条留言发送
     if (content) {
-      let r
-      if (type === 'complaint') {
-        r = await sendComplaintMessage(bizId, content, null)
-      } else {
-        r = await sendTicketMessage(bizId, { content_wsh: content, file_url_wsh: null })
-      }
-      if (r && r.code === 200) {
+      try {
+        const r = type === 'complaint'
+          ? await sendComplaintMessage(bizId, content, null)
+          : await sendTicketMessage(bizId, { content_wsh: content, file_url_wsh: null })
+        if (!r || r.code !== 200) throw new Error(r?.message || '文字发送失败')
         threadMessages.value.push({
           id_wsh: r.data?.id_wsh || Date.now(),
           fromUserId: currentUserId.value,
@@ -451,17 +490,23 @@ async function sendThreadMessage() {
           fileUrl: r.data?.file_url_wsh || null,
           time: r.data?.created_at_wsh,
         })
-        lastOk = r
-      } else {
-        appStore.addToast(r?.message || '发送失败', 'error')
+        sentText = true
+        sentAny = true
+        lastPreview = content
+      } catch (e) {
+        appStore.addToast(errorMessage(e, '文字发送失败，可重试'), 'error')
       }
     }
-    if (lastOk) {
-      threadDraft.value = ''
-      threadPhotoUrls.value = []
+
+    if (sentUrls.size) {
+      threadPhotoUrls.value = threadPhotoUrls.value.filter(url => !sentUrls.has(url))
+    }
+    if (sentText && threadDraft.value.trim() === content) threadDraft.value = ''
+
+    if (sentAny) {
       const idx = threads.value.findIndex(t => t.type_wsh === type && t.biz_id_wsh === bizId)
       if (idx >= 0) {
-        threads.value[idx].last_message_wsh = threadMessages.value[threadMessages.value.length - 1].content || '[图片]'
+        threads.value[idx].last_message_wsh = lastPreview || '[图片]'
         threads.value[idx].last_time_wsh = new Date().toISOString()
         const t = threads.value.splice(idx, 1)[0]
         threads.value.unshift(t)
@@ -469,8 +514,6 @@ async function sendThreadMessage() {
       await nextTick()
       scrollToBottom()
     }
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '发送失败', 'error')
   } finally {
     threadSending.value = false
   }
@@ -568,6 +611,7 @@ function openFromRoute() {
 watch(() => route.query, openFromRoute)
 
 onBeforeUnmount(() => {
+  threadLoadSeq += 1
   if (unsubscribeChat) unsubscribeChat()
   if (unsubscribeThread) unsubscribeThread()
   csChatStore.clearActive()

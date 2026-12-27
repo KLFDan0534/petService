@@ -13,6 +13,11 @@
         麦克风：{{ micInfo.label }}<span v-if="micInfo.sampleRate"> · {{ micInfo.sampleRate }}Hz</span>
         <span v-if="!micHeard"> · 尚未收到声音</span>
       </p>
+      <p v-if="active && latency" class="va-mic">
+        <span v-if="latency.start != null">收音结束至操作约 {{ latency.start }} ms · </span>
+        <span v-else-if="latency.transcript != null">转写至操作 {{ latency.transcript }} ms · </span>
+        首个操作{{ latency.duration == null ? '执行中' : `耗时 ${latency.duration} ms` }}
+      </p>
       <p v-if="error" class="va-error" role="alert">{{ error }}</p>
 
       <div class="va-lines" aria-live="polite">
@@ -34,6 +39,10 @@
         />
         <button type="submit" class="va-send" :disabled="!draft.trim()">发送</button>
       </form>
+      <div class="va-log-actions">
+        <button type="button" @click="downloadTrace">导出操作日志</button>
+        <button type="button" @click="clearTrace">清空本页日志</button>
+      </div>
     </section>
 
     <button v-else type="button" class="va-fab" @click="open = true">语音操作</button>
@@ -48,7 +57,7 @@ import { useVoiceAgent } from '@/ai/useVoiceAgent'
 const open = ref(false)
 const draft = ref('')
 const router = useRouter()
-const { status, mode, lines, error, micInfo, micHeard, start, stop, sendText } = useVoiceAgent(router)
+const { status, mode, lines, error, micInfo, micHeard, latency, start, stop, sendText, downloadTrace, clearTrace } = useVoiceAgent(router)
 
 const active = computed(() => !['idle', 'error'].includes(status.value))
 const statusText = computed(() => {
@@ -136,6 +145,15 @@ function submitText() {
   word-break: break-all;
 }
 .va-mic.is-silent { color: var(--color-warning, #d97706); }
+.va-log-actions { display: flex; justify-content: space-between; }
+.va-log-actions button {
+  border: 0;
+  padding: 3px 0;
+  background: none;
+  color: var(--color-muted-foreground, #64748b);
+  font-size: 12px;
+  cursor: pointer;
+}
 .va-error {
   margin: 0;
   font-size: 12px;

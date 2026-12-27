@@ -28,4 +28,38 @@ describe('DataTable.vue', () => {
     expect(badge.exists()).toBe(true)
     expect(badge.text()).toBe('已完成')
   })
+
+  it('renders loading, error and empty states as separate states', async () => {
+    const loading = mount(DataTable, {
+      props: {
+        columns: [{ label: 'Name', key: 'name' }],
+        data: [],
+        loading: true,
+      },
+    })
+    expect(loading.findAll('.table-skeleton')).toHaveLength(4)
+
+    const failed = mount(DataTable, {
+      props: {
+        columns: [{ label: 'Name', key: 'name' }],
+        data: [],
+        error: '网络不可用',
+      },
+    })
+    expect(failed.text()).toContain('加载失败')
+    expect(failed.text()).toContain('网络不可用')
+    await failed.get('button').trigger('click')
+    expect(failed.emitted('retry')).toHaveLength(1)
+
+    const empty = mount(DataTable, {
+      props: {
+        columns: [{ label: 'Name', key: 'name' }],
+        data: [],
+        emptyText: '还没有记录',
+        emptyDescription: '完成第一次操作后会显示在这里。',
+      },
+    })
+    expect(empty.text()).toContain('还没有记录')
+    expect(empty.text()).toContain('完成第一次操作后会显示在这里。')
+  })
 })

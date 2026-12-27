@@ -93,10 +93,7 @@ describe('优惠券和会员入口', () => {
     mocks.getUserStatistics.mockResolvedValue({ code: 200, data: {} })
     mocks.getMyMerchant.mockResolvedValue({ code: 200, data: null })
     mocks.getMyKeeperApplication.mockResolvedValue({ code: 200, data: null })
-    mocks.requestGet.mockImplementation(async url => ({
-      code: 200,
-      data: url === '/withdrawals/me' ? [{ id_wsh: 8, amount_wsh: 35, status_wsh: 'completed' }] : null,
-    }))
+    mocks.requestGet.mockResolvedValue({ code: 200, data: null })
     mocks.getCustomerServiceApplications.mockResolvedValue({ code: 200, data: [] })
   })
 
@@ -150,19 +147,14 @@ describe('优惠券和会员入口', () => {
     expect(benefitLinks.map(link => link.props('to'))).toEqual(benefitTos)
   })
 
-  it('钱包锚点提供模拟提现入口，展开记录时才加载本人提现', async () => {
+  it('钱包锚点不再提供提现入口或请求提现记录', async () => {
     const wrapper = mount(Profile, {
       global: { plugins: [createAuthenticatedPinia()], stubs: { RouterLink: RouterLinkStub } },
     })
     await flushPromises()
-    expect(wrapper.get('#wallet').text()).toContain('提现')
+    expect(wrapper.get('#wallet').text()).not.toContain('提现')
+    expect(wrapper.find('details.withdraw-history').exists()).toBe(false)
     expect(mocks.requestGet).not.toHaveBeenCalledWith('/withdrawals/me')
-    const history = wrapper.get('details.withdraw-history')
-    history.element.open = true
-    await history.trigger('toggle')
-    await flushPromises()
-    expect(history.text()).toContain('¥ 35')
-    expect(history.text()).toContain('已完成')
   })
 
   it('订单与收藏在个人中心有主入口（顶部导航已移除）', async () => {

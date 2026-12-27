@@ -22,9 +22,10 @@ describe('useMerchantDetail', () => {
   })
 
   it('starts with loading=false and error=null', () => {
-    const { loading, error, data } = useMerchantDetail(1)
+    const { loading, error, notFound, data } = useMerchantDetail(1)
     expect(loading.value).toBe(false)
     expect(error.value).toBe(null)
+    expect(notFound.value).toBe(false)
     expect(data.value).toBe(null)
   })
 
@@ -83,6 +84,43 @@ describe('useMerchantDetail', () => {
     await composable.retry()
     expect(composable.error.value).toBe(null)
     expect(composable.merchant.value).not.toBe(null)
+  })
+
+  it('separates a missing merchant from a network failure', async () => {
+    MerchantDomain.getFullProfile.mockRejectedValue({ response: { status: 404 } })
+
+    const composable = useMerchantDetail(1)
+    await composable.load()
+
+    expect(composable.loading.value).toBe(false)
+    expect(composable.error.value).toBe(null)
+    expect(composable.notFound.value).toBe(true)
+    expect(composable.data.value).toBe(null)
+  })
+
+  it('ignores an older response when a newer merchant request has started', async () => {
+    let resolveFirst
+    const first = new Promise(resolve => { resolveFirst = resolve })
+    MerchantDomain.getFullProfile
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce({
+        merchant: { ...mockMerchant, id_wsh: 2, name_wsh: '第二家店' },
+        services: [], hours: [], ratings: [],
+        dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+      })
+
+    const composable = useMerchantDetail(1)
+    const oldLoad = composable.load()
+    await composable.load()
+    resolveFirst({
+      merchant: mockMerchant,
+      services: [], hours: [], ratings: [],
+      dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+    })
+    await oldLoad
+
+    expect(composable.merchant.value.name_wsh).toBe('第二家店')
+    expect(composable.loading.value).toBe(false)
   })
 
   // 连 id 都没有就别去发请求了，直接给一句缺参数的提示

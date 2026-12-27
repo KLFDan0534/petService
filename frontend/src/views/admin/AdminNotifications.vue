@@ -24,19 +24,29 @@
       {label:'目标用户',key:'user_name_wsh'},
       {label:'已读状态',key:'read_label_wsh'},
       {label:'发送时间',key:'created_at_wsh'}
-    ]" :data="notifications" />
+    ]"
+      :data="notifications"
+      :loading="loading"
+      :error="errorMessage"
+      @retry="load"
+    />
 
-    <div v-if="total > size" style="display:flex;justify-content:center;margin-top:16px;gap:8px;align-items:center">
-      <button :disabled="currentPage <= 1" @click="changePage(currentPage - 1)" class="btn btn-sm">上一页</button>
-      <span style="padding:6px 12px;font-size:14px">第 {{ currentPage }}/{{ pageCount }} 页 (共 {{ total }} 条)</span>
-      <button :disabled="currentPage >= pageCount" @click="changePage(currentPage + 1)" class="btn btn-sm">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="currentPage"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="通知记录分页"
+      @update:page="load"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { getAdminNotifications } from '@/api/notification'
 import { NotificationTypeMap, ReadStatus, enrichWithStatus } from '@/constants/statusMaps'
 
@@ -45,8 +55,9 @@ const notifications = ref([])
 const currentPage = ref(1)
 const size = ref(20)
 const total = ref(0)
+const loading = ref(false)
+const errorMessage = ref('')
 const filters = reactive({ type_wsh: '', is_read_wsh: '' })
-const pageCount = computed(() => Math.ceil(total.value / size.value) || 1)
 
 // 后端只给类型编码和 0/1 的已读标记，这里翻成中文，表格列直接显示
 function enrich(n) {
@@ -64,18 +75,23 @@ function buildParams() {
 }
 
 async function load() {
+  loading.value = true
+  errorMessage.value = ''
   try {
     const r = await getAdminNotifications(buildParams())
     if (r.code === 200) {
       notifications.value = (r.data.list || []).map(enrich)
       total.value = r.data.total || 0
     }
-  } catch (e) {}
+  } catch (e) {
+    errorMessage.value = e?.message || '通知记录加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 function applyFilters() { currentPage.value = 1; load() }
 function resetFilters() { filters.type_wsh = ''; filters.is_read_wsh = ''; applyFilters() }
-function changePage(page) { currentPage.value = page; load() }
 
 onMounted(load)
 </script>

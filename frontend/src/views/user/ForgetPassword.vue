@@ -1,7 +1,6 @@
 <template>
   <AuthLayout>
     <header class="auth-head">
-      <p class="auth-eyebrow">重置密码</p>
       <h1 class="auth-title">{{ sent ? '重置链接已发送' : '找回密码' }}</h1>
       <p class="auth-lede">
         {{ sent ? '请查收邮件或短信中的重置链接，链接 30 分钟内有效。' : '填写注册时使用的邮箱或手机号，我们会发送一条重置链接。' }}
@@ -17,8 +16,8 @@
       <p class="auth-sent-main">已向 <b class="auth-sent-acc">{{ account }}</b> 发送重置链接。</p>
       <p class="auth-sent-sub">没有收到？请检查垃圾邮件，或稍后再试一次。</p>
       <div class="auth-sent-actions">
-        <router-link to="/login" class="cta cta-outline">返回登录</router-link>
-        <button type="button" class="cta cta-ghost" @click="resetForm">换一个账号</button>
+        <router-link to="/login" class="btn btn-primary">返回登录</router-link>
+        <button type="button" class="btn btn-outline" @click="resetForm">换一个账号</button>
       </div>
     </div>
 
@@ -38,10 +37,7 @@
         <p v-if="error" class="auth-error">{{ error }}</p>
       </div>
 
-      <button type="submit" class="cta cta-dark cta-lg" :disabled="loading">
-        {{ loading ? '发送中…' : '发送重置链接' }}
-        <span class="cta-arrow" aria-hidden="true">→</span>
-      </button>
+      <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">{{ loading ? '发送中…' : '发送重置链接' }}</button>
     </form>
 
     <!-- footer -->
@@ -71,6 +67,7 @@ function resetForm() {
 }
 
 async function handleReset() {
+  if (loading.value) return
   error.value = ''
   formError.value = ''
   if (!account.value.trim()) {
@@ -96,22 +93,27 @@ async function handleReset() {
 
 <style scoped src="@/assets/css/auth.css"></style>
 <style scoped>
-.cta-outline { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-.cta-outline:hover { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
-.cta-ghost { background: transparent; color: var(--ref-ink-soft); }
-.cta-ghost:hover { color: var(--ref-brand); background: transparent; }
 .auth-sent {
-  margin-top: 30px; padding: 32px 26px;
-  border: 1px solid var(--ref-line); border-radius: var(--r-card);
-  background: var(--ref-surface); text-align: center;
+  margin-top: var(--space-6);
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
 }
 .auth-sent-icon {
-  display: flex; align-items: center; justify-content: center;
-  width: 48px; height: var(--control-height-lg); margin: 0 auto; border-radius: 50%;
-  background: var(--ref-sand); color: var(--ref-brand); font-size: 18px;
+  display: grid;
+  width: var(--space-12);
+  height: var(--space-12);
+  margin-inline: auto;
+  place-items: center;
+  color: var(--ref-brand);
+  background: var(--ref-sand);
+  border-radius: var(--radius-full);
+  font-size: var(--text-lg);
 }
-.auth-sent-main { margin: 20px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--ref-ink-soft); }
-.auth-sent-acc { color: var(--ref-ink); font-weight: 500; word-break: break-all; }
-.auth-sent-sub { margin: 8px 0 0; font-size: 11px; line-height: 1.7; color: var(--ref-muted); }
-.auth-sent-actions { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.auth-sent-main { margin-top: var(--space-5); color: var(--ref-ink-soft); line-height: var(--leading-relaxed); }
+.auth-sent-acc { color: var(--ref-ink); font-weight: 700; overflow-wrap: anywhere; }
+.auth-sent-sub { margin-top: var(--space-2); color: var(--ref-muted); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
+.auth-sent-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
 </style>

@@ -5,7 +5,7 @@
         <h2>交易记录</h2>
         <p>查看全平台资金流水，可按类型筛选充值记录、余额调整记录。</p>
       </div>
-      <button class="btn btn-outline btn-sm" type="button" @click="load">刷新</button>
+      <button class="btn btn-outline btn-sm" type="button" :disabled="loading" @click="load">刷新</button>
     </section>
 
     <section class="filter-bar">
@@ -19,23 +19,21 @@
       >{{ opt.label }}</button>
     </section>
 
-    <DataTable :columns="columns" :data="transactions">
+    <DataTable :columns="columns" :data="transactions" :loading="loading">
       <template #default="{ row }">
         <span class="tag" :class="typeTagClass(row.type_wsh)">{{ typeLabel(row.type_wsh) }}</span>
       </template>
     </DataTable>
 
-    <div class="pager-bar">
-      <div class="pager-size">
-        <span>每页</span>
-        <select v-model.number="size" :disabled="loading" @change="changeSize">
-          <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} 条</option>
-        </select>
-      </div>
-      <span class="pager-info">共 {{ total }} 条 · 第 {{ page }} / {{ pages || 1 }} 页</span>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || page <= 1" @click="goPage(page - 1)">上一页</button>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || pages === 0 || page >= pages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="交易记录分页"
+      @update:page="load"
+    />
   </div>
 </template>
 
@@ -43,6 +41,7 @@
 import { ref, onMounted } from 'vue'
 import { getTransactionsPage } from '@/api/wallet'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { TransactionStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 const transactions = ref([])
@@ -51,9 +50,7 @@ const type = ref('')
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
 const loading = ref(false)
-const pageSizes = [20, 50, 100]
 const filters = [
   { value: '', label: '全部' },
   { value: 'recharge', label: '充值记录' },
@@ -99,19 +96,6 @@ async function setType(t) {
   await load()
 }
 
-// 切换每页条数同样回第一页
-async function changeSize() {
-  page.value = 1
-  await load()
-}
-
-async function goPage(target) {
-  if (target < 1 || target === page.value) return
-  if (pages.value && target > pages.value) return
-  page.value = target
-  await load()
-}
-
 // 选"全部"时类型传 undefined，让后端别加这个筛选条件
 async function load() {
   loading.value = true
@@ -126,7 +110,6 @@ async function load() {
       transactions.value = (Array.isArray(data.list) ? data.list : [])
         .map(t => enrichWithStatus(t, 'status_wsh', TransactionStatus))
       total.value = data.total || 0
-      pages.value = data.pages || 0
       if (data.page) page.value = data.page
     }
   } catch (e) {
@@ -138,26 +121,6 @@ async function load() {
 </script>
 
 <style scoped>
-.pager-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
-.pager-size {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-}
-.pager-size select {
-  width: auto;
-  min-width: 84px;
-}
 .toolbar-card {
   display: flex;
   justify-content: space-between;

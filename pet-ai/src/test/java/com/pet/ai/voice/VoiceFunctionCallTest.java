@@ -208,16 +208,34 @@ class VoiceFunctionCallTest {
     }
 
     @Test
+    void cancelledRequestIgnoresDuplicateAndLateBrowserResponse() throws Exception {
+        FakeSocket fake = new FakeSocket();
+        RecordingListener listener = new RecordingListener();
+        DeepgramBridge bridge = new DeepgramBridge("test-key", "wss://invalid", listener, 2000);
+        attachUpstream(bridge, fake.proxy);
+        String request = "{\"type\":\"FunctionCallRequest\",\"functions\":[{\"id\":\"f4\",\"name\":\"ui_click\"}]}";
+        handleUpstreamText(bridge, request);
+        handleUpstreamText(bridge, request);
+        assertEquals(1, listener.uiCommands.size());
+        handleUpstreamText(bridge, "{\"type\":\"FunctionCallCancelled\",\"id\":\"f4\"}");
+        bridge.completeFunction("f4", "迟到的结果");
+        assertTrue(fake.texts.isEmpty());
+        bridge.close();
+    }
+
+    @Test
     void unansweredFunctionGetsTimeoutReplyOnlyOnce() throws Exception {
         FakeSocket fake = new FakeSocket();
         RecordingListener listener = new RecordingListener();
         DeepgramBridge bridge = new DeepgramBridge("test-key", "wss://invalid", listener, 120);
         attachUpstream(bridge, fake.proxy);
 
-        handleUpstreamText(bridge, "{\"type\":\"FunctionCallRequest\",\"functions\":[{\"id\":\"f3\",\"name\":\"ui_list_elements\",\"arguments\":\"{}\"}]}");
+        handleUpstreamText(bridge, "{\"type\":\"FunctionCallRequest\",\"functions\":[{\"id\":\"f3\",\"name\":\"ui_snapshot\",\"arguments\":\"{}\"}]}");
         waitUntil(() -> fake.texts.stream().anyMatch(text -> text.contains("\"id\":\"f3\"")), 2000);
         String timeoutReply = fake.texts.stream().filter(text -> text.contains("\"id\":\"f3\"")).findFirst().orElseThrow();
         assertTrue(timeoutReply.contains("超时"));
+        assertTrue(timeoutReply.contains("结果未知"));
+        assertTrue(timeoutReply.contains("禁止重复提交"));
 
         int before = fake.texts.size();
         bridge.completeFunction("f3", "迟到的结果");
@@ -274,9 +292,10 @@ class VoiceFunctionCallTest {
         String json = fake.texts.get(0);
         assertTrue(json.contains("\"type\":\"UpdateThink\""), "上下文要发 UpdateThink：" + json);
         assertTrue(json.contains("当前页面：/membership「会员中心」"), "上下文要进 prompt");
-        assertTrue(json.contains("\"name\":\"ui_list_elements\"") && json.contains("\"name\":\"ui_context\"")
+        assertTrue(json.contains("\"name\":\"ui_snapshot\"") && json.contains("\"name\":\"ui_find\"")
                 && json.contains("\"name\":\"ui_click\""), "UpdateThink 替换 Think 配置时必须带上全部函数");
-        assertTrue(json.contains("\"defer_until_eot\":true"), "函数仍要等用户说完再执行");
+        assertTrue(json.contains("\"defer_until_eot\":false"), "只读观测函数不等 EOT");
+        assertTrue(json.contains("\"defer_until_eot\":true"), "写操作函数仍要等用户说完再执行");
         Thread.sleep(80);
         assertEquals(1, fake.texts.size(), "空白上下文不发送");
         bridge.close();

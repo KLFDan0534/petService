@@ -978,11 +978,6 @@ onUnmounted(() => {
 .db {
   --paper: #17130f;
   --cream-fixed: #f5efe7;
-  --r-tag: 3px;
-  --r-btn: 10px;
-  --r-card: 14px;
-  --r-panel: 20px;
-  --r-frame: 26px;
   font-family: 'Inter', 'Noto Serif SC', system-ui, sans-serif;
   color: var(--ref-ink);
   background: var(--ref-canvas);
@@ -1091,7 +1086,7 @@ onUnmounted(() => {
   padding: 0 24px;
   font-size: 14px;
   font-weight: 500;
-  border-radius: var(--r-btn);
+  border-radius: var(--radius-control);
   letter-spacing: -0.01em;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
@@ -1239,7 +1234,7 @@ onUnmounted(() => {
 }
 .hero-main-img {
   overflow: hidden;
-  border-radius: var(--r-frame);
+  border-radius: var(--radius-hero);
   background: var(--ref-sand);
   cursor: default;
 }
@@ -1265,7 +1260,7 @@ onUnmounted(() => {
   margin: 0 16px;
   padding: 12px 16px;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--r-panel);
+  border-radius: var(--radius-panel);
   background: rgba(23, 19, 15, 0.78);
   backdrop-filter: blur(8px);
 }
@@ -1309,7 +1304,7 @@ onUnmounted(() => {
   left: -40px;
   width: 160px;
   overflow: hidden;
-  border-radius: var(--r-panel);
+  border-radius: var(--radius-panel);
   border: 5px solid var(--ref-canvas);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
@@ -1324,9 +1319,9 @@ onUnmounted(() => {
   gap: 24px;
   margin-top: 48px;
 }
-.sk-featured { height: 26rem; background: var(--ref-sand); border-radius: var(--r-card); }
+.sk-featured { height: 26rem; background: var(--ref-sand); border-radius: var(--radius-card); }
 .sk-stack { display: flex; flex-direction: column; gap: 12px; }
-.sk-row { height: 6rem; background: var(--ref-sand); border-radius: var(--r-card); }
+.sk-row { height: 6rem; background: var(--ref-sand); border-radius: var(--radius-card); }
 
 .svc-layout {
   display: grid;
@@ -1339,7 +1334,7 @@ onUnmounted(() => {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--ref-line);
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   background: var(--ref-surface);
   box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.1);
 }
@@ -1349,7 +1344,7 @@ onUnmounted(() => {
   height: 100%;
   overflow: hidden;
   border: 1px solid var(--ref-line);
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   background: var(--ref-surface);
   box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.1);
   transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.2s, border-color 0.2s;
@@ -1392,7 +1387,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: var(--r-tag);
+  border-radius: var(--radius-inline);
   background: rgba(23, 19, 15, 0.8);
   backdrop-filter: blur(4px);
   font-size: 11px;
@@ -1610,7 +1605,7 @@ onUnmounted(() => {
 .gb-tile {
   position: relative;
   overflow: hidden;
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   background: var(--ref-sand);
   will-change: transform;
 }
@@ -1633,7 +1628,7 @@ onUnmounted(() => {
   bottom: 12px;
   left: 12px;
   padding: 6px 10px;
-  border-radius: var(--r-tag);
+  border-radius: var(--radius-inline);
   background: rgba(23, 19, 15, 0.76);
   backdrop-filter: blur(4px);
   font-size: 12px;
@@ -1713,7 +1708,7 @@ onUnmounted(() => {
   font-size: 11px;
   padding: 5px 10px;
   border: 1px solid var(--ref-line);
-  border-radius: var(--r-tag);
+  border-radius: var(--radius-inline);
   background: var(--ref-surface);
   color: var(--ref-ink-soft);
   font-variant-numeric: tabular-nums;
@@ -1758,12 +1753,12 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
 }
-.keeper-card { border-radius: var(--r-card); overflow: hidden; }
+.keeper-card { border-radius: var(--radius-card); overflow: hidden; }
 .kc-img {
   position: relative;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   background: var(--ref-sand);
 }
 .kc-img :deep(.media-image) {
@@ -1777,7 +1772,7 @@ onUnmounted(() => {
   bottom: 12px;
   left: 12px;
   padding: 6px 10px;
-  border-radius: var(--r-tag);
+  border-radius: var(--radius-inline);
   background: rgba(23, 19, 15, 0.72);
   backdrop-filter: blur(4px);
   transition: opacity 0.2s;
@@ -1939,9 +1934,9 @@ onUnmounted(() => {
   gap: 24px;
   margin-top: 48px;
 }
-.sk-card-lg { height: 280px; background: var(--ref-sand); border-radius: var(--r-card); }
+.sk-card-lg { height: 280px; background: var(--ref-sand); border-radius: var(--radius-card); }
 .testi-stack { display: flex; flex-direction: column; gap: 16px; }
-.sk-card-sm { flex: 1; min-height: 130px; background: var(--ref-sand); border-radius: var(--r-card); }
+.sk-card-sm { flex: 1; min-height: 130px; background: var(--ref-sand); border-radius: var(--radius-card); }
 
 .testi-layout {
   display: grid;
@@ -1956,7 +1951,7 @@ onUnmounted(() => {
   justify-content: space-between;
   background: var(--ref-surface);
   border: 1px solid var(--ref-line);
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   box-shadow: 0 2px 4px -2px rgba(13, 33, 26, 0.1);
 }
 .testi-featured { padding: 28px 36px 28px; }
@@ -2037,7 +2032,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   overflow: hidden;
-  border-radius: var(--r-frame);
+  border-radius: var(--radius-hero);
   background: var(--paper);
 }
 .booking-form-side { padding: 48px; }
@@ -2165,7 +2160,7 @@ onUnmounted(() => {
   margin-top: 48px;
   padding: 64px;
   border: 1px dashed var(--ref-line);
-  border-radius: var(--r-card);
+  border-radius: var(--radius-card);
   background: var(--ref-surface);
   text-align: center;
   font-size: 14px;

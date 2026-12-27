@@ -55,3 +55,21 @@ it('没有照护师时只显示服务评价', async () => {
   await submit(w)
   expect(w.emitted('close')).toHaveLength(1)
 })
+
+it('同时有服务和照护师时，不会只评一项就静默关闭', async () => {
+  const w = await open()
+  const rows = w.findAll('.review-row')
+
+  await rows[0].get('.star').trigger('click')
+  await submit(w)
+
+  expect(createRating).not.toHaveBeenCalled()
+  expect(w.emitted('close')).toBeUndefined()
+  expect(w.text()).toContain('请先为照护师打星')
+
+  await rows[1].get('.star').trigger('click')
+  await submit(w)
+
+  expect(createRating).toHaveBeenCalledTimes(2)
+  expect(w.emitted('close')).toHaveLength(1)
+})

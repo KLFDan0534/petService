@@ -41,7 +41,7 @@ describe('PopupNotice.vue', () => {
     expect(wrapper.text()).not.toContain('Notification only')
 
     // 点“我知道了”后要把这条记进本地，关掉之后下一条公告才会接着弹出来
-    await wrapper.find('.popup-footer button').trigger('click')
+    await wrapper.find('.app-dialog__footer button').trigger('click')
     await flushPromises()
 
     expect(localStorage.getItem('notice_read_public_1')).toBe('1')
@@ -62,11 +62,11 @@ describe('PopupNotice.vue', () => {
     expect(getActiveNotices).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Private popup')
 
-    await wrapper.find('.popup-close').trigger('click')
+    await wrapper.find('.app-dialog__close').trigger('click')
     await flushPromises()
 
     expect(dismissPopup).toHaveBeenCalledWith(9)
-    expect(wrapper.find('.popup-card').exists()).toBe(false)
+    expect(wrapper.find('.app-dialog').exists()).toBe(false)
   })
 })
 

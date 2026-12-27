@@ -1,263 +1,260 @@
 <template>
-  <div class="ms-page">
-    <div class="ms-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="ms-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="ms-crumb-link">首页</router-link>
-        <span class="ms-crumb-sep" aria-hidden="true">›</span>
-        <router-link to="/profile" class="ms-crumb-link">个人中心</router-link>
-        <span class="ms-crumb-sep" aria-hidden="true">›</span>
-        <span class="ms-crumb-here">会员中心</span>
-      </nav>
+  <div class="page-shell membership-page">
+    <PageHeader
+      title="会员中心"
+      description="每次开通或续费成功后，赠券会发到「我的优惠券」。会员到期后不会自动续费。"
+    >
+      <button type="button" class="btn btn-outline" @click="scrollTo('ms-orders')">
+        会员订单
+        <span v-if="pendingOrders.length" class="badge badge-warning">{{ pendingOrders.length }}</span>
+      </button>
+    </PageHeader>
 
-      <!-- ═══ Hero ═══ -->
-      <header class="ms-head">
-        <div class="ms-head-copy">
-          <div class="ms-eyebrow" aria-hidden="true">
-            <span class="ms-eyebrow-line" />
-            <span>会员</span>
-          </div>
-          <h1 class="ms-title">会员中心</h1>
-          <p class="ms-sub">每次开通或续费成功后，满减券一次发到「我的优惠券」。每笔订单限用一张。</p>
-        </div>
-        <button type="button" class="ms-ghost-btn" @click="scrollTo('ms-orders')">
-          会员订单<span v-if="pendingOrders.length" class="ms-ghost-count tabular">· {{ pendingOrders.length }}</span>
-        </button>
-      </header>
-
-      <!-- ═══ Facts ═══ -->
-      <dl class="ms-facts" aria-label="会员概览">
-        <div v-for="fact in facts" :key="fact.key" class="ms-fact" data-reveal :style="{ transitionDelay: `${fact.delay}ms` }">
-          <dd><RollingNumber :value="fact.value" /></dd>
-          <dt>{{ fact.label }}</dt>
-        </div>
-      </dl>
-
-      <!-- ═══ 01 · 会员状态 ═══ -->
-      <section class="ms-section" aria-label="会员状态">
-        <header class="ms-sec-head" data-reveal>
-          <div class="ms-head-copy">
-            <p class="ms-eyebrow ms-sec-eyebrow">
-              <span class="ms-idx">01</span>
-              <span class="ms-line" aria-hidden="true" />
-              <span>当前方案</span>
-            </p>
-            <h2 class="ms-sec-title">会员状态</h2>
-            <p class="ms-sec-desc">会员到期后不会自动续费，需要时再手动开通。</p>
-          </div>
-        </header>
-
-        <div v-if="loading" class="ms-duo">
-          <div class="ms-skeleton ms-skeleton-card" />
-          <div class="ms-skeleton ms-skeleton-card" />
-        </div>
-
-        <div v-else class="ms-duo">
-          <MemberIdentityCard
-            class="ms-identity"
-            :membership="membership"
-            :plan="currentPlan"
-            :preview="previewPlan"
-            :sweep="sweep"
-            data-reveal
-            @browse="scrollTo('ms-plans')"
-            @open-preview="previewPlan && openPlan(previewPlan)"
-            @clear-preview="selectedId = currentPlan?.id_wsh ?? null"
-          />
-
-          <!-- 有效期面板：把后端返回的起止时间换算成「还剩多少天」，缺失就不画进度 -->
-          <div class="ms-validity" data-reveal :style="{ transitionDelay: '80ms' }">
-            <div>
-              <p class="ms-validity-kicker">Validity</p>
-              <h3 class="ms-validity-title">
-                {{ active ? `${currentPlan?.name_wsh || membership.plan_name_wsh || '会员'}有效期` : '暂无生效中的会员' }}
-              </h3>
-
-              <template v-if="active">
-                <p class="ms-validity-days">
-                  <RollingNumber :value="String(validity.remainingDays ?? '—')" class="ms-validity-num" />
-                  <span class="ms-validity-unit">天剩余</span>
-                </p>
-                <div v-if="usedPercent !== null" class="ms-progress-wrap">
-                  <div
-                    class="ms-progress"
-                    role="progressbar"
-                    :aria-valuenow="usedPercent"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-label="本期会员已使用比例"
-                  >
-                    <span class="ms-progress-fill" :style="{ width: `${usedPercent}%` }" />
-                  </div>
-                  <p class="ms-progress-note tabular">
-                    已使用 {{ validity.usedDays ?? 0 }} / {{ validity.totalDays ?? 0 }} 天（{{ usedPercent }}%）
-                  </p>
-                </div>
-                <p v-else class="ms-validity-note">起止时间不完整，暂不显示进度。</p>
-              </template>
-              <p v-else class="ms-validity-note">
-                开通后这里会显示本期剩余天数与起止日期。到期后不自动扣费。
-              </p>
-            </div>
-
-            <dl class="ms-validity-dates">
-              <div>
-                <dt>开通日期</dt>
-                <dd class="tabular">{{ active ? validity.startedAt || '—' : '—' }}</dd>
-              </div>
-              <div>
-                <dt>到期日期</dt>
-                <dd class="tabular">{{ active ? validity.expiresAt || '—' : '—' }}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </section>
-
-      <!-- ═══ 02 · 选择套餐 ═══ -->
-      <section id="ms-plans" class="ms-section" aria-label="选择套餐">
-        <header class="ms-sec-head" data-reveal>
-          <div class="ms-head-copy">
-            <p class="ms-eyebrow ms-sec-eyebrow">
-              <span class="ms-idx">02</span>
-              <span class="ms-line" aria-hidden="true" />
-              <span>方案</span>
-            </p>
-            <h2 class="ms-sec-title">选择套餐</h2>
-            <p class="ms-sec-desc">赠券自支付日起最长有效 30 天，实际到期时间以券面为准。</p>
-          </div>
-          <span class="ms-sec-tag">{{ loading ? '--' : plans.length }} 个可选套餐</span>
-        </header>
-
-        <div v-if="loading" class="ms-plans" :style="planGridStyle">
-          <div v-for="i in 3" :key="i" class="ms-skeleton ms-skeleton-plan" />
-        </div>
-
-        <div v-else-if="!plans.length" class="ms-empty">
-          <p class="ms-empty-title">暂无可开通的套餐</p>
-          <p class="ms-empty-desc">会员套餐正在调整，稍后再来看看。</p>
-          <router-link to="/services" class="ms-cta ms-cta-primary">浏览照护服务</router-link>
-        </div>
-
-        <template v-else>
-          <div class="ms-plans" :style="planGridStyle" role="radiogroup" aria-label="会员套餐">
-            <MemberPlanCard
-              v-for="(plan, index) in orderedPlans"
-              :key="plan.id_wsh"
-              :plan="plan"
-              :featured="plan.id_wsh === featuredId"
-              :current="currentPlan"
-              :selected="selectedId === plan.id_wsh"
-              :has-pending="pendingPlanIds.includes(plan.id_wsh)"
-              :busy="submittingPlanId === plan.id_wsh"
-              :style="{ transitionDelay: `${index * 60}ms` }"
-              data-reveal
-              @select="selectedId = plan.id_wsh"
-              @open="openPlan(plan)"
-            />
-          </div>
-
-          <!-- 横向对比：同一组字段，省得来回对照三张卡 -->
-          <div class="ms-compare-wrap" data-reveal>
-            <table class="ms-compare">
-              <caption class="ms-compare-cap">套餐对比</caption>
-              <thead>
-                <tr>
-                  <th scope="col">项目</th>
-                  <th
-                    v-for="plan in orderedPlans"
-                    :key="plan.id_wsh"
-                    scope="col"
-                    :class="{ 'is-selected': selectedId === plan.id_wsh }"
-                  >
-                    <button type="button" class="ms-compare-pick" @click="selectedId = plan.id_wsh">
-                      {{ plan.name_wsh }}
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">价格</th>
-                  <td v-for="plan in orderedPlans" :key="plan.id_wsh" class="tabular" :class="{ 'is-selected': selectedId === plan.id_wsh }">
-                    {{ money(plan.price_wsh) }}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">有效期</th>
-                  <td v-for="plan in orderedPlans" :key="plan.id_wsh" class="tabular" :class="{ 'is-selected': selectedId === plan.id_wsh }">
-                    {{ plan.duration_days_wsh ?? '—' }} 天
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">日均</th>
-                  <td v-for="plan in orderedPlans" :key="plan.id_wsh" class="tabular" :class="{ 'is-selected': selectedId === plan.id_wsh }">
-                    {{ perDayText(plan) }}
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">每次赠券</th>
-                  <td v-for="plan in orderedPlans" :key="plan.id_wsh" :class="{ 'is-selected': selectedId === plan.id_wsh }">
-                    {{ extrasText(plan) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </template>
-      </section>
-
-      <!-- ═══ 03 · 会员订单 ═══ -->
-      <section id="ms-orders" class="ms-section" aria-label="会员订单">
-        <header class="ms-sec-head" data-reveal>
-          <div class="ms-head-copy">
-            <p class="ms-eyebrow ms-sec-eyebrow">
-              <span class="ms-idx">03</span>
-              <span class="ms-line" aria-hidden="true" />
-              <span>订单</span>
-            </p>
-            <h2 class="ms-sec-title">会员订单</h2>
-            <p class="ms-sec-desc">未完成支付的订单会保留在这里，可以继续支付或取消。</p>
-          </div>
-        </header>
-
-        <div class="ms-order-grid">
-          <div class="ms-pending" data-reveal>
-            <h3 class="ms-pending-title">待支付</h3>
-            <template v-if="pendingOrders.length">
-              <div v-for="order in pendingOrders" :key="order.order_no_wsh" class="ms-pending-item">
-                <p class="ms-pending-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }} 尚未完成支付</p>
-                <p class="ms-pending-amount tabular"><span class="ms-yen">¥</span>{{ amountText(order.amount_wsh) }}</p>
-                <p class="ms-pending-meta tabular">{{ order.order_no_wsh }} · {{ fmtDateTime(order.created_at_wsh) }}</p>
-                <div class="ms-pending-actions">
-                  <button type="button" class="ms-cta ms-cta-primary" @click="openPending(order)">余额支付</button>
-                  <button type="button" class="ms-cta ms-cta-danger" :disabled="cancellingOrderNo === order.order_no_wsh" @click="cancelOrder(order)">
-                    {{ cancellingOrderNo === order.order_no_wsh ? '取消中…' : '取消订单' }}
-                  </button>
-                </div>
-              </div>
-            </template>
-            <p v-else class="ms-pending-empty">没有待支付的会员订单。支付完成后会员立即生效。</p>
-          </div>
-
-          <div class="ms-history" data-reveal :style="{ transitionDelay: '80ms' }">
-            <h3 class="ms-pending-title">历史订单</h3>
-            <ul v-if="historyOrders.length" class="ms-history-list">
-              <li v-for="order in historyOrders" :key="order.order_no_wsh">
-                <span class="ms-history-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }}</span>
-                <span class="ms-history-meta tabular">{{ fmtDateTime(order.paid_at_wsh || order.created_at_wsh) }}</span>
-                <span class="ms-history-amount tabular">{{ money(order.amount_wsh) }}</span>
-                <span class="ms-history-status" :class="`is-${order.status_wsh}`">{{ orderStatusText(order.status_wsh) }}</span>
-              </li>
-            </ul>
-            <p v-else class="ms-pending-empty">还没有会员订单。</p>
-          </div>
-        </div>
-      </section>
-
+    <div class="stat-grid membership-stats" aria-label="会员概览">
+      <div v-for="fact in facts" :key="fact.key" class="stat-card">
+        <p class="stat-value"><RollingNumber :value="fact.value" /></p>
+        <p class="stat-label">{{ fact.label }}</p>
+      </div>
     </div>
 
-    <!-- ═══ 开通弹层：确认 → 处理中 → 成功 ═══ -->
+    <div v-if="loadError" class="inline-alert" role="alert">
+      <span>{{ loadError }}</span>
+      <button type="button" class="btn btn-sm btn-outline" :disabled="loading" @click="loadAll">重试</button>
+    </div>
+
+    <section class="membership-section" aria-labelledby="membership-status-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="membership-status-title">会员状态</h2>
+          <p>会员到期后需要时再手动开通。</p>
+        </div>
+      </div>
+
+      <div v-if="loading" class="loading" role="status">
+        <LoadingSpinner />
+        <span>正在加载会员信息</span>
+      </div>
+
+      <div v-else class="membership-overview">
+        <MemberIdentityCard
+          class="ms-identity"
+          :membership="membership"
+          :plan="currentPlan"
+          :preview="previewPlan"
+          :sweep="sweep"
+          @browse="scrollTo('ms-plans')"
+          @open-preview="previewPlan && openPlan(previewPlan)"
+          @clear-preview="selectedId = currentPlan?.id_wsh ?? null"
+        />
+
+        <div class="card ms-validity">
+          <div>
+            <p class="validity-kicker">有效期</p>
+            <h3 class="validity-title">
+              {{ active ? `${currentPlan?.name_wsh || membership.plan_name_wsh || '会员'}有效期` : '暂无生效中的会员' }}
+            </h3>
+
+            <template v-if="active">
+              <p class="validity-days">
+                <RollingNumber :value="String(validity.remainingDays ?? '—')" class="validity-number" />
+                <span>天剩余</span>
+              </p>
+              <div v-if="usedPercent !== null" class="progress-wrap">
+                <div
+                  class="progress"
+                  role="progressbar"
+                  :aria-valuenow="usedPercent"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-label="本期会员已使用比例"
+                >
+                  <span class="progress-fill" :style="{ width: `${usedPercent}%` }" />
+                </div>
+                <p class="progress-note">
+                  已使用 {{ validity.usedDays ?? 0 }} / {{ validity.totalDays ?? 0 }} 天（{{ usedPercent }}%）
+                </p>
+              </div>
+              <p v-else class="validity-note">起止时间不完整，暂不显示进度。</p>
+            </template>
+            <p v-else class="validity-note">
+              开通后这里会显示本期剩余天数与起止日期。到期后不自动扣费。
+            </p>
+          </div>
+
+          <dl class="validity-dates">
+            <div>
+              <dt>开通日期</dt>
+              <dd>{{ active ? validity.startedAt || '—' : '—' }}</dd>
+            </div>
+            <div>
+              <dt>到期日期</dt>
+              <dd>{{ active ? validity.expiresAt || '—' : '—' }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="ms-plans" class="membership-section" aria-labelledby="membership-plans-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="membership-plans-title">选择套餐</h2>
+          <p>赠券自支付日起最长有效 30 天，实际到期时间以券面为准。</p>
+        </div>
+        <span class="badge">{{ loading ? '--' : plans.length }} 个套餐</span>
+      </div>
+
+      <div v-if="loading" class="loading" role="status">
+        <LoadingSpinner />
+        <span>正在加载会员套餐</span>
+      </div>
+
+      <EmptyState
+        v-else-if="!plans.length"
+        icon="会"
+        title="暂无可开通的套餐"
+        description="会员套餐正在调整，稍后再来看看。"
+      >
+        <router-link to="/services" class="btn btn-primary">浏览照护服务</router-link>
+      </EmptyState>
+
+      <template v-else>
+        <div class="ms-plans" :style="planGridStyle" role="radiogroup" aria-label="会员套餐">
+          <MemberPlanCard
+            v-for="plan in orderedPlans"
+            :key="plan.id_wsh"
+            :plan="plan"
+            :featured="plan.id_wsh === featuredId"
+            :current="currentPlan"
+            :selected="selectedId === plan.id_wsh"
+            :has-pending="pendingPlanIds.includes(plan.id_wsh)"
+            :busy="submittingPlanId === plan.id_wsh"
+            @select="selectedId = plan.id_wsh"
+            @open="openPlan(plan)"
+          />
+        </div>
+
+        <div class="compare-wrap">
+          <table class="compare-table">
+            <caption>套餐对比</caption>
+            <thead>
+              <tr>
+                <th scope="col">项目</th>
+                <th
+                  v-for="plan in orderedPlans"
+                  :key="plan.id_wsh"
+                  scope="col"
+                  :class="{ 'is-selected': selectedId === plan.id_wsh }"
+                >
+                  <button type="button" class="compare-pick" @click="selectedId = plan.id_wsh">
+                    {{ plan.name_wsh }}
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">价格</th>
+                <td
+                  v-for="plan in orderedPlans"
+                  :key="plan.id_wsh"
+                  :class="{ 'is-selected': selectedId === plan.id_wsh }"
+                >
+                  ¥{{ money(plan.price_wsh) }}
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">有效期</th>
+                <td
+                  v-for="plan in orderedPlans"
+                  :key="plan.id_wsh"
+                  :class="{ 'is-selected': selectedId === plan.id_wsh }"
+                >
+                  {{ plan.duration_days_wsh ?? '—' }} 天
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">日均</th>
+                <td
+                  v-for="plan in orderedPlans"
+                  :key="plan.id_wsh"
+                  :class="{ 'is-selected': selectedId === plan.id_wsh }"
+                >
+                  {{ perDayText(plan) }}
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">每次赠券</th>
+                <td
+                  v-for="plan in orderedPlans"
+                  :key="plan.id_wsh"
+                  :class="{ 'is-selected': selectedId === plan.id_wsh }"
+                >
+                  {{ extrasText(plan) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </section>
+
+    <section id="ms-orders" class="membership-section" aria-labelledby="membership-orders-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="membership-orders-title">会员订单</h2>
+          <p>未完成支付的订单会保留在这里，可以继续支付或取消。</p>
+        </div>
+      </div>
+
+      <div class="order-grid">
+        <div class="card order-panel">
+          <h3>待支付</h3>
+          <template v-if="pendingOrders.length">
+            <div v-for="order in pendingOrders" :key="order.order_no_wsh" class="pending-item">
+              <p class="pending-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }} 尚未完成支付</p>
+              <p class="pending-amount"><span>¥</span>{{ amountText(order.amount_wsh) }}</p>
+              <p class="pending-meta">{{ order.order_no_wsh }} · {{ fmtDateTime(order.created_at_wsh) }}</p>
+              <div class="ms-pending-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  :disabled="Boolean(cancellingOrderNo)"
+                  @click="openPending(order)"
+                >
+                  余额支付
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  :disabled="cancellingOrderNo === order.order_no_wsh"
+                  @click="cancelOrder(order)"
+                >
+                  {{ cancellingOrderNo === order.order_no_wsh ? '取消中…' : '取消订单' }}
+                </button>
+              </div>
+            </div>
+          </template>
+          <p v-else class="order-empty">没有待支付的会员订单。支付完成后会员立即生效。</p>
+        </div>
+
+        <div class="card order-panel">
+          <h3>历史订单</h3>
+          <ul v-if="historyOrders.length" class="history-list">
+            <li v-for="order in historyOrders" :key="order.order_no_wsh">
+              <span class="history-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }}</span>
+              <span class="history-date">{{ fmtDateTime(order.paid_at_wsh || order.created_at_wsh) }}</span>
+              <span class="history-amount">¥{{ money(order.amount_wsh) }}</span>
+              <span :class="['badge', orderStatusBadge(order.status_wsh)]">
+                {{ orderStatusText(order.status_wsh) }}
+              </span>
+            </li>
+          </ul>
+          <p v-else class="order-empty">还没有会员订单。</p>
+        </div>
+      </div>
+    </section>
+
     <AppDialog
       :visible="dialogOpen"
       :title="dialogStage === 'done' ? (isRenewing ? '续费成功' : '开通成功') : `${isRenewing ? '续费' : '开通'}${dialogPlan?.name_wsh || '会员'}`"
@@ -265,24 +262,24 @@
       size="md"
       @close="closeDialog"
     >
-      <div v-if="dialogPlan" class="ms-dialog">
-        <div class="ms-dialog-head" :style="dialogTierStyle">
+      <div v-if="dialogPlan" class="dialog-content">
+        <div class="dialog-tier" :style="dialogTierStyle">
           <TierEmblem :tier="dialogTier" :size="40" :heartbeat="dialogStage === 'done'" ring />
-          <div class="ms-dialog-head-copy">
-            <p class="ms-dialog-kicker">{{ dialogTier.en }} · {{ dialogTier.lv }}</p>
-            <p class="ms-dialog-name">{{ dialogPlan.name_wsh }}</p>
-            <p class="ms-dialog-tagline">{{ dialogTier.tagline }}</p>
+          <div>
+            <p class="dialog-kicker">{{ dialogTier.en }} · {{ dialogTier.lv }}</p>
+            <p class="dialog-name">{{ dialogPlan.name_wsh }}</p>
+            <p class="dialog-tagline">{{ dialogTier.tagline }}</p>
           </div>
         </div>
 
-        <dl class="ms-dialog-facts">
+        <dl class="dialog-facts">
           <div>
             <dt>应付金额</dt>
-            <dd class="tabular">{{ money(dialogPlan.price_wsh) }}</dd>
+            <dd>¥{{ money(dialogPlan.price_wsh) }}</dd>
           </div>
           <div>
             <dt>有效期</dt>
-            <dd class="tabular">{{ dialogPlan.duration_days_wsh ?? '—' }} 天</dd>
+            <dd>{{ dialogPlan.duration_days_wsh ?? '—' }} 天</dd>
           </div>
           <div>
             <dt>本次赠券</dt>
@@ -294,47 +291,61 @@
           </div>
         </dl>
 
-        <label v-if="dialogStage !== 'done'">支付密码
-          <input v-model="paymentPassword" class="form-control" type="password" inputmode="numeric" maxlength="6"
-            autocomplete="off" placeholder="请输入 6 位支付密码" :disabled="dialogStage === 'paying'" @keydown.enter.prevent="confirmPlan">
+        <label v-if="dialogStage !== 'done'" class="password-field" for="membership-payment-password">
+          <span>支付密码</span>
+          <input
+            id="membership-payment-password"
+            v-model="paymentPassword"
+            type="password"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="off"
+            placeholder="请输入 6 位支付密码"
+            :disabled="dialogStage === 'paying'"
+            @keydown.enter.prevent="confirmPlan"
+          >
         </label>
-        <p v-if="dialogError" class="ms-dialog-error">{{ dialogError }}</p>
-        <p v-else class="ms-dialog-note">
+        <p v-if="dialogError" class="dialog-error" role="alert">{{ dialogError }}</p>
+        <p v-else class="dialog-note">
           {{ isRenewing ? '续费后，有效期在当前到期日上顺延。' : '到期不会自动续费，需要时再手动开通。' }}
         </p>
 
-        <div v-if="dialogStage === 'paying'" class="ms-dialog-bar" aria-hidden="true">
-          <span class="ms-dialog-bar-fill" />
+        <div v-if="dialogStage === 'paying'" class="dialog-progress" aria-hidden="true">
+          <span />
         </div>
       </div>
 
       <template #footer>
-        <template v-if="dialogStage === 'done'">
-          <button type="button" class="ms-cta ms-cta-primary" @click="closeDialog">知道了</button>
-        </template>
+        <button v-if="dialogStage === 'done'" type="button" class="btn btn-primary" @click="closeDialog">知道了</button>
         <template v-else>
-          <button type="button" class="ms-cta ms-cta-outline" :disabled="dialogStage === 'paying'" @click="closeDialog">再想想</button>
-          <button type="button" class="ms-cta ms-cta-primary" :disabled="dialogStage === 'paying' || !/^\d{6}$/.test(paymentPassword)" @click="confirmPlan">
-            {{ dialogStage === 'paying' ? '处理中…' : `余额支付 ${money(dialogPlan?.price_wsh)}` }}
+          <button type="button" class="btn btn-outline" :disabled="dialogStage === 'paying'" @click="closeDialog">再想想</button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="dialogStage === 'paying' || !/^\d{6}$/.test(paymentPassword)"
+            @click="confirmPlan"
+          >
+            {{ dialogStage === 'paying' ? '处理中…' : `余额支付 ¥${money(dialogPlan?.price_wsh)}` }}
           </button>
         </template>
       </template>
     </AppDialog>
 
-    <!-- 取消确认：取消后需要重新下单，误点代价比多一次点击大 -->
     <AppDialog
       :visible="Boolean(cancelTarget)"
       title="取消会员订单"
       description="取消后需要重新下单，已支付订单不受影响。"
       size="sm"
-      @close="cancelTarget = null"
+      @close="closeCancelDialog"
     >
-      <p v-if="cancelTarget" class="ms-dialog-note">
-        {{ cancelTarget.order_no_wsh }} · {{ money(cancelTarget.amount_wsh) }}
+      <p v-if="cancelTarget" class="dialog-note">
+        {{ cancelTarget.order_no_wsh }} · ¥{{ money(cancelTarget.amount_wsh) }}
       </p>
       <template #footer>
-        <button type="button" class="ms-cta ms-cta-outline" @click="cancelTarget = null">再想想</button>
-        <button type="button" class="ms-cta ms-cta-danger" :disabled="Boolean(cancellingOrderNo)" @click="confirmCancel">
+        <button type="button" class="btn btn-outline" :disabled="Boolean(cancellingOrderNo)" @click="closeCancelDialog">
+          再想想
+        </button>
+        <button type="button" class="btn btn-danger" :disabled="Boolean(cancellingOrderNo)" @click="confirmCancel">
           {{ cancellingOrderNo ? '取消中…' : '确认取消' }}
         </button>
       </template>
@@ -343,9 +354,12 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppDialog from '@/components/common/AppDialog.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import MemberIdentityCard from '@/components/membership/MemberIdentityCard.vue'
 import MemberPlanCard from '@/components/membership/MemberPlanCard.vue'
 import RollingNumber from '@/components/membership/RollingNumber.vue'
@@ -373,16 +387,19 @@ import {
 const appStore = useAppStore()
 
 const loading = ref(true)
+const loadError = ref('')
 const membership = ref(null)
 const plans = ref([])
 const orders = ref([])
 const selectedId = ref(null)
 const sweep = ref(0)
+let loadVersion = 0
 
 const submittingPlanId = ref(null)
 const paymentPassword = ref('')
 const pendingPayment = ref(null)
 const cancellingOrderNo = ref('')
+const isRenewing = ref(false)
 
 const dialogOpen = ref(false)
 const dialogPlan = ref(null)
@@ -390,18 +407,14 @@ const dialogStage = ref('confirm')
 const dialogError = ref('')
 const cancelTarget = ref(null)
 
-/* ── 派生状态 ── */
-
 const active = computed(() => isActiveMembership(membership.value))
 const validity = computed(() => getValidity(membership.value))
 const currentPlan = computed(() => {
   if (!active.value) return null
   return plans.value.find(plan => plan.id_wsh === membership.value?.plan_id_wsh) || null
 })
-/** 点了一张未开通的套餐卡 → 身份卡预览这一档 */
 const previewPlan = computed(() => {
-  if (selectedId.value == null) return null
-  if (selectedId.value === currentPlan.value?.id_wsh) return null
+  if (selectedId.value == null || selectedId.value === currentPlan.value?.id_wsh) return null
   return plans.value.find(plan => plan.id_wsh === selectedId.value) || null
 })
 
@@ -409,138 +422,150 @@ const pendingOrders = computed(() => orders.value.filter(order => order.status_w
 const pendingPlanIds = computed(() => pendingOrders.value.map(order => order.plan_id_wsh))
 const historyOrders = computed(() => orders.value.filter(order => order.status_wsh !== 'pending'))
 
-/** 主推档：已开通的一档；未开通时为挚爱（level 3）。桌面端占约 46%，另两档各约 27% */
 const featuredId = computed(() => currentPlan.value?.id_wsh
   ?? plans.value.find(plan => Number(plan.level_wsh) === 3)?.id_wsh
   ?? null)
-
-/** 主推档在窄屏排第一，桌面端按等级顺序 */
-const orderedPlans = computed(() => {
-  const list = [...plans.value].sort((a, b) => Number(a.level_wsh || 0) - Number(b.level_wsh || 0))
-  return list
-})
-
+const orderedPlans = computed(
+  () => [...plans.value].sort((a, b) => Number(a.level_wsh || 0) - Number(b.level_wsh || 0)),
+)
 const planGridStyle = computed(() => {
   if (!plans.value.length) return {}
-  const cols = plans.value.map(plan => (plan.id_wsh === featuredId.value ? 'minmax(0,46fr)' : 'minmax(0,27fr)'))
-  return { '--plan-cols': cols.join(' ') }
+  if (plans.value.length === 1) return { '--plan-cols': 'minmax(0, 1fr)' }
+  if (!featuredId.value) return { '--plan-cols': `repeat(${plans.value.length}, minmax(0, 1fr))` }
+  const columns = plans.value.map(
+    plan => (plan.id_wsh === featuredId.value ? 'minmax(0,46fr)' : 'minmax(0,27fr)'),
+  )
+  return { '--plan-cols': columns.join(' ') }
 })
 
 const usedPercent = computed(() => {
   if (!active.value || validity.value.usedFraction == null) return null
   return Math.round(validity.value.usedFraction * 100)
 })
-
 const facts = computed(() => {
   if (loading.value) {
     return [
-      { key: 'tier', label: '当前身份', value: '--', delay: 0 },
-      { key: 'start', label: '开通日期', value: '--', delay: 60 },
-      { key: 'days', label: '剩余天数', value: '--', delay: 120 },
-      { key: 'end', label: '到期日期', value: '--', delay: 180 },
+      { key: 'tier', label: '当前身份', value: '--' },
+      { key: 'start', label: '开通日期', value: '--' },
+      { key: 'days', label: '剩余天数', value: '--' },
+      { key: 'end', label: '到期日期', value: '--' },
     ]
   }
   return [
-    { key: 'tier', label: '当前身份', value: active.value ? (currentPlan.value?.name_wsh || membership.value?.plan_name_wsh || '会员') : '未开通', delay: 0 },
-    { key: 'start', label: '开通日期', value: fmtDate(membership.value?.started_at_wsh), delay: 60 },
-    { key: 'days', label: '剩余天数', value: String(active.value ? (validity.value.remainingDays ?? 0) : 0), delay: 120 },
-    { key: 'end', label: '到期日期', value: fmtDate(membership.value?.expires_at_wsh), delay: 180 },
+    {
+      key: 'tier',
+      label: '当前身份',
+      value: active.value
+        ? (currentPlan.value?.name_wsh || membership.value?.plan_name_wsh || '会员')
+        : '未开通',
+    },
+    { key: 'start', label: '开通日期', value: fmtDate(membership.value?.started_at_wsh) },
+    { key: 'days', label: '剩余天数', value: String(active.value ? (validity.value.remainingDays ?? 0) : 0) },
+    { key: 'end', label: '到期日期', value: fmtDate(membership.value?.expires_at_wsh) },
   ]
 })
-
 const dialogTier = computed(() => tierOf(dialogPlan.value?.level_wsh))
 const dialogTierStyle = computed(() => tierVars(dialogTier.value))
-const isRenewing = ref(false)
 
-/* ── 数据加载 ── */
-
-onMounted(async () => {
-  await loadAll()
-  observeReveal()
-})
-
-let revealObserver = null
-
-onBeforeUnmount(() => {
-  if (revealObserver) revealObserver.disconnect()
-})
-
-/** 分区进入视口时播一次：上移 12px + 淡入，60ms 错开；滚回来不重播 */
-function observeReveal() {
-  const nodes = document.querySelectorAll('.ms-page [data-reveal]')
-  if (!nodes.length) return
-  if (typeof IntersectionObserver === 'undefined') {
-    nodes.forEach(node => node.dataset.reveal = 'shown')
-    return
-  }
-  if (!revealObserver) {
-    revealObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.dataset.reveal = 'shown'
-          revealObserver.unobserve(entry.target)
-        }
-      })
-    }, { threshold: 0.12 })
-  }
-  nodes.forEach(node => revealObserver.observe(node))
-}
+onMounted(loadAll)
 
 async function loadAll() {
+  const version = ++loadVersion
   loading.value = true
+  loadError.value = ''
   try {
-    const [membershipRes, plansRes, ordersRes] = await Promise.all([
+    const results = await Promise.allSettled([
       getMyMembership(),
       getActiveMemberPlans(),
       getMyMembershipOrders(),
     ])
-    if (membershipRes.code === 200) membership.value = membershipRes.data || null
-    else appStore.addToast(membershipRes.message || '会员状态加载失败', 'error')
-    if (plansRes.code === 200) plans.value = Array.isArray(plansRes.data) ? plansRes.data : []
-    else appStore.addToast(plansRes.message || '会员套餐加载失败', 'error')
-    if (ordersRes.code === 200) orders.value = Array.isArray(ordersRes.data) ? ordersRes.data : []
-    selectedId.value = currentPlan.value?.id_wsh ?? null
-  } catch (e) {
-    appStore.addToast(e?.message || '会员数据加载失败', 'error')
+    if (version !== loadVersion) return
+
+    const errors = []
+    const [membershipResult, plansResult, ordersResult] = results
+    if (membershipResult.status === 'fulfilled' && membershipResult.value?.code === 200) {
+      membership.value = membershipResult.value.data || null
+    } else {
+      errors.push(resultError(membershipResult, '会员状态加载失败'))
+    }
+    if (plansResult.status === 'fulfilled' && plansResult.value?.code === 200) {
+      plans.value = Array.isArray(plansResult.value.data) ? plansResult.value.data : []
+    } else {
+      errors.push(resultError(plansResult, '会员套餐加载失败'))
+    }
+    if (ordersResult.status === 'fulfilled' && ordersResult.value?.code === 200) {
+      orders.value = Array.isArray(ordersResult.value.data) ? ordersResult.value.data : []
+    } else {
+      errors.push(resultError(ordersResult, '会员订单加载失败'))
+    }
+
+    loadError.value = errors[0] || ''
+    if (selectedId.value == null) selectedId.value = currentPlan.value?.id_wsh ?? null
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
-/** 支付成功后只重取状态类数据，套餐列表不变，避免整页闪一次骨架 */
+function resultError(result, fallback) {
+  if (result.status === 'rejected') {
+    return result.reason?.response?.data?.message || result.reason?.message || fallback
+  }
+  return result.value?.message || result.value?.msg || fallback
+}
+
 async function reloadState() {
-  const [membershipRes, ordersRes] = await Promise.all([
+  const [membershipResult, ordersResult] = await Promise.all([
     getMyMembership(),
     getMyMembershipOrders(),
   ])
-  if (membershipRes.code === 200) membership.value = membershipRes.data || null
-  if (ordersRes.code === 200) orders.value = Array.isArray(ordersRes.data) ? ordersRes.data : []
+  if (membershipResult.code !== 200) {
+    throw new Error(membershipResult.message || '会员状态刷新失败')
+  }
+  if (ordersResult.code !== 200) {
+    throw new Error(ordersResult.message || '会员订单刷新失败')
+  }
+  membership.value = membershipResult.data || null
+  orders.value = Array.isArray(ordersResult.data) ? ordersResult.data : []
 }
 
 async function loadOrders() {
-  const res = await getMyMembershipOrders()
-  if (res.code === 200) orders.value = Array.isArray(res.data) ? res.data : []
+  try {
+    const response = await getMyMembershipOrders()
+    if (response.code === 200) {
+      orders.value = Array.isArray(response.data) ? response.data : []
+      return true
+    }
+  } catch {
+    return false
+  }
+  return false
 }
-
-/* ── 交互 ── */
 
 function scrollTo(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function openPending(order) {
-  // 指定待付单按下单时的金额与权益确认，包括已下架的套餐。
   let snapshot
-  try { snapshot = JSON.parse(order.plan_snapshot_wsh || '{}') }
-  catch { return appStore.addToast('会员订单信息不完整，请刷新后重试', 'error') }
-  openPlan({ ...plans.value.find(item => item.id_wsh === order.plan_id_wsh), ...snapshot,
-    id_wsh: order.plan_id_wsh, name_wsh: snapshot.plan_name_wsh || order.plan_name_wsh, price_wsh: order.amount_wsh })
+  try {
+    snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
+  } catch {
+    appStore.addToast('会员订单信息不完整，请刷新后重试', 'error')
+    return
+  }
+  const plan = plans.value.find(item => item.id_wsh === order.plan_id_wsh)
+  openPlan({
+    ...plan,
+    ...snapshot,
+    id_wsh: order.plan_id_wsh,
+    name_wsh: snapshot.plan_name_wsh || order.plan_name_wsh,
+    price_wsh: order.amount_wsh,
+  })
   pendingPayment.value = order
 }
 
 function openPlan(plan) {
   if (!plan) return
-  // 不切 selectedId：开通弹层打开时身份卡要保持当前档材质，切预览会让卡面跟着变浅、像消失
   isRenewing.value = active.value
   dialogPlan.value = plan
   dialogStage.value = 'confirm'
@@ -558,15 +583,18 @@ function closeDialog() {
   dialogError.value = ''
 }
 
-// 新开通和待付款订单共用同一确认框，优先使用用户选中的订单。
 async function confirmPlan() {
   const plan = dialogPlan.value
   if (!plan || dialogStage.value !== 'confirm' || !/^\d{6}$/.test(paymentPassword.value)) return
+  const password = paymentPassword.value
   dialogStage.value = 'paying'
   dialogError.value = ''
   submittingPlanId.value = plan.id_wsh
   try {
-    let order = pendingPayment.value || pendingOrders.value.find(item => item.plan_id_wsh === plan.id_wsh) || null
+    let order = pendingPayment.value
+      || pendingOrders.value.find(item => item.plan_id_wsh === plan.id_wsh)
+      || null
+
     if (!order) {
       const created = await createMembershipOrder({
         plan_id_wsh: plan.id_wsh,
@@ -574,30 +602,38 @@ async function confirmPlan() {
         request_id_wsh: createRequestId(plan.id_wsh),
       })
       if (created.code !== 200 || !created.data?.order_no_wsh) {
-        throw new Error(created.message || '会员订单创建失败')
+        throw new Error(created.message || created.msg || '会员订单创建失败')
       }
       order = created.data
       pendingPayment.value = order
       await loadOrders()
     }
-    // 待支付订单按下单快照履约，套餐调整后不能直接按新页面的展示确认旧订单。
-    const snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
-    if (Number(order.amount_wsh) !== Number(plan.price_wsh)
-        || (snapshot.duration_days_wsh != null && snapshot.duration_days_wsh !== plan.duration_days_wsh)
-        || (snapshot.coupon_template_id_wsh != null && snapshot.coupon_template_id_wsh !== plan.coupon_template_id_wsh)
-        || (snapshot.coupon_count_wsh != null && snapshot.coupon_count_wsh !== plan.coupon_count_wsh)) {
+
+    let snapshot = {}
+    try {
+      snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
+    } catch {
+      throw new Error('会员订单信息不完整，请刷新后重试')
+    }
+    if (
+      Number(order.amount_wsh) !== Number(plan.price_wsh)
+      || (snapshot.duration_days_wsh != null && snapshot.duration_days_wsh !== plan.duration_days_wsh)
+      || (snapshot.coupon_template_id_wsh != null && snapshot.coupon_template_id_wsh !== plan.coupon_template_id_wsh)
+      || (snapshot.coupon_count_wsh != null && snapshot.coupon_count_wsh !== plan.coupon_count_wsh)
+    ) {
       throw new Error('待支付订单与当前套餐不同，请先取消旧订单，再刷新后重新下单。')
     }
-    const paid = await payMembershipOrder(order.order_no_wsh, paymentPassword.value)
-    if (paid.code !== 200) throw new Error(paid.message || '会员订单支付失败')
+
+    const paid = await payMembershipOrder(order.order_no_wsh, password)
+    if (paid.code !== 200) throw new Error(paid.message || paid.msg || '会员订单支付失败')
     dialogStage.value = 'done'
     appStore.addToast(isRenewing.value ? '会员已续费' : '会员已开通', 'success')
     await reloadState().catch(() => appStore.addToast('支付已完成，请刷新查看最新会员状态', 'warning'))
     selectedId.value = currentPlan.value?.id_wsh ?? plan.id_wsh
     sweep.value += 1
-  } catch (e) {
+  } catch (error) {
     dialogStage.value = 'confirm'
-    dialogError.value = e?.response?.data?.message || e?.message || '开通失败，请稍后重试'
+    dialogError.value = error?.response?.data?.message || error?.message || '开通失败，请稍后重试'
   } finally {
     paymentPassword.value = ''
     submittingPlanId.value = null
@@ -609,28 +645,29 @@ function cancelOrder(order) {
   cancelTarget.value = order
 }
 
-/** 取消要走一次确认：取消后需要重新下单，误点代价比多一次点击大 */
+function closeCancelDialog() {
+  if (cancellingOrderNo.value) return
+  cancelTarget.value = null
+}
+
 async function confirmCancel() {
   const order = cancelTarget.value
   if (!order || cancellingOrderNo.value) return
   cancellingOrderNo.value = order.order_no_wsh
   try {
-    const res = await cancelMembershipOrder(order.order_no_wsh)
-    if (res.code === 200) {
-      appStore.addToast('会员订单已取消', 'success')
-      cancelTarget.value = null
-      await loadOrders()
-    } else {
-      appStore.addToast(res.message || '会员订单取消失败', 'error')
+    const response = await cancelMembershipOrder(order.order_no_wsh)
+    if (response.code !== 200) {
+      throw new Error(response.message || response.msg || '会员订单取消失败')
     }
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || e?.message || '会员订单取消失败', 'error')
+    appStore.addToast('会员订单已取消', 'success')
+    cancelTarget.value = null
+    await loadOrders()
+  } catch (error) {
+    appStore.addToast(error?.response?.data?.message || error?.message || '会员订单取消失败', 'error')
   } finally {
     cancellingOrderNo.value = ''
   }
 }
-
-/* ── 展示口径 ── */
 
 function createRequestId(planId) {
   const uuid = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -640,8 +677,8 @@ function createRequestId(planId) {
 }
 
 function amountText(value) {
-  const n = Number(value)
-  return Number.isFinite(n) ? n.toFixed(2) : '0.00'
+  const amount = Number(value)
+  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00'
 }
 
 function perDayText(plan) {
@@ -664,370 +701,451 @@ function orderStatusText(status) {
     refunded: '已退款',
   }[status] || status || '—'
 }
+
+function orderStatusBadge(status) {
+  return {
+    pending: 'badge-warning',
+    paid: 'badge-success',
+    cancelled: 'badge-secondary',
+    expired: 'badge-danger',
+    refunded: 'badge-info',
+  }[status] || 'badge-secondary'
+}
 </script>
 
 <style scoped>
-.ms-page {
-  width: 100%;
-  padding: 6px 0 72px;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
+.membership-page {
+  padding: var(--space-4) 0 var(--space-12);
 }
-.ms-shell { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
-/* Breadcrumb */
-.ms-crumb { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12.5px; color: var(--ref-muted); }
-.ms-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.ms-crumb-link:hover { color: var(--ref-ink); }
-.ms-crumb-sep { color: var(--ref-line); }
-.ms-crumb-here { color: var(--ref-ink-soft); }
-
-/* Eyebrow */
-.ms-eyebrow { display: flex; align-items: center; gap: 10px; font-size: 9.5px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ref-muted); }
-.ms-eyebrow-line { width: 32px; height: 1px; background: var(--ref-line); }
-.ms-idx { font-variant-numeric: tabular-nums; }
-.ms-line { width: 24px; height: 1px; background: var(--ref-line); }
-
-/* Hero */
-.ms-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px 24px; padding: 40px 0 28px; }
-.ms-head-copy { min-width: 0; }
-.ms-title {
-  margin: 18px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: clamp(34px, 4.4vw, 52px);
-  line-height: 1.12;
-  letter-spacing: -0.01em;
-  font-weight: 500;
-  color: var(--ref-ink);
-  text-wrap: balance;
+.membership-stats {
+  margin-bottom: var(--space-6);
 }
-.ms-sub { margin: 14px 0 0; max-width: 620px; font-size: 14px; line-height: 1.75; color: color-mix(in srgb, var(--ref-ink-soft) 82%, transparent); }
-.ms-ghost-btn {
-  display: inline-flex;
+
+.inline-alert {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--ref-line);
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  color: var(--ref-danger);
+  background: color-mix(in srgb, var(--ref-danger) 8%, var(--ref-surface));
+  border: 1px solid color-mix(in srgb, var(--ref-danger) 24%, var(--ref-line));
   border-radius: var(--radius-control);
-  background: var(--ref-surface);
-  color: var(--ref-ink-soft);
-  font-size: 13px;
-  cursor: pointer;
-  transition: border-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
-.ms-ghost-btn:hover { border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); color: var(--ref-ink); transform: translateY(-1px); }
-.ms-ghost-count { color: var(--ref-brand); font-weight: 600; }
 
-/* Facts */
-.ms-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 8px 0 0; }
-.ms-fact {
-  padding: 20px 24px;
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-card);
-  background: var(--ref-surface);
-  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+.membership-section {
+  margin-top: var(--space-8);
+  scroll-margin-top: var(--space-6);
 }
-.ms-fact:hover { border-color: color-mix(in srgb, var(--ref-ink) 16%, transparent); transform: translateY(-2px); box-shadow: var(--shadow-lift); }
-.ms-fact dd {
-  margin: 0;
-  font-family: var(--ref-font-display);
-  font-size: 24px;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+
+.section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.section-heading h2 {
   color: var(--ref-ink);
+  font-size: var(--text-lg);
+  font-weight: 700;
 }
-.ms-fact dt { margin-top: 10px; font-size: 12.5px; color: var(--ref-muted); }
 
-/* Section */
-.ms-section { margin-top: 56px; scroll-margin-top: 24px; }
-.ms-sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
-.ms-sec-eyebrow { font-size: 10px; letter-spacing: 0.22em; }
-.ms-sec-title { margin: 10px 0 0; font-family: var(--ref-font-display); font-size: 24px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; color: var(--ref-ink); }
-.ms-sec-desc { margin: 8px 0 0; max-width: 620px; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); opacity: 0.8; }
-.ms-sec-tag {
-  flex: 0 0 auto;
-  padding: 6px 12px;
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-pill);
-  background: var(--ref-surface);
-  font-size: 12px;
+.section-heading p {
+  max-width: 68ch;
+  margin-top: var(--space-1);
   color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
 
-/* 01 · 身份卡 + 有效期 */
-.ms-duo {
+.membership-overview {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 20px;
-  margin-top: 22px;
+  gap: var(--space-4);
   align-items: stretch;
 }
-.ms-identity { grid-column: 1; }
+
+.ms-identity {
+  min-width: 0;
+}
 
 .ms-validity {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
-  padding: 22px;
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-card);
-  background: var(--ref-surface);
-}
-.ms-validity-kicker {
-  margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.ms-validity-title { margin: 8px 0 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ref-ink); }
-.ms-validity-days { display: flex; align-items: baseline; gap: 8px; margin: 22px 0 0; }
-.ms-validity-num { font-family: var(--ref-font-display); font-size: 40px; line-height: 1; color: var(--ref-ink); }
-.ms-validity-unit { font-size: 13px; color: var(--ref-ink-soft); }
-.ms-progress-wrap { margin-top: 18px; }
-.ms-progress {
-  height: 6px;
-  width: 100%;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--ref-sand);
-}
-.ms-progress-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ref-brand);
-  transform-origin: left;
-  animation: ms-grow 600ms cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-.ms-progress-note { margin: 8px 0 0; font-size: 12px; color: var(--ref-muted); }
-.ms-validity-note { margin: 12px 0 0; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); }
-.ms-validity-dates {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0;
-  padding-top: 18px;
-  border-top: 1px solid var(--ref-line);
-}
-.ms-validity-dates dt { font-size: 12px; color: var(--ref-muted); }
-.ms-validity-dates dd {
-  margin: 4px 0 0;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 13px;
-  color: var(--ref-ink);
+  gap: var(--space-6);
+  box-shadow: none;
 }
 
-/* 02 · 套餐 */
-/* 主推档更宽：列宽由 --plan-cols 注入（46fr / 27fr / 27fr），窄屏退回等分 */
+.validity-kicker {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.validity-title {
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.validity-days {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.validity-number {
+  color: var(--ref-ink);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.validity-days span {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+}
+
+.progress-wrap {
+  margin-top: var(--space-4);
+}
+
+.progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: var(--ref-sand);
+  border-radius: var(--radius-full);
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--ref-brand);
+  border-radius: inherit;
+}
+
+.progress-note,
+.validity-note {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.validity-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
+}
+
+.validity-dates dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.validity-dates dd {
+  margin-top: var(--space-1);
+  color: var(--ref-ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .ms-plans {
   display: grid;
   grid-template-columns: var(--plan-cols, repeat(3, minmax(0, 1fr)));
-  gap: 18px;
-  margin-top: 22px;
+  gap: var(--space-4);
   align-items: stretch;
 }
-.ms-compare-wrap {
-  margin-top: 18px;
+
+.compare-wrap {
+  margin-top: var(--space-4);
   overflow-x: auto;
+  background: var(--ref-surface);
   border: 1px solid var(--ref-line);
   border-radius: var(--radius-card);
-  background: var(--ref-surface);
 }
-.ms-compare { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ms-compare-cap { padding: 14px 18px 0; text-align: left; font-size: 12px; color: var(--ref-muted); }
-.ms-compare th,
-.ms-compare td { padding: 11px 18px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--ref-line); }
-.ms-compare thead th { font-weight: 600; color: var(--ref-ink); }
-.ms-compare tbody th { font-weight: 400; color: var(--ref-muted); }
-.ms-compare tbody tr:last-child th,
-.ms-compare tbody tr:last-child td { border-bottom: 0; }
-.ms-compare .is-selected { background: color-mix(in srgb, var(--ref-brand) 6%, transparent); }
-.ms-compare-pick {
+
+.compare-table {
+  min-width: 640px;
+  font-size: var(--text-xs);
+}
+
+.compare-table caption {
+  padding: var(--space-4) var(--space-4) 0;
+  color: var(--ref-muted);
+  text-align: left;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compare-table thead th {
+  font-weight: 700;
+}
+
+.compare-table tbody th {
+  color: var(--ref-muted);
+  font-weight: 400;
+}
+
+.compare-table .is-selected {
+  background: color-mix(in srgb, var(--ref-brand) 6%, transparent);
+}
+
+.compare-pick {
   padding: 0;
-  border: 0;
-  background: transparent;
   color: inherit;
+  background: transparent;
+  border: 0;
   font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  font-weight: 700;
 }
-.ms-compare-pick:hover { color: var(--ref-brand); }
 
-/* 03 · 订单 */
-.ms-order-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 22px; }
-.ms-pending,
-.ms-history { padding: 22px; border: 1px solid var(--ref-line); border-radius: var(--radius-card); background: var(--ref-surface); }
-.ms-pending-title { margin: 0; font-family: var(--ref-font-display); font-size: 17px; font-weight: 500; color: var(--ref-ink); }
-.ms-pending-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ref-line); }
-.ms-pending-item:first-of-type { border-top: 0; padding-top: 0; }
-.ms-pending-name { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ref-ink-soft); }
-.ms-pending-amount { margin: 12px 0 0; font-family: var(--ref-font-display); font-size: 28px; line-height: 1; letter-spacing: -0.02em; color: var(--ref-ink); }
-.ms-yen { font-size: 14px; color: color-mix(in srgb, var(--ref-brand) 72%, transparent); }
-.ms-pending-meta { margin: 8px 0 0; font-size: 11px; color: var(--ref-muted); }
-.ms-pending-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.ms-pending-empty { margin: 12px 0 0; font-size: 13px; line-height: 1.7; color: var(--ref-muted); }
+.compare-pick:hover {
+  color: var(--ref-brand-deep);
+}
 
-.ms-history-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.ms-history-list li {
+.order-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.order-panel {
+  box-shadow: none;
+}
+
+.order-panel > h3 {
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.pending-item {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
+}
+
+.pending-item:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pending-name {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.pending-amount {
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pending-amount span {
+  margin-right: 2px;
+  color: var(--ref-brand-deep);
+  font-size: var(--text-sm);
+}
+
+.pending-meta,
+.order-empty {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.ms-pending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.history-list {
+  display: grid;
+  margin-top: var(--space-3);
+}
+
+.history-list li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 0;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--ref-line);
-  font-size: 12.5px;
+  font-size: var(--text-xs);
 }
-.ms-history-list li:first-child { border-top: 0; }
-.ms-history-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ref-ink); }
-.ms-history-meta { color: var(--ref-muted); font-size: 11.5px; }
-.ms-history-amount { color: var(--ref-ink-soft); }
-.ms-history-status { padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; background: var(--ref-sand); color: var(--ref-ink-soft); }
-.ms-history-status.is-paid { background: color-mix(in srgb, #3f5347 12%, transparent); color: #3f5347; }
-.ms-history-status.is-pending { background: color-mix(in srgb, var(--ref-brand) 12%, transparent); color: var(--ref-brand); }
 
-.ms-empty-inline { margin: 16px 0 0; font-size: 13px; color: var(--ref-muted); }
-
-/* 按钮 */
-.ms-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: var(--radius-control);
-  border: 1px solid transparent;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  text-decoration: none;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+.history-list li:first-child {
+  border-top: 0;
 }
-.ms-cta:hover:not(:disabled) { transform: translateY(-1px); }
-.ms-cta:disabled { opacity: 0.55; cursor: not-allowed; }
-.ms-cta-primary { background: var(--ref-brand); border-color: var(--ref-brand); color: #fff; }
-.ms-cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); border-color: var(--ref-brand-deep); }
-.ms-cta-outline { background: var(--ref-surface); border-color: var(--ref-line); color: var(--ref-ink-soft); }
-.ms-cta-outline:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); color: var(--ref-ink); }
-.ms-cta-danger { background: transparent; border-color: color-mix(in srgb, var(--color-danger) 30%, transparent); color: var(--color-danger); }
-.ms-cta-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger) 8%, transparent); }
 
-/* 空态 / 骨架 */
-.ms-empty {
-  margin-top: 22px;
-  padding: 56px 24px;
-  border: 1px dashed var(--ref-line);
-  border-radius: var(--radius-lg);
-  background: var(--ref-surface);
-  text-align: center;
+.history-name {
+  min-width: 0;
+  color: var(--ref-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.ms-empty-title { margin: 0; font-family: var(--ref-font-display); font-size: 20px; font-weight: 500; color: var(--ref-ink); }
-.ms-empty-desc { margin: 10px 0 0; font-size: 13px; color: var(--ref-muted); }
-.ms-empty .ms-cta { margin-top: 20px; }
-.ms-skeleton {
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(90deg, var(--ref-sand) 25%, var(--ref-surface) 50%, var(--ref-sand) 75%);
-  background-size: 200% 100%;
-  animation: ms-shimmer 1.3s linear infinite;
-}
-.ms-skeleton-card { height: 248px; }
-.ms-skeleton-plan { height: 380px; }
 
-/* 弹层 */
-.ms-dialog { display: flex; flex-direction: column; gap: 18px; }
-.ms-dialog-head {
+.history-date {
+  color: var(--ref-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-amount {
+  color: var(--ref-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog-content {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.dialog-tier {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--t-card);
   border: 1px solid var(--t-card-line);
   border-radius: var(--radius-control);
-  background: var(--t-card);
 }
-.ms-dialog-head-copy { min-width: 0; }
-.ms-dialog-kicker {
-  margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+
+.dialog-kicker {
   color: var(--t-card-sub);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
-.ms-dialog-name { margin: 6px 0 0; font-family: var(--ref-font-display); font-size: 18px; font-weight: 600; color: var(--t-card-ink); }
-.ms-dialog-tagline { margin: 4px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--t-card-sub); }
-.ms-dialog-facts {
+
+.dialog-name {
+  margin-top: var(--space-1);
+  color: var(--t-card-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.dialog-tagline {
+  margin-top: var(--space-1);
+  color: var(--t-card-sub);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.dialog-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 0;
+  gap: var(--space-4);
 }
-.ms-dialog-facts dt { font-size: 11.5px; color: var(--ref-muted); }
-.ms-dialog-facts dd { margin: 4px 0 0; font-size: 14px; font-weight: 500; color: var(--ref-ink); }
-.ms-dialog-note { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--ref-muted); }
-.ms-dialog-error { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--color-danger); }
-.ms-dialog-bar { height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: var(--ref-sand); }
-.ms-dialog-bar-fill {
+
+.dialog-facts dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.dialog-facts dd {
+  margin-top: var(--space-1);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.password-field {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.dialog-note,
+.dialog-error {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.dialog-error {
+  color: var(--ref-danger);
+}
+
+.dialog-progress {
+  height: 3px;
+  overflow: hidden;
+  background: var(--ref-sand);
+  border-radius: var(--radius-full);
+}
+
+.dialog-progress span {
   display: block;
   width: 40%;
   height: 100%;
-  border-radius: inherit;
   background: var(--ref-brand);
-  animation: ms-indeterminate 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  border-radius: inherit;
+  animation: membership-progress 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
-/* 分区进入视口 */
-[data-reveal] {
-  opacity: 0;
-  transform: translateY(12px);
-  transition: opacity 420ms cubic-bezier(0.23, 1, 0.32, 1), transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-[data-reveal="shown"] { opacity: 1; transform: none; }
-
-
-@keyframes ms-shimmer { to { background-position: -200% 0; } }
-@keyframes ms-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes ms-indeterminate {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(260%); }
+@keyframes membership-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(260%); }
 }
 
-/* 响应式 */
 @media (max-width: 1080px) {
-  .ms-plans { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  /* 窄屏主推档提到第一个，别让人先划过两张卡才看到主推 */
-  .ms-plans > .is-featured { order: -1; }
-  .ms-duo { grid-template-columns: 1fr; }
-  .ms-order-grid { grid-template-columns: 1fr; }
+  .ms-plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .ms-plans > .is-featured {
+    order: -1;
+  }
+
+  .membership-overview,
+  .order-grid {
+    grid-template-columns: 1fr;
+  }
 }
-@media (max-width: 980px) {
-  .ms-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+
 @media (max-width: 640px) {
-  .ms-shell { padding: 0 16px; }
-  .ms-head { padding: 30px 0 22px; }
-  .ms-sub { font-size: 13.5px; }
-  .ms-facts { grid-template-columns: 1fr; gap: 10px; }
-  .ms-fact { padding: 16px 20px; }
-  .ms-fact dd { font-size: 22px; }
-  .ms-section { margin-top: 44px; }
-  .ms-plans { grid-template-columns: 1fr !important; }
-  .ms-validity,
-  .ms-pending,
-  .ms-history { padding: 18px; }
+  .ms-plans {
+    grid-template-columns: 1fr !important;
+  }
+
+  .history-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .history-date {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reveal] { opacity: 1; transform: none; transition: none; }
-  .ms-skeleton,
-  .ms-progress-fill,
-  .ms-dialog-bar-fill { animation: none; }
-  .ms-fact,
-  .ms-cta,
-  .ms-ghost-btn { transition: none; }
+  .dialog-progress span {
+    animation: none;
+  }
 }
 </style>

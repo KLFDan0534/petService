@@ -122,50 +122,42 @@ describe('UserLayout 顶部导航栏', () => {
   })
 })
 
-// 这组不渲染组件，而是把 .vue 文件里的 <style> 当纯文本读出来，用正则看关键样式有没有被改掉
-describe('UserLayout 导航样式规则(仿 proxyAI 胶囊/玻璃)', () => {
+// 导航外壳应保持稳定、可预测，不再依赖滚动测量和玻璃胶囊动画。
+describe('UserLayout 导航样式规则', () => {
   let css
   beforeAll(() => {
     const file = resolve(__dirname, '../components/layout/UserLayout.vue')
     css = readFileSync(file, 'utf8').split('<style scoped>')[1].split('</style>')[0]
   })
 
-  it('默认(顶部)导航栏: 全宽紧贴顶部, 背景透明(与页面 canvas 背景一致)', () => {
-    expect(css).toMatch(/:global\(header\.user-header\) \{[\s\S]*?top: 0;/)
-    expect(css).toMatch(/:global\(header\.user-header\) \{[^}]*?background: transparent;/)
-    expect(css).not.toMatch(/:global\(header\.user-header\) \{[^}]*?background: var\(--color-card\);/)
+  it('使用稳定的 sticky 顶栏和项目暖色画布', () => {
+    expect(css).toMatch(/\.user-header \{[\s\S]*?position: sticky;[\s\S]*?top: 0;/)
+    expect(css).toMatch(/\.user-header \{[\s\S]*?background: var\(--ref-canvas\);/)
+    expect(css).toMatch(/\.user-header \{[\s\S]*?border-bottom: 1px solid var\(--ref-line\);/)
   })
 
-  it('滚动后: header 透明, 悬停 top:16px 收窄, shell 变圆角胶囊', () => {
-    expect(css).toMatch(/user-header-scrolled\) \{[\s\S]*?top: 28px;/)
-    expect(css).toMatch(/user-header-scrolled\) \{[\s\S]*?background: transparent;/)
-    expect(css).toMatch(/user-header-scrolled \.user-header-shell\) \{[\s\S]*?border-radius: 999px;/)
+  it('不再使用滚动触发的悬浮胶囊和玻璃拟态', () => {
+    expect(css).not.toContain('user-header-scrolled')
+    expect(css).not.toContain('backdrop-filter: blur(20px)')
+    expect(css).not.toMatch(/\.user-header-shell \{[^}]*border-radius: 999px/)
   })
 
-  it('滚动后 shell 使用磨砂玻璃(backdrop-filter blur + 半透明背景 + 阴影)', () => {
-expect(css).toMatch(/user-header-scrolled \.user-header-shell\) \{[\s\S]*?min-height: 68px;/)
-    expect(css).toMatch(/user-header-scrolled \.user-header-shell\) \{[\s\S]*?backdrop-filter: blur\(20px\) saturate\(1\.35\);/)
-expect(css).toMatch(/user-header-scrolled \.user-header-shell\) \{[\s\S]*?background: color-mix/)
-expect(css).toMatch(/user-header-scrolled \.user-header-shell\) \{[\s\S]*?box-shadow:/)
-  })
-
-  it('桌面布局使用对称三列 grid, 中间 nav 绝对居中', () => {
+  it('桌面布局使用对称三列 grid', () => {
     expect(css).toMatch(/\.user-header-shell \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\);/)
     expect(css).toMatch(/\.user-nav \{[\s\S]*?grid-column: 2;/)
     expect(css).toMatch(/\.user-logo \{[\s\S]*?grid-column: 1;/)
     expect(css).toMatch(/\.user-header-right \{[\s\S]*?grid-column: 3;/)
   })
 
-  // 滚动阈值是写死在脚本里的，没法从渲染结果看出来，所以只能把整个文件读一遍找这行判断
-  it('滚动阈值使用 proxyAI 的 80px(scrollY > 80)', () => {
+  it('脚本不测量滚动位置或导航宽度', () => {
     const script = readFileSync(resolve(__dirname, '../components/layout/UserLayout.vue'), 'utf8')
-    expect(script).toMatch(/window\.scrollY > 80/)
+    expect(script).not.toContain('window.scrollY')
+    expect(script).not.toContain('MutationObserver')
+    expect(script).not.toContain('getBoundingClientRect')
   })
 
-  // 窄屏放不下这么多入口，导航和右侧操作区都收起来，交给汉堡按钮，不然会挤成一团
-  it('移动端(<1100px)隐藏 nav 与 header-end, 由汉堡切换', () => {
-    expect(css).toMatch(/@media \(max-width: 1100px\) \{[\s\S]*?\.user-nav \{[\s\S]*?display: none;/)
-    expect(css).toMatch(/@media \(max-width: 1100px\) \{[\s\S]*?\.user-header-end \{[\s\S]*?display: none;/)
-    expect(css).toMatch(/@media \(max-width: 1100px\) \{[\s\S]*?\.header-menu-toggle \{[\s\S]*?display: grid;/)
+  it('窄屏使用简单菜单切换', () => {
+    expect(css).toMatch(/@media \(max-width: 960px\) \{[\s\S]*?\.user-nav \{[\s\S]*?display: none;/)
+    expect(css).toMatch(/@media \(max-width: 960px\) \{[\s\S]*?\.header-menu-toggle \{[\s\S]*?display: grid;/)
   })
 })

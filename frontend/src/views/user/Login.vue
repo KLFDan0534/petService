@@ -1,7 +1,6 @@
 <template>
   <AuthLayout>
     <header class="auth-head">
-      <p class="auth-eyebrow">登录</p>
       <h1 class="auth-title">欢迎回来</h1>
       <p class="auth-lede">登录后可以查看订单进度、照护日报，以及管理宠物档案。</p>
     </header>
@@ -54,10 +53,7 @@
         </p>
       </div>
 
-      <button type="submit" class="cta cta-dark cta-lg" :disabled="loading">
-        {{ loading ? '登录中…' : '登录' }}
-        <span class="cta-arrow" aria-hidden="true">→</span>
-      </button>
+      <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
     </form>
 
     <p class="auth-note">登录即表示你同意《服务协议》与《隐私政策》。账号仅用于订单与照护记录，不会用于营销推送。</p>
@@ -108,6 +104,7 @@ const {
 } = useTurnstile(turnstileRef)
 
 async function handleLogin() {
+  if (loading.value) return
   // 逐字段校验
   const next = { username: '', password: '' }
   if (!username_wsh.value.trim()) next.username = '请输入用户名'
@@ -145,29 +142,29 @@ async function handleLogin() {
 <style scoped src="@/assets/css/auth.css"></style>
 <style scoped>
 .auth-forgot { display: flex; justify-content: flex-end; }
-.auth-link-sm { font-size: 12.5px; color: var(--ref-muted); text-decoration: none; transition: color 0.15s; }
+.auth-link-sm { color: var(--ref-muted); font-size: var(--text-sm); }
 .auth-link-sm:hover { color: var(--ref-brand); }
 
-.auth-note { margin: 18px 0 0; font-size: 11px; line-height: 1.7; color: var(--ref-muted); }
+.auth-note { margin-top: var(--space-5); color: var(--ref-muted); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
 
-/* 游客访问 */
-.auth-guest { margin-top: 22px; }
+.auth-guest { margin-top: var(--space-5); }
 .text-link {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 13px; font-weight: 500; color: var(--ref-ink);
-  text-decoration: none; transition: color 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .text-link:hover { color: var(--ref-brand); }
-.tl-text { border-bottom: 1px solid color-mix(in srgb, var(--ref-ink) 25%, transparent); padding-bottom: 2px; }
+.tl-text { padding-bottom: 2px; border-bottom: 1px solid var(--ref-line); }
 .text-link:hover .tl-text { border-color: var(--ref-brand); }
-.tl-arrow { transition: transform 0.15s; }
-.text-link:hover .tl-arrow { transform: translateX(4px); }
 
-/* 人机验证容器（空容器不占高度，避免加载失败时出现空白） */
-.auth-turnstile { display: grid; gap: 8px; }
+.auth-turnstile { display: grid; gap: var(--space-2); }
 .auth-turnstile-slot:empty { display: none; }
 .auth-turnstile-hint {
-  margin: 0; font-size: 11.5px; line-height: 1.6;
-  color: color-mix(in srgb, var(--ref-brand-deep) 80%, transparent);
+  color: var(--ref-brand-deep);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
 </style>

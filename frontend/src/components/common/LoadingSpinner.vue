@@ -10,14 +10,18 @@ defineProps({ text: String })
 </script>
 
 <style scoped>
-/* 三边灰、只给顶边上色，转起来就有一道光扫过去 */
 .spinner {
-  width: 32px; height: 32px;
-  border: 3px solid var(--color-border);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
-  margin: 0 auto 12px;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto var(--space-2);
+  border: 2px solid var(--ref-line);
+  border-top-color: var(--ref-brand);
+  border-radius: var(--radius-full);
+  animation: spin 0.7s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 </style>

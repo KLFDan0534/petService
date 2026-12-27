@@ -1,162 +1,188 @@
 <template>
-  <div class="ac-page">
-    <div class="ac-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="ac-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="ac-crumb-link">首页</router-link>
-        <span class="ac-crumb-sep" aria-hidden="true">›</span>
-        <router-link to="/ai" class="ac-crumb-link">AI 助手</router-link>
-        <span class="ac-crumb-sep" aria-hidden="true">›</span>
-        <span class="ac-crumb-here">照护助手</span>
-      </nav>
+  <div class="ai-chat-page">
+    <PageHeader
+      title="照护助手"
+      description="询问寄养准备、饮食与应激处理。回答会附上依据来源，需要时可转接人工客服。"
+    >
+      <button type="button" class="btn btn-primary" :disabled="loading || sessionLoading" @click="newSession">
+        新对话
+      </button>
+      <router-link to="/chat" class="btn btn-secondary">找人工客服</router-link>
+    </PageHeader>
 
-      <!-- ═══ Hero ═══ -->
-      <header class="ac-head">
-        <div class="ac-head-copy">
-          <div class="ac-eyebrow" aria-hidden="true">
-            <span class="ac-eyebrow-line"></span>
-            <span>提问</span>
+    <div class="ai-chat-workspace">
+      <section class="ai-chat-pane" aria-label="照护助手对话" :aria-busy="loading || sessionLoading">
+        <div
+          ref="messagesRef"
+          class="ai-message-list"
+          role="log"
+          aria-live="polite"
+          aria-label="对话记录"
+        >
+          <div v-if="sessionLoading && !messages.length" class="ai-pane-state" role="status">
+            <span class="ai-loader" aria-hidden="true" />
+            <p>正在加载会话记录…</p>
           </div>
-          <h1 class="ac-title">照护助手</h1>
-          <p class="ac-sub">问寄养准备、饮食与应激处理。回答会附上依据来源；模型没把握时会建议转人工客服。</p>
-        </div>
-        <div class="ac-actions">
-          <button type="button" class="cta cta-primary" @click="newSession">新对话</button>
-          <router-link to="/chat" class="cta cta-outline">找人工客服</router-link>
-        </div>
-      </header>
 
-      <!-- ═══ 01 · 对话 ═══ -->
-      <section class="ac-section" aria-label="对话">
-        <header class="ac-sec-head">
-          <div class="ac-head-copy">
-            <p class="ac-eyebrow ac-sec-eyebrow">
-              <span class="ac-idx">01</span>
-              <span class="ac-line" aria-hidden="true"></span>
-              <span>对话</span>
-            </p>
-            <h2 class="ac-sec-title">对话</h2>
-            <p class="ac-sec-desc">Enter 发送，Shift + Enter 换行。</p>
+          <div v-else-if="sessionError && !messages.length" class="ai-pane-state ai-pane-state--error" role="alert">
+            <p class="ai-pane-state__title">会话记录加载失败</p>
+            <p>{{ sessionError }}</p>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="sessionLoading"
+              @click="switchSession(currentSessionId)"
+            >
+              重新加载
+            </button>
           </div>
-        </header>
 
-        <div class="ac-grid">
-          <!-- 对话面板 -->
-          <div class="ac-chat">
-            <div ref="messagesRef" class="ac-messages">
-              <div v-if="!messages.length" class="ac-welcome">
-                <p class="ac-welcome-title">你好，我是照护助手</p>
-                <p class="ac-welcome-desc">可以问我寄养准备、饮食、应激处理等照护问题。</p>
-                <div class="ac-suggestions">
-                  <button v-for="s in suggestions" :key="s" type="button" class="ac-chip" @click="useSuggestion(s)">
-                    {{ s }}
+          <div v-else-if="!messages.length" class="ai-welcome">
+            <h2>今天想了解什么照护问题？</h2>
+            <p>可以直接提问，也可以从下面的常见问题开始。</p>
+            <div class="ai-suggestions">
+              <button
+                v-for="suggestion in suggestions"
+                :key="suggestion"
+                type="button"
+                class="ai-suggestion"
+                :disabled="loading"
+                @click="useSuggestion(suggestion)"
+              >
+                {{ suggestion }}
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-for="message in messages"
+            :key="message.id"
+            class="ai-message-row"
+            :class="{ 'is-user': message.role === 'user' }"
+          >
+            <div class="ai-message-bubble">
+              <p>{{ message.content }}</p>
+              <div v-if="message.sources && message.sources.length" class="ai-message-sources">
+                参考文档：{{ message.sources.join('、') }}
+              </div>
+
+              <div v-if="message.needHuman" class="handoff-panel">
+                <p class="handoff-panel__text">这个问题需要人工客服协助。</p>
+                <div class="handoff-panel__actions">
+                  <select
+                    v-model="selectedMerchantId"
+                    :disabled="handoffLoading || !merchants.length"
+                    aria-label="选择要咨询的商家"
+                  >
+                    <option value="">请选择要咨询的商家</option>
+                    <option v-for="merchant in merchants" :key="merchant.id_wsh" :value="merchant.id_wsh">
+                      {{ merchant.name_wsh }}
+                    </option>
+                  </select>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="handoffLoading || !selectedMerchantId"
+                    @click="handoffToHuman"
+                  >
+                    {{ handoffLoading ? '正在接入客服…' : '转人工客服' }}
                   </button>
                 </div>
-              </div>
-
-              <div
-                v-for="msg in messages"
-                :key="msg.id"
-                class="ac-row"
-                :class="msg.role === 'user' ? 'is-user' : ''"
-              >
-                <div class="ac-bubble">
-                  <p>{{ msg.content }}</p>
-                  <div v-if="msg.sources && msg.sources.length" class="ac-sources">
-                    参考文档：{{ msg.sources.join('、') }}
-                  </div>
-                  <div v-if="msg.needHuman" class="ac-handoff">
-                    <p class="ac-handoff-text">您的问题需要人工客服协助，点击下方按钮转接。</p>
-                    <div class="ac-handoff-actions">
-                      <select
-                        v-model="selectedMerchantId"
-                        class="ac-merchant-select"
-                        :disabled="handoffLoading || !merchants.length"
-                        aria-label="选择要咨询的商家"
-                      >
-                        <option value="">请选择要咨询的商家</option>
-                        <option v-for="m in merchants" :key="m.id_wsh" :value="m.id_wsh">
-                          {{ m.name_wsh }}
-                        </option>
-                      </select>
-                      <button
-                        type="button"
-                        class="cta cta-primary cta-sm"
-                        :disabled="handoffLoading || !selectedMerchantId"
-                        @click="handoffToHuman"
-                      >
-                        {{ handoffLoading ? '正在接入客服...' : '转人工客服' }}
-                      </button>
-                    </div>
-                    <p v-if="!merchants.length" class="ac-handoff-hint">暂无可咨询的商家</p>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="loading" class="ac-typing">
-                <span class="ac-typing-dot" /><span class="ac-typing-dot" /><span class="ac-typing-dot" />
-                <span class="ac-typing-text">AI 思考中...</span>
+                <p v-if="!merchants.length" class="handoff-panel__hint">暂无可咨询的商家</p>
               </div>
             </div>
-
-            <form class="ac-input" @submit.prevent="send">
-              <textarea
-                v-model.trim="input"
-                rows="2"
-                maxlength="500"
-                placeholder="输入您的问题，例如：退款规则是什么？"
-                :disabled="loading"
-                @keydown.enter.exact.prevent="send"
-              />
-              <button type="submit" class="cta cta-primary" :disabled="loading || !input">
-                {{ loading ? '发送中...' : '发送' }}
-              </button>
-            </form>
           </div>
 
-          <!-- 历史会话 -->
-          <aside class="ac-side">
-            <header class="ac-side-head">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 3v5h5" /><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" /><path d="M12 7v5l4 2" />
-              </svg>
-              <h3 class="ac-side-title">历史会话</h3>
-              <span class="ac-side-count tabular">{{ sessions.length }}</span>
-            </header>
-
-            <div v-if="!sessions.length" class="ac-side-empty">
-              <p class="ac-side-empty-text">还没有历史会话。这次的对话结束后会自动保存在这里。</p>
-            </div>
-
-            <ul v-else class="ac-session-list">
-              <li
-                v-for="s in sessions"
-                :key="s.session_id_wsh"
-                :class="['ac-session', { 'is-active': currentSessionId === s.session_id_wsh }]"
-              >
-                <button type="button" class="ac-session-main" @click="switchSession(s.session_id_wsh)">
-                  <span class="ac-session-title">{{ s.first_message_wsh || '未命名会话' }}</span>
-                  <span class="ac-session-meta tabular">
-                    {{ dateTimeText(s.created_at_wsh) }}
-                    <template v-if="s.message_count_wsh"> · {{ s.message_count_wsh }} 条</template>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  class="ac-session-del"
-                  :aria-label="`删除会话 ${s.first_message_wsh || ''}`"
-                  title="删除该会话"
-                  @click="deleteSession(s.session_id_wsh)"
-                >
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
-                </button>
-              </li>
-            </ul>
-          </aside>
+          <div v-if="loading" class="ai-typing" role="status">
+            <span class="ai-typing__dot" />
+            <span class="ai-typing__dot" />
+            <span class="ai-typing__dot" />
+            <span>AI 正在整理回答…</span>
+          </div>
         </div>
+
+        <form class="ai-composer" @submit.prevent="send">
+          <textarea
+            v-model.trim="input"
+            rows="2"
+            maxlength="500"
+            aria-label="输入问题"
+            placeholder="输入您的问题，例如：退款规则是什么？"
+            :disabled="loading"
+            @keydown.enter.exact="handleComposerEnter"
+          />
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="loading || sessionLoading || !input"
+          >
+            {{ loading ? '发送中…' : '发送' }}
+          </button>
+        </form>
       </section>
+
+      <aside class="ai-history" aria-label="历史会话">
+        <header class="ai-history__head">
+          <h2>历史会话</h2>
+          <span v-if="!sessionsLoading && !sessionsError">{{ sessions.length }}</span>
+        </header>
+
+        <div v-if="sessionsLoading" class="ai-history__state" role="status">
+          <p>正在加载历史会话…</p>
+        </div>
+
+        <div v-else-if="sessionsError" class="ai-history__state" role="alert">
+          <p>历史会话加载失败</p>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="sessionsLoading"
+            @click="retrySessions"
+          >
+            重试
+          </button>
+        </div>
+
+        <div v-else-if="!sessions.length" class="ai-history__state">
+          <p>还没有历史会话。发送第一条问题后，会自动保存在这里。</p>
+        </div>
+
+        <ul v-else class="ai-session-list">
+          <li
+            v-for="session in sessions"
+            :key="session.session_id_wsh"
+            :class="{ 'is-active': currentSessionId === session.session_id_wsh }"
+          >
+            <button
+              type="button"
+              class="ai-session-main"
+              :aria-current="currentSessionId === session.session_id_wsh ? 'true' : undefined"
+              :disabled="sessionLoading || loading"
+              @click="switchSession(session.session_id_wsh)"
+            >
+              <span class="ai-session-title">{{ session.first_message_wsh || '未命名会话' }}</span>
+              <span class="ai-session-meta">
+                {{ dateTimeText(session.created_at_wsh) }}
+                <template v-if="session.message_count_wsh"> · {{ session.message_count_wsh }} 条</template>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="ai-session-delete"
+              :disabled="deletingSessionId === session.session_id_wsh || loading"
+              :aria-label="`删除会话 ${session.first_message_wsh || ''}`"
+              title="删除该会话"
+              @click="deleteSession(session.session_id_wsh)"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          </li>
+        </ul>
+      </aside>
     </div>
   </div>
 </template>
@@ -164,7 +190,14 @@
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { aiChat, getAiChatSessions, getAiChatSessionMessages, clearAiChatSession, handoffAiToHuman } from '@/api/ai'
+import PageHeader from '@/components/common/PageHeader.vue'
+import {
+  aiChat,
+  clearAiChatSession,
+  getAiChatSessionMessages,
+  getAiChatSessions,
+  handoffAiToHuman,
+} from '@/api/ai'
 import { getMerchants } from '@/api/merchant'
 import { useAppStore } from '@/stores/app'
 
@@ -178,113 +211,167 @@ const suggestions = [
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
+
 const handoffLoading = ref(false)
 const messages = ref([])
 const input = ref('')
 const loading = ref(false)
 const messagesRef = ref(null)
 const sessions = ref([])
+const sessionsLoading = ref(true)
+const sessionsError = ref('')
+const sessionLoading = ref(false)
+const sessionError = ref('')
 const currentSessionId = ref('')
 const merchants = ref([])
 const selectedMerchantId = ref('')
+const deletingSessionId = ref('')
+let sessionRequestId = 0
 
 onMounted(async () => {
-  const targetSession = route.query.session
+  const targetSession = String(route.query.session || '')
   await loadMerchants()
-  await loadSessions()
-  if (targetSession && sessions.value.some(s => s.session_id_wsh === targetSession)) {
-    await switchSession(targetSession)
-  }
+  await loadSessions(targetSession)
 })
 
 async function loadMerchants() {
   try {
-    const r = await getMerchants()
-    if (r.code === 200) {
-      merchants.value = (r.data || [])
-        .filter(m => m && m.id_wsh && m.status_wsh === 1)
-        .map(m => ({ id_wsh: m.id_wsh, name_wsh: m.name_wsh || `商家#${m.id_wsh}` }))
-      const routeMerchantId = Number(route.query.merchantId)
-      if (routeMerchantId && merchants.value.some(m => Number(m.id_wsh) === routeMerchantId)) {
-        selectedMerchantId.value = routeMerchantId
-      }
+    const response = await getMerchants()
+    if (response.code !== 200) {
+      merchants.value = []
+      return
     }
-  } catch (e) {
+    merchants.value = (response.data || [])
+      .filter(merchant => merchant && merchant.id_wsh && merchant.status_wsh === 1)
+      .map(merchant => ({
+        id_wsh: merchant.id_wsh,
+        name_wsh: merchant.name_wsh || `商家#${merchant.id_wsh}`,
+      }))
+    const routeMerchantId = Number(route.query.merchantId)
+    if (
+      routeMerchantId
+      && merchants.value.some(merchant => Number(merchant.id_wsh) === routeMerchantId)
+    ) {
+      selectedMerchantId.value = routeMerchantId
+    }
+  } catch {
     merchants.value = []
   }
 }
 
-async function loadSessions() {
+async function loadSessions(preferredSession = '', { silent = false } = {}) {
+  if (!silent) sessionsLoading.value = true
+  sessionsError.value = ''
   try {
-    const r = await getAiChatSessions()
-    if (r.code === 200) {
-      sessions.value = r.data || []
-      if (sessions.value.length > 0 && !currentSessionId.value) {
-        await switchSession(sessions.value[0].session_id_wsh)
-      } else if (sessions.value.length === 0) {
-        showWelcome()
-      }
+    const response = await getAiChatSessions()
+    if (response.code !== 200) {
+      throw new Error(response.message || '历史会话加载失败')
     }
-  } catch (e) {
-    showWelcome()
+    sessions.value = response.data || []
+
+    if (preferredSession && sessions.value.some(session => session.session_id_wsh === preferredSession)) {
+      await switchSession(preferredSession)
+    } else if (sessions.value.length > 0 && !currentSessionId.value) {
+      await switchSession(sessions.value[0].session_id_wsh)
+    } else if (!sessions.value.length && !currentSessionId.value) {
+      showWelcome()
+    }
+  } catch (error) {
+    sessionsError.value = error?.response?.data?.message || error?.message || '历史会话加载失败'
+    if (!currentSessionId.value) showWelcome()
+  } finally {
+    if (!silent) sessionsLoading.value = false
   }
+}
+
+function retrySessions() {
+  return loadSessions(currentSessionId.value)
 }
 
 function showWelcome() {
   messages.value = []
+  sessionError.value = ''
 }
 
 function newSession() {
+  sessionRequestId += 1
   currentSessionId.value = ''
+  sessionLoading.value = false
   showWelcome()
   scrollToBottom()
 }
 
 function useSuggestion(text) {
+  if (loading.value || sessionLoading.value) return
   input.value = text
   send()
 }
 
+function handleComposerEnter(event) {
+  if (event.isComposing || event.repeat) return
+  event.preventDefault()
+  send()
+}
+
 async function switchSession(sessionId) {
+  if (!sessionId) return
+  const requestId = ++sessionRequestId
   currentSessionId.value = sessionId
+  sessionError.value = ''
+  sessionLoading.value = true
+  messages.value = []
   try {
-    const r = await getAiChatSessionMessages(sessionId)
-    if (r.code === 200) {
-      const records = r.data || []
-      messages.value = records.map((msg, idx) => ({
-        id: idx,
-        role: msg.role_wsh === 'assistant' ? 'ai' : msg.role_wsh,
-        content: msg.content_wsh,
-        sources: msg.sources_wsh ? msg.sources_wsh.split(',').filter(Boolean) : [],
-        needHuman: !!msg.need_human_wsh,
-      }))
-      scrollToBottom()
+    const response = await getAiChatSessionMessages(sessionId)
+    if (requestId !== sessionRequestId) return
+    if (response.code !== 200) {
+      throw new Error(response.message || '会话记录加载失败')
     }
-  } catch (e) {
-    showWelcome()
+    messages.value = (response.data || []).map((message, index) => ({
+      id: index,
+      role: message.role_wsh === 'assistant' ? 'ai' : message.role_wsh,
+      content: message.content_wsh,
+      sources: message.sources_wsh ? message.sources_wsh.split(',').filter(Boolean) : [],
+      needHuman: !!message.need_human_wsh,
+    }))
+    scrollToBottom()
+  } catch (error) {
+    if (requestId !== sessionRequestId) return
+    sessionError.value = error?.response?.data?.message || error?.message || '会话记录加载失败'
+    appStore.addToast(sessionError.value, 'error')
+  } finally {
+    if (requestId === sessionRequestId) sessionLoading.value = false
   }
 }
 
 async function deleteSession(sessionId) {
-  if (!confirm('确认删除这条聊天记录？')) return
+  if (!window.confirm('确认删除这条聊天记录？')) return
+  deletingSessionId.value = sessionId
   try {
-    await clearAiChatSession(sessionId)
-    sessions.value = sessions.value.filter(s => s.session_id_wsh !== sessionId)
+    const response = await clearAiChatSession(sessionId)
+    if (response.code !== 200) {
+      throw new Error(response.message || '删除失败')
+    }
+    sessions.value = sessions.value.filter(session => session.session_id_wsh !== sessionId)
     if (currentSessionId.value === sessionId) {
+      sessionRequestId += 1
       currentSessionId.value = ''
+      sessionLoading.value = false
+      sessionError.value = ''
       if (sessions.value.length > 0) {
         await switchSession(sessions.value[0].session_id_wsh)
       } else {
         showWelcome()
       }
     }
-  } catch (e) {
-    appStore.addToast('删除失败', 'error')
+  } catch (error) {
+    appStore.addToast(error?.response?.data?.message || error?.message || '删除失败', 'error')
+  } finally {
+    deletingSessionId.value = ''
   }
 }
 
 async function send() {
-  if (!input.value || loading.value) return
+  if (!input.value || loading.value || sessionLoading.value) return
   const text = input.value
   messages.value.push({ id: Date.now(), role: 'user', content: text })
   input.value = ''
@@ -292,31 +379,42 @@ async function send() {
   scrollToBottom()
   try {
     const history = messages.value
-      .filter(m => m.role === 'user' || m.role === 'ai')
+      .filter(message => message.role === 'user' || message.role === 'ai')
       .slice(-10)
-      .map(m => ({ role: m.role === 'ai' ? 'assistant' : m.role, content: m.content }))
-    const r = await aiChat({
+      .map(message => ({
+        role: message.role === 'ai' ? 'assistant' : message.role,
+        content: message.content,
+      }))
+    const response = await aiChat({
       message_wsh: text,
       session_id_wsh: currentSessionId.value || undefined,
       history_wsh: history.slice(0, -1),
     })
-    if (r.code === 200) {
-      if (r.data.session_id_wsh && !currentSessionId.value) {
-        currentSessionId.value = r.data.session_id_wsh
-        loadSessions()
+    if (response.code === 200) {
+      if (response.data.session_id_wsh && !currentSessionId.value) {
+        currentSessionId.value = response.data.session_id_wsh
+        void loadSessions('', { silent: true })
       }
       messages.value.push({
         id: Date.now(),
         role: 'ai',
-        content: r.data.reply_wsh || '暂无回复',
-        sources: r.data.sources_wsh || [],
-        needHuman: !!r.data.need_human_wsh,
+        content: response.data.reply_wsh || '暂无回复',
+        sources: response.data.sources_wsh || [],
+        needHuman: !!response.data.need_human_wsh,
       })
     } else {
-      messages.value.push({ id: Date.now(), role: 'ai', content: r.message || '服务暂时不可用，请稍后再试。' })
+      messages.value.push({
+        id: Date.now(),
+        role: 'ai',
+        content: response.message || '服务暂时不可用，请稍后再试。',
+      })
     }
-  } catch (e) {
-    messages.value.push({ id: Date.now(), role: 'ai', content: e?.response?.data?.message || '请求失败，请稍后重试。' })
+  } catch (error) {
+    messages.value.push({
+      id: Date.now(),
+      role: 'ai',
+      content: error?.response?.data?.message || '请求失败，请稍后重试。',
+    })
   } finally {
     loading.value = false
     scrollToBottom()
@@ -330,29 +428,35 @@ async function handoffToHuman() {
     return
   }
   if (!currentSessionId.value) {
-    appStore.addToast('当前没有可转接的AI对话', 'error')
+    appStore.addToast('当前没有可转接的 AI 对话', 'error')
     return
   }
   handoffLoading.value = true
   try {
-    const r = await handoffAiToHuman({
+    const response = await handoffAiToHuman({
       session_id_wsh: currentSessionId.value,
       merchant_id_wsh: Number(selectedMerchantId.value),
     })
-    if (r.code === 200 && r.data?.user_id_wsh) {
-      router.push({
+    if (response.code === 200 && response.data?.user_id_wsh) {
+      await router.push({
         path: '/chat',
         query: {
-          userId: r.data.user_id_wsh,
-          name: r.data.name_wsh || '',
+          userId: response.data.user_id_wsh,
+          name: response.data.name_wsh || '',
           merchantId: selectedMerchantId.value,
         },
       })
     } else {
-      appStore.addToast(r.message || '该商家当前没有在线客服，请稍后再试或选择其他商家', 'error')
+      appStore.addToast(
+        response.message || '该商家当前没有在线客服，请稍后再试或选择其他商家',
+        'error',
+      )
     }
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '该商家当前没有在线客服，请稍后再试或选择其他商家', 'error')
+  } catch (error) {
+    appStore.addToast(
+      error?.response?.data?.message || '该商家当前没有在线客服，请稍后再试或选择其他商家',
+      'error',
+    )
   } finally {
     handoffLoading.value = false
   }
@@ -365,442 +469,293 @@ function dateTimeText(value) {
 
 function scrollToBottom() {
   nextTick(() => {
-    const el = messagesRef.value
-    if (el) el.scrollTop = el.scrollHeight
+    const element = messagesRef.value
+    if (element) element.scrollTop = element.scrollHeight
   })
 }
 </script>
 
 <style scoped>
-.ac-page {
-  width: 100%;
-  padding: 6px 0 72px;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
-}
+.ai-chat-page { width: 100%; min-width: 0; }
 
-.ac-shell {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-/* Breadcrumb */
-.ac-crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 12.5px;
-  color: var(--ref-muted);
-}
-.ac-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.ac-crumb-link:hover { color: var(--ref-ink); }
-.ac-crumb-sep { color: var(--ref-line); }
-.ac-crumb-here { color: var(--ref-ink-soft); }
-
-/* Eyebrow */
-.ac-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 9.5px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.ac-eyebrow-line { width: 32px; height: 1px; background: var(--ref-line); }
-.ac-idx { font-variant-numeric: tabular-nums; }
-.ac-line { width: 24px; height: 1px; background: var(--ref-line); }
-
-/* Hero */
-.ac-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px 24px;
-  padding: 40px 0 28px;
-}
-.ac-head-copy { min-width: 0; }
-.ac-title {
-  margin: 18px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: clamp(34px, 4.4vw, 52px);
-  line-height: 1.12;
-  letter-spacing: -0.01em;
-  font-weight: 500;
-  color: var(--ref-ink);
-  text-wrap: balance;
-}
-.ac-sub {
-  margin: 14px 0 0;
-  max-width: 620px;
-  font-size: 14px;
-  line-height: 1.75;
-  color: color-mix(in srgb, var(--ref-ink-soft) 82%, transparent);
-}
-.ac-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-
-/* CTA */
-.cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 18px;
-  border-radius: var(--radius-control);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  text-decoration: none;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-.cta:hover { transform: translateY(-1px); }
-.cta:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.cta-primary { background: var(--ref-brand); color: #fff; }
-.cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); }
-.cta-outline { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-.cta-outline:hover { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
-.cta-sm { height: var(--control-height-sm); padding: 0 14px; font-size: 12px; border-radius: 9px; }
-
-/* Section */
-.ac-section { margin-top: 44px; }
-.ac-sec-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.ac-sec-eyebrow { font-size: 10px; letter-spacing: 0.22em; }
-.ac-sec-title {
-  margin: 10px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: var(--ref-ink);
-}
-.ac-sec-desc {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ref-ink-soft);
-  opacity: 0.8;
-}
-
-/* 对话布局 */
-.ac-grid {
+.ai-chat-workspace {
   display: grid;
-  grid-template-columns: 1fr 18rem;
-  gap: 18px;
-  margin-top: 20px;
-  align-items: start;
-}
-
-/* 对话面板 */
-.ac-chat {
-  display: flex;
-  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  height: clamp(500px, calc(100dvh - 236px), 740px);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ref-surface);
   border: 1px solid var(--ref-line);
   border-radius: var(--radius-card);
-  background: var(--ref-surface);
-  overflow: hidden;
+  box-shadow: var(--shadow-sm);
 }
-.ac-messages {
-  flex: 1;
-  min-height: 420px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 22px;
+
+.ai-chat-pane { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+
+.ai-message-list {
   display: flex;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  overflow-y: auto;
 }
-.ac-welcome {
+
+.ai-welcome,
+.ai-pane-state {
+  display: grid;
+  max-width: 520px;
   margin: auto;
-  max-width: 460px;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  color: var(--ref-muted);
   text-align: center;
-  padding: 30px 0;
 }
-.ac-welcome-title {
+
+.ai-welcome h2,
+.ai-pane-state__title {
   margin: 0;
-  font-family: var(--ref-font-display);
-  font-size: 22px;
-  font-weight: 500;
   color: var(--ref-ink);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
 }
-.ac-welcome-desc {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ref-muted);
+
+.ai-welcome p, .ai-pane-state p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+
+.ai-pane-state--error { color: var(--ref-danger); }
+
+.ai-loader {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ref-line);
+  border-top-color: var(--ref-brand);
+  border-radius: var(--radius-full);
+  animation: ai-spin 0.8s linear infinite;
 }
-.ac-suggestions {
-  display: grid;
-  gap: 8px;
-  margin-top: 22px;
-}
-.ac-chip {
-  padding: 11px 14px;
-  border: 1px solid var(--ref-line);
-  border-radius: 10px;
+
+.ai-suggestions { display: grid; width: 100%; gap: var(--space-2); margin-top: var(--space-3); }
+
+.ai-suggestion {
+  padding: var(--space-3) var(--space-4);
+  color: var(--ref-ink-soft);
   background: var(--ref-surface);
-  color: color-mix(in srgb, var(--ref-ink-soft) 85%, transparent);
-  font-size: 12.5px;
-  line-height: 1.6;
-  cursor: pointer;
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
   text-align: left;
-  transition: border-color 0.15s, background 0.15s;
-}
-.ac-chip:hover {
-  border-color: color-mix(in srgb, var(--ref-ink) 25%, transparent);
-  background: color-mix(in srgb, var(--ref-sand) 50%, transparent);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.ac-row { display: flex; }
-.ac-row.is-user { justify-content: flex-end; }
-.ac-bubble {
-  max-width: min(620px, 85%);
-  border: 1px solid var(--ref-line);
-  border-radius: 14px;
-  padding: 12px 16px;
-  background: color-mix(in srgb, var(--ref-cream) 55%, transparent);
+.ai-suggestion:hover:not(:disabled) { background: var(--ref-cream); border-color: color-mix(in srgb, var(--ref-brand) 38%, var(--ref-line)); }
+
+.ai-message-row { display: flex; }
+
+.ai-message-row.is-user { justify-content: flex-end; }
+
+.ai-message-bubble {
+  max-width: min(680px, 84%);
+  padding: var(--space-3) var(--space-4);
   color: var(--ref-ink-soft);
-}
-.ac-row.is-user .ac-bubble {
-  background: var(--ref-ink);
-  color: var(--ref-cream);
-  border-color: transparent;
-}
-.ac-bubble p {
-  margin: 0;
-  line-height: 1.75;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 13.5px;
-}
-.ac-sources {
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid color-mix(in srgb, var(--ref-line) 80%, transparent);
-  font-size: 11.5px;
-  color: var(--ref-muted);
-  line-height: 1.6;
-}
-.ac-row.is-user .ac-sources {
-  border-top-color: color-mix(in srgb, var(--ref-cream) 15%, transparent);
-  color: color-mix(in srgb, var(--ref-cream) 55%, transparent);
-}
-.ac-handoff {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--ref-brand) 40%, var(--ref-line));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.ac-handoff-text {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ref-ink-soft);
-}
-.ac-handoff-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.ac-merchant-select {
-  height: var(--control-height-sm);
-  max-width: 220px;
-  padding: 0 10px;
-  border: 1px solid var(--ref-line);
-  border-radius: 9px;
-  background: var(--ref-surface);
-  color: var(--ref-ink);
-  font-size: 12px;
-  font-family: inherit;
-}
-.ac-merchant-select:disabled { opacity: 0.6; }
-.ac-handoff-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ref-muted);
-}
-.ac-typing {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 10px 14px;
-  border: 1px solid var(--ref-line);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--ref-cream) 55%, transparent);
-}
-.ac-typing-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ref-muted);
-  animation: ac-blink 1.2s infinite both;
-}
-.ac-typing-dot:nth-child(2) { animation-delay: 0.15s; }
-.ac-typing-dot:nth-child(3) { animation-delay: 0.3s; }
-.ac-typing-text { font-size: 11.5px; color: var(--ref-muted); margin-left: 2px; }
-
-/* 输入区 */
-.ac-input {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  padding: 14px 16px;
-  border-top: 1px solid var(--ref-line);
-  background: color-mix(in srgb, var(--ref-cream) 35%, transparent);
-}
-.ac-input textarea {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  height: 46px;
-  padding: 12px 14px;
-  border: 1px solid var(--ref-line);
-  border-radius: 10px;
-  background: var(--ref-surface);
-  color: var(--ref-ink);
-  font-size: 13.5px;
-  line-height: 1.5;
-  font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.ac-input textarea::placeholder { color: var(--ref-muted); }
-.ac-input textarea:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent);
-}
-.ac-input textarea:disabled { opacity: 0.6; }
-
-/* 历史会话 */
-.ac-side {
+  background: var(--ref-cream);
   border: 1px solid var(--ref-line);
   border-radius: var(--radius-card);
-  background: var(--ref-surface);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
-.ac-side-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--ref-line);
-  color: var(--ref-muted);
-}
-.ac-side-title {
+
+.ai-message-row.is-user .ai-message-bubble { color: var(--ref-cream); background: var(--ref-ink); border-color: var(--ref-ink); }
+
+.ai-message-bubble > p {
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-.ac-side-count {
-  margin-left: auto;
-  font-size: 11px;
+
+.ai-message-sources {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
   color: var(--ref-muted);
+  border-top: 1px solid var(--ref-line);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
-.ac-side-empty {
-  padding: 34px 20px;
+
+.ai-message-row.is-user .ai-message-sources { color: color-mix(in srgb, var(--ref-cream) 68%, transparent); border-top-color: color-mix(in srgb, var(--ref-cream) 18%, transparent); }
+
+.handoff-panel {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  color: var(--ref-ink);
+  background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface));
+  border: 1px solid color-mix(in srgb, var(--ref-brand) 34%, var(--ref-line));
+  border-radius: var(--radius-control);
+}
+
+.handoff-panel__text, .handoff-panel__hint { margin: 0; color: var(--ref-ink-soft); font-size: var(--text-xs); }
+
+.handoff-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.handoff-panel select {
+  min-width: 0;
+  flex: 1 1 180px;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.ai-typing {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  color: var(--ref-muted);
+  background: var(--ref-cream);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+  font-size: var(--text-xs);
+}
+
+.ai-typing__dot {
+  width: 5px;
+  height: 5px;
+  background: var(--ref-muted);
+  border-radius: var(--radius-full);
+  animation: ai-blink 1.2s ease-in-out infinite both;
+}
+
+.ai-typing__dot:nth-child(2) { animation-delay: 0.15s; }
+
+.ai-typing__dot:nth-child(3) { margin-right: var(--space-1); animation-delay: 0.3s; }
+
+.ai-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--ref-cream) 42%, var(--ref-surface));
+  border-top: 1px solid var(--ref-line);
+}
+
+.ai-composer textarea { min-width: 0; flex: 1; resize: none; }
+
+.ai-composer .btn { flex: 0 0 auto; }
+
+.ai-history {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--ref-cream) 42%, var(--ref-surface));
+  border-left: 1px solid var(--ref-line);
+}
+
+.ai-history__head {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.ai-history__head h2 { margin: 0; color: var(--ref-ink); font-size: var(--text-sm); font-weight: 600; }
+
+.ai-history__head span { color: var(--ref-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.ai-history__state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-4);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
   text-align: center;
 }
-.ac-side-empty-text {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--ref-muted);
-}
-.ac-session-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 26rem;
-  overflow-y: auto;
-}
-.ac-session {
-  display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--ref-line);
-}
-.ac-session:last-child { border-bottom: none; }
-.ac-session.is-active { background: color-mix(in srgb, var(--ref-sand) 40%, transparent); }
-.ac-session-main {
+
+.ai-history__state p { margin: 0; }
+
+.ai-session-list {
+  min-height: 0;
   flex: 1;
+  margin: 0;
+  padding: var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ai-session-list li { display: flex; align-items: stretch; border: 1px solid transparent; border-radius: var(--radius-control); }
+
+.ai-session-list li + li { margin-top: var(--space-1); }
+
+.ai-session-list li.is-active { background: var(--ref-surface); border-color: var(--ref-line); box-shadow: var(--shadow-sm); }
+
+.ai-session-main {
   min-width: 0;
-  padding: 13px 16px;
-  background: none;
-  border: none;
-  cursor: pointer;
+  flex: 1;
+  padding: var(--space-3);
+  background: transparent;
+  border: 0;
   text-align: left;
 }
-.ac-session-title {
+
+.ai-session-title, .ai-session-meta { display: block; }
+
+.ai-session-title {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: color-mix(in srgb, var(--ref-ink-soft) 85%, transparent);
-}
-.ac-session.is-active .ac-session-title { color: var(--ref-ink); font-weight: 500; }
-.ac-session-meta {
-  display: block;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--ref-muted);
-}
-.ac-session-del {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 8px;
-  background: none;
-  border: none;
-  color: var(--ref-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
-}
-.ac-session:hover .ac-session-del { opacity: 1; }
-.ac-session-del:hover { color: var(--ref-brand-deep); }
-
-/* Animations */
-@keyframes ac-blink {
-  0%, 80%, 100% { opacity: 0.25; }
-  40% { opacity: 1; }
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* Responsive */
-@media (max-width: 980px) {
-  .ac-grid { grid-template-columns: 1fr; }
-  .ac-session-list { max-height: 16rem; }
+.ai-session-list li.is-active .ai-session-title { color: var(--ref-ink); font-weight: 600; }
+
+.ai-session-meta { margin-top: var(--space-1); color: var(--ref-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+
+.ai-session-delete {
+  display: grid;
+  width: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  padding: 0;
+  color: var(--ref-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  opacity: 0.62;
 }
-@media (max-width: 640px) {
-  .ac-shell { padding: 0 16px; }
-  .ac-head { padding: 30px 0 22px; }
-  .ac-sub { font-size: 13.5px; }
-  .ac-section { margin-top: 36px; }
-  .ac-messages { min-height: 360px; padding: 16px; }
-  .ac-input { padding: 12px; }
+
+.ai-session-list li:hover .ai-session-delete, .ai-session-delete:focus-visible { color: var(--ref-brand-deep); opacity: 1; }
+
+@keyframes ai-spin {to { transform: rotate(360deg); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ac-typing-dot { animation: none; }
+
+@keyframes ai-blink {0%, 80%, 100% { opacity: 0.28; }40% { opacity: 1; }
 }
-</style>
+
+@media (max-width: 960px) {.ai-chat-workspace { grid-template-columns: 1fr; height: auto; }
+
+.ai-chat-pane { height: min(68vh, 620px); }
+
+.ai-history { max-height: 280px; border-top: 1px solid var(--ref-line); border-left: 0; }
+}
+
+@media (max-width: 640px) {.ai-message-list { padding: var(--space-4); }
+
+.ai-message-bubble { max-width: 92%; }
+
+.ai-composer { padding: var(--space-3); }
+}
+
+@media (prefers-reduced-motion: reduce) {.ai-loader, .ai-typing__dot { animation: none; }
+}</style>

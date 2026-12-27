@@ -1,6 +1,10 @@
 package com.pet.ai.voice;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -23,6 +27,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - 非法 JSON / 未知类型不抛错、不误发。
  */
 class VoiceMessageRoutingTest {
+
+    @Test
+    void voiceTraceOnlyLogsAllowedMetadataAndNeverForwardsIt() throws Exception {
+        Fixture fixture = new Fixture();
+        Logger logger = (Logger) LoggerFactory.getLogger(VoiceWebSocketHandler.class);
+        ListAppender<ILoggingEvent> captured = new ListAppender<>();
+        captured.start();
+        logger.addAppender(captured);
+        try {
+            String payload = """
+                    {"type":"voice_trace","event_wsh":"returned","tool_wsh":"ui_click",
+                     "turn_wsh":2,"elapsed_ms_wsh":120,"count_wsh":1,"content":"13800000000"}
+                    """;
+            fixture.handler.handleTextMessage(fixture.session, new TextMessage(payload));
+            fixture.handler.handleTextMessage(fixture.session, new TextMessage(payload.replace("returned", "13800000000")));
+            fixture.handler.handleTextMessage(fixture.session, new TextMessage(payload.replace("ui_click", "13800000000")));
+            assertEquals(1, captured.list.size());
+            String line = captured.list.get(0).getFormattedMessage();
+            assertTrue(line.contains("event=returned elapsed_ms=120 count=1"));
+            assertFalse(line.contains("13800000000"));
+            assertTrue(fixture.fake.texts.isEmpty());
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+            fixture.bridge.close();
+        }
+    }
 
     @Test
     void pendingContextBeforeReadyIsFlushedOnSettingsApplied() throws Exception {

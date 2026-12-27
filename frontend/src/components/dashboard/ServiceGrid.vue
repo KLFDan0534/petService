@@ -47,7 +47,6 @@
         <div class="service-actions">
           <button class="detail-link" type="button" @click="goDetail(service.id_wsh)">
             查看详情
-            <AppIcon aria-hidden="true"><ArrowRight /></AppIcon>
           </button>
           <div class="service-actions-end">
             <FavoriteToggleButton
@@ -58,8 +57,7 @@
               :show-text="false"
               :aria-label="`收藏${service.name_wsh}`"
             />
-            <button class="btn btn-primary btn-sm" type="button" @click="createOrder(service)">
-              <AppIcon aria-hidden="true"><Calendar /></AppIcon>
+            <button class="book-link" type="button" @click="createOrder(service)">
               立即预约
             </button>
           </div>
@@ -78,7 +76,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Calendar, Service } from '@element-plus/icons-vue'
+import { Service } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { useCategoryStore } from '@/stores/category'
 import FavoriteToggleButton from '@/components/common/FavoriteToggleButton.vue'
@@ -87,6 +85,7 @@ import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
 import { unitLabel } from '@/domain/BookingUnit'
 import { coverForService, localFallbackForService } from '@/data/localPhotos'
 import { formatServiceDistance } from '@/composables/useServiceDistance'
+
 // 服务卡片列表：只负责显示，不筛选、不请求数据
 // 把父组件给的服务画成一张张卡片，别的都不管
 const props = defineProps({
@@ -107,8 +106,6 @@ const normalizedServices = computed(() => props.services.map(service => ({
 })))
 
 // 取分类名的顺序：服务自带的 → 本地分类表 → 都查不到就写「宠物服务」
-// 注意：这里最后写的是「宠物服务」，而 Services.vue 那边是「服务」。
-// Services.vue 就是靠「服务」这两个字，把没分类的服务从分类按钮里去掉的
 function categoryLabel(service) {
   return service.category_name_wsh || categoryStore.getCategoryName(service.category_id_wsh) || '宠物服务'
 }
@@ -117,7 +114,7 @@ function categoryLabel(service) {
 function formatMoney(value) {
   const amount = Number(value)
   if (!Number.isFinite(amount)) return '--'
-  return amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  return amount.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 // 点图片或「查看详情」都走这里，跳到服务详情页
@@ -137,7 +134,7 @@ function createOrder(service) {
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: var(--space-6);
 }
 
 .service-card {
@@ -145,17 +142,14 @@ function createOrder(service) {
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-sm);
-  transition: border-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+  transition: border-color var(--transition-fast);
 }
 
 .service-card:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 54%, var(--color-border));
-  box-shadow: var(--shadow-md);
-  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ref-ink) 24%, var(--ref-line));
 }
 
 .service-media-button {
@@ -163,30 +157,22 @@ function createOrder(service) {
   aspect-ratio: 16 / 10;
   padding: 0;
   overflow: hidden;
-  background: var(--color-muted);
+  background: var(--ref-sand);
   border: 0;
-}
-
-.service-media-button :deep(.media-image) {
-  transition: transform 240ms ease-out;
-}
-
-.service-media-button:hover :deep(.media-image) {
-  transform: scale(1.035);
 }
 
 .service-card-body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: 20px;
+  padding: var(--space-4);
 }
 
 .service-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .service-heading > div:first-child {
@@ -194,41 +180,45 @@ function createOrder(service) {
 }
 
 .service-category {
-  color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 800;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 .service-merchant {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  color: var(--color-muted-foreground);
-  font-size: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
 }
+
 .service-distance {
   font-style: normal;
-  padding: 1px 8px;
-  border-radius: var(--radius-full, 999px);
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  color: var(--color-primary);
-  font-size: 11px;
-  font-weight: 700;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
   white-space: nowrap;
 }
 
+.service-distance::before {
+  margin-right: var(--space-1);
+  content: '·';
+}
+
 .service-heading h3 {
-  margin-top: 6px;
-  color: var(--color-foreground);
-  font-size: 19px;
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 600;
   line-height: 1.3;
   text-wrap: balance;
 }
 
 .service-price {
   flex: 0 0 auto;
-  color: var(--color-primary);
+  color: var(--ref-ink);
   text-align: right;
 }
 
@@ -238,59 +228,78 @@ function createOrder(service) {
 }
 
 .service-price strong {
-  font-size: 20px;
+  font-size: var(--text-base);
+  font-weight: 600;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 .service-price span {
-  margin-top: 3px;
-  color: var(--color-muted-foreground);
-  font-size: 12px;
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
 }
 
 .service-card-body > p {
   display: -webkit-box;
-  min-height: 72px;
-  margin: 16px 0 20px;
+  min-height: 48px;
+  margin: var(--space-3) 0 var(--space-4);
   overflow: hidden;
-  color: var(--color-muted-foreground);
-  font-size: 14px;
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
   line-height: 1.7;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .service-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ref-line);
 }
 
 .service-actions-end {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .detail-link {
   display: inline-flex;
-  min-height: 44px;
+  min-height: var(--control-height-xs);
   align-items: center;
-  gap: 6px;
   padding: 0;
-  color: var(--color-foreground);
+  color: var(--ref-ink-soft);
   background: transparent;
   border: 0;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .detail-link:hover {
-  color: var(--color-primary);
+  color: var(--ref-ink);
+  text-decoration: underline;
+}
+
+.book-link {
+  display: inline-flex;
+  min-height: var(--control-height-xs);
+  align-items: center;
+  padding: 0;
+  color: var(--ref-brand-deep);
+  background: transparent;
+  border: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.book-link:hover {
+  text-decoration: underline;
 }
 
 .empty-services {
@@ -298,34 +307,33 @@ function createOrder(service) {
   min-height: 260px;
   place-items: center;
   align-content: center;
-  gap: 10px;
-  padding: 32px;
-  color: var(--color-muted-foreground);
-  background: var(--color-muted);
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
+  gap: var(--space-2);
+  padding: var(--space-8);
+  color: var(--ref-muted);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
   text-align: center;
 }
 
 .empty-services .el-icon {
-  color: var(--color-primary);
-  font-size: 36px;
+  color: var(--ref-ink-soft);
+  font-size: 28px;
 }
 
 .empty-services h3 {
-  color: var(--color-foreground);
-  font-size: 18px;
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 600;
 }
 
 .service-skeleton {
-  min-height: 430px;
+  min-height: 360px;
 }
 
 .skeleton-media,
 .skeleton-body span {
-  background: linear-gradient(90deg, var(--color-muted) 25%, var(--color-card) 50%, var(--color-muted) 75%);
-  background-size: 200% 100%;
-  animation: catalog-shimmer 1.3s linear infinite;
+  background: var(--ref-sand);
 }
 
 .skeleton-media {
@@ -334,21 +342,17 @@ function createOrder(service) {
 
 .skeleton-body {
   display: grid;
-  gap: 14px;
-  padding: 20px;
+  gap: var(--space-3);
+  padding: var(--space-4);
 }
 
 .skeleton-body span {
-  height: 14px;
-  border-radius: 4px;
+  height: 12px;
+  border-radius: var(--radius-xs);
 }
 
 .skeleton-body span:nth-child(1) { width: 58%; }
 .skeleton-body span:nth-child(3) { width: 76%; }
-
-@keyframes catalog-shimmer {
-  to { background-position: -200% 0; }
-}
 
 @media (max-width: 980px) {
   .catalog-grid {
@@ -359,7 +363,7 @@ function createOrder(service) {
 @media (max-width: 640px) {
   .catalog-grid {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: var(--space-4);
   }
 
   .service-actions {
@@ -379,14 +383,8 @@ function createOrder(service) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .service-card,
-  .service-media-button :deep(.media-image) {
+  .service-card {
     transition: none;
-  }
-
-  .service-skeleton .skeleton-media,
-  .service-skeleton .skeleton-body span {
-    animation: none;
   }
 }
 </style>

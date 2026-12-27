@@ -65,7 +65,6 @@ final class DeepgramBridge implements AutoCloseable {
      * 挤在后面，听感就是"卡、慢"。所以压到最多约 1 秒 1 次，并始终只发最新一条。
      */
     private static final long CONTEXT_MIN_INTERVAL_MS = 1200;
-    /** 浏览器执行界面动作的最长等待时间：超时后告诉模型"没做成"，让它可以重新说。 */
     private static final long DEFAULT_UI_TIMEOUT_MS = 10_000;
     /** 上游单条文本/二进制消息的最大累积量：防止异常连接把内存撑爆。 */
     private static final int MAX_TEXT_CHARS = 256 * 1024;
@@ -276,6 +275,15 @@ final class DeepgramBridge implements AutoCloseable {
                 flushContextNow();
             }
             case "FunctionCallRequest" -> handleFunctionRequest(message);
+            case "FunctionCallCancelled" -> {
+                String id = message.path("id").asText("");
+                if (id.isEmpty()) {
+                    pending.clear();
+                } else {
+                    pending.remove(id);
+                }
+                listener.onEvent(type, message);
+            }
             case "Warning" -> {
                 log.warn("Deepgram 警告：{}", message.path("description").asText(""));
                 listener.onEvent(type, message);
@@ -302,12 +310,15 @@ final class DeepgramBridge implements AutoCloseable {
                 }
                 continue;
             }
-            pending.put(id, name);
+            if (pending.putIfAbsent(id, name) != null) {
+                continue;
+            }
             listener.onUiCommand(id, name, arguments);
             // 浏览器可能来不及回（页面卡住/被关闭），超时后回复一句失败，避免模型原地等待
-            CompletableFuture.delayedExecutor(uiTimeoutMs, TimeUnit.MILLISECONDS).execute(() -> {
+            long timeoutMs = uiTimeoutMs;
+            CompletableFuture.delayedExecutor(timeoutMs, TimeUnit.MILLISECONDS).execute(() -> {
                 if (pending.remove(id) != null) {
-                    reply(id, name, "界面操作超时，没有完成。");
+                    reply(id, name, "界面操作超时，结果未知。请核对当前状态，禁止重复提交。");
                 }
             });
         }

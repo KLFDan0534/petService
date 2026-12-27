@@ -56,16 +56,16 @@ onMounted(load)
 async function submit() {
   if (saving.value) return
   const pending = items.value.filter(item => !item.done)
-  const missing = pending.find(item => !item.score && item.content.trim())
-  if (missing || !pending.some(item => item.score)) {
-    error.value = `请先为${missing?.label || '本次体验'}打星`
+  const missing = pending.find(item => !item.score)
+  if (missing) {
+    error.value = `请先为${missing.label}打星`
     return
   }
   saving.value = true
   error.value = ''
   try {
     // 每一项提交成功就锁定，另一项失败时只重试剩余的评价。
-    for (const item of pending.filter(item => item.score)) {
+    for (const item of pending) {
       const result = await createRating({ order_id_wsh: props.order.id_wsh, target_id_wsh: item.id,
         target_type_wsh: item.type, score_wsh: item.score, content_wsh: item.content.trim() })
       if (result.code !== 200) throw new Error(result.message || '评价提交失败')

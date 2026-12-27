@@ -1,137 +1,270 @@
 <template>
-  <div class="keeper-page">
-    <div class="keeper-shell">
-      <nav class="keeper-crumb" aria-label="面包屑">
-        <router-link to="/dashboard">首页</router-link><span aria-hidden="true">›</span>
-        <router-link v-if="mine" to="/keeper-workflow">照护师工作台</router-link>
-        <router-link v-else to="/keepers">照护师</router-link><span aria-hidden="true">›</span>
-        <span>{{ mine ? '我的档案' : keeper?.name_wsh || '照护师详情' }}</span>
-      </nav>
-      <p v-if="loading" class="kd-empty" role="status">正在加载档案…</p>
-      <p v-else-if="error" class="kd-empty" role="alert">档案加载失败。<button class="cta cta-outline" @click="load">重新加载</button></p>
-      <template v-else-if="keeper">
-        <header class="keeper-head">
-          <MediaWithFallback class="kd-portrait" :src="keeper.avatar_wsh" :alt="`${keeper.name_wsh}的照片`" />
-          <div class="kd-name">
-            <h1 class="keeper-title">{{ keeper.name_wsh || '照护师' }}</h1>
-            <button v-if="keeper.merchant_id_wsh" class="kd-merchant-tag" @click="goToMerchant(keeper.merchant_id_wsh)">{{ keeper.merchant_name_wsh || '查看所属门店' }}</button>
-          </div>
-          <template v-if="mine">
-            <router-link v-if="approved" :to="`/keepers/${keeper.id_wsh}`" class="cta cta-outline">查看公开主页</router-link>
-            <router-link to="/keeper-workflow" class="cta cta-primary">返回工作台</router-link>
-          </template>
-          <template v-else>
-            <button type="button" class="cta cta-outline" :disabled="favoriteLoading || favoriteToggling" @click="handleToggleFavorite">
-              <Star width="16" :class="{ 'kd-star-on': isFavorited }" />{{ isFavorited ? '已收藏' : '收藏' }}
+  <div class="keeper-detail section-stack">
+    <LoadingSpinner v-if="loading" text="正在加载照护师档案…" />
+
+    <EmptyState
+      v-else-if="error"
+      icon="!"
+      title="档案加载失败"
+      :description="String(error)"
+    >
+      <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+    </EmptyState>
+
+    <template v-else-if="currentKeeper">
+      <PageHeader
+        :title="currentKeeper.name_wsh || '照护师'"
+        :description="pageDescription"
+      >
+        <template v-if="mine">
+          <router-link
+            v-if="approved"
+            :to="`/keepers/${currentKeeper.id_wsh}`"
+            class="btn btn-secondary"
+          >
+            查看公开主页
+          </router-link>
+          <router-link to="/keeper-workflow" class="btn btn-primary">返回工作台</router-link>
+        </template>
+        <template v-else>
+          <FavoriteToggleButton
+            :target-id="currentKeeper.id_wsh"
+            :target-type="FAVORITE_TARGET_TYPES.KEEPER"
+          />
+          <button
+            v-if="currentKeeper.merchant_id_wsh"
+            type="button"
+            class="btn btn-primary"
+            @click="goToMerchant(currentKeeper.merchant_id_wsh)"
+          >
+            选择服务
+          </button>
+          <button type="button" class="btn btn-secondary" @click="goBack">返回列表</button>
+        </template>
+      </PageHeader>
+
+      <section class="card profile-card" aria-label="照护师基本信息">
+        <div class="profile-heading">
+          <MediaWithFallback
+            class="kd-portrait"
+            :src="currentKeeper.avatar_wsh"
+            :alt="`${currentKeeper.name_wsh || '照护师'}的照片`"
+            :placeholder="currentKeeper.name_wsh?.charAt(0) || '照'"
+          />
+          <div class="profile-heading__copy">
+            <p>所属门店</p>
+            <button
+              v-if="currentKeeper.merchant_id_wsh"
+              type="button"
+              class="kd-merchant-tag"
+              @click="goToMerchant(currentKeeper.merchant_id_wsh)"
+            >
+              {{ currentKeeper.merchant_name_wsh || '查看所属门店' }}
             </button>
-            <button v-if="keeper.merchant_id_wsh" type="button" class="cta cta-primary" @click="goToMerchant(keeper.merchant_id_wsh)">选择服务</button>
-            <button type="button" class="cta cta-outline" @click="goBack">返回列表</button>
-          </template>
-        </header>
-        <p v-if="keeper.bio_wsh" class="kd-bio">{{ keeper.bio_wsh }}</p>
-        <dl class="kd-facts">
-          <div v-if="mine"><dt>审核状态</dt><dd>{{ approved ? '已通过' : getStatusLabel(KeeperReviewStatus, keeper.status_wsh) }}</dd></div>
-          <div v-if="approved"><dt>接单状态</dt><dd>{{ isFull && Number(keeper.status_wsh) === 1 ? '已满位' : onlineLabel }}</dd></div>
-          <div><dt>当前照护</dt><dd>{{ keeper.current_pets_wsh || 0 }} / {{ keeper.max_pets_wsh || '不限' }} 只</dd></div>
-          <div v-if="keeper.experience_years_wsh != null"><dt>从业年限</dt><dd>{{ keeper.experience_years_wsh }} 年</dd></div>
-          <div v-if="keeper.created_at_wsh"><dt>入驻时间</dt><dd>{{ formatDate(keeper.created_at_wsh) }}</dd></div>
-          <div v-if="mine && keeper.completed_orders_wsh != null"><dt>累计完成</dt><dd>{{ keeper.completed_orders_wsh }} 单</dd></div>
-          <div v-if="!mine"><dt>服务价格</dt><dd>{{ keeper.min_price_wsh != null ? `¥${money(keeper.min_price_wsh)} 起` : '见服务详情' }}</dd></div>
-          <div><dt>评分</dt><dd>{{ Number(keeper.rating_wsh) > 0 ? Number(keeper.rating_wsh).toFixed(1) : avgScore }}</dd></div>
-          <div v-if="keeper.completion_rate_wsh != null"><dt>完成率</dt><dd>{{ keeper.completion_rate_wsh }}%</dd></div>
-          <div v-if="keeper.complaint_rate_wsh != null"><dt>投诉率</dt><dd>{{ keeper.complaint_rate_wsh }}%</dd></div>
-        </dl>
-        <section class="kd-section" aria-labelledby="kd-sec-qual">
-          <h2 id="kd-sec-qual">资质核验</h2>
-          <ul v-if="qualifications.length">
-            <li v-for="q in qualifications" :key="q.id_wsh" class="kd-qual-item">
-              <div class="kd-qual-thumbs">
-                <img v-for="url in parseImages(q.file_url_wsh)" :key="url" :src="url" :alt="q.title_wsh">
-              </div>
-              <span>{{ q.title_wsh }}</span>
-              <span>{{ q.status_wsh === 'approved' ? '已认证' : q.status_wsh === 'pending' ? '审核中' : '未通过' }}</span>
-            </li>
-          </ul>
-          <p v-else class="kd-empty">暂无已认证的资质</p>
-        </section>
-        <section class="kd-section" aria-labelledby="kd-sec-ratings">
-          <h2 id="kd-sec-ratings">用户评价 ({{ ratings.length }})<span v-if="ratings.length"> · 平均 {{ avgScore }} 分</span></h2>
-          <div v-if="ratings.length" class="kd-ratings">
-            <div class="kd-rating-list">
-              <article v-for="r in ratings" :key="r.id_wsh" class="kd-rating-item">
-                <div class="kd-rating-header">
-                  <strong class="kd-rating-user">用户 #{{ r.user_id_wsh }}</strong>
-                  <span class="kd-rating-stars" aria-hidden="true">{{ renderStars(r.score_wsh) }}</span>
-                  <span class="kd-rating-date">{{ formatDate(r.created_at_wsh) }}</span>
-                </div>
-                <p v-if="r.content_wsh" class="kd-rating-content">{{ r.content_wsh }}</p>
-                <div v-if="r.reply_wsh" class="kd-rating-reply">
-                  <span class="kd-rating-reply-label">回复</span>
-                  <span>{{ r.reply_wsh }}</span>
-                </div>
-              </article>
-            </div>
+            <span v-else>暂未分配门店</span>
           </div>
-          <p v-else class="kd-empty">暂无评价</p>
-        </section>
-      </template>
-      <div v-else class="kd-empty">
-        <router-link v-if="mine" to="/keeper-apply" class="cta cta-primary">去申请成为照护师</router-link>
-        <button v-else type="button" class="cta cta-outline" @click="goBack">返回照护师列表</button>
-      </div>
-    </div>
+        </div>
+
+        <p v-if="currentKeeper.bio_wsh" class="kd-bio">{{ currentKeeper.bio_wsh }}</p>
+
+        <dl class="kd-facts">
+          <div v-if="mine">
+            <dt>审核状态</dt>
+            <dd>{{ approved ? '已通过' : getStatusLabel(KeeperReviewStatus, currentKeeper.status_wsh) }}</dd>
+          </div>
+          <div v-if="approved">
+            <dt>接单状态</dt>
+            <dd>{{ isFull && Number(currentKeeper.status_wsh) === 1 ? '已满位' : onlineStatus }}</dd>
+          </div>
+          <div>
+            <dt>当前照护</dt>
+            <dd>{{ currentKeeper.current_pets_wsh || 0 }} / {{ currentKeeper.max_pets_wsh || '不限' }} 只</dd>
+          </div>
+          <div v-if="currentKeeper.experience_years_wsh != null">
+            <dt>从业年限</dt>
+            <dd>{{ currentKeeper.experience_years_wsh }} 年</dd>
+          </div>
+          <div v-if="currentKeeper.created_at_wsh">
+            <dt>入驻时间</dt>
+            <dd>{{ formatDate(currentKeeper.created_at_wsh) }}</dd>
+          </div>
+          <div v-if="mine && currentKeeper.completed_orders_wsh != null">
+            <dt>累计完成</dt>
+            <dd>{{ currentKeeper.completed_orders_wsh }} 单</dd>
+          </div>
+          <div v-if="!mine">
+            <dt>服务价格</dt>
+            <dd>{{ currentKeeper.min_price_wsh != null ? `¥${money(currentKeeper.min_price_wsh)} 起` : '见服务详情' }}</dd>
+          </div>
+          <div>
+            <dt>评分</dt>
+            <dd>{{ scoreText }}</dd>
+          </div>
+          <div v-if="currentKeeper.completion_rate_wsh != null">
+            <dt>完成率</dt>
+            <dd>{{ currentKeeper.completion_rate_wsh }}%</dd>
+          </div>
+          <div v-if="currentKeeper.complaint_rate_wsh != null">
+            <dt>投诉率</dt>
+            <dd>{{ currentKeeper.complaint_rate_wsh }}%</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="card detail-section" aria-labelledby="keeper-qualifications-title">
+        <div class="section-heading">
+          <h2 id="keeper-qualifications-title">资质核验</h2>
+          <span>{{ qualificationList.length }} 项</span>
+        </div>
+
+        <ul v-if="qualificationList.length" class="qualification-list">
+          <li v-for="qualification in qualificationList" :key="qualification.id_wsh" class="kd-qual-item">
+            <div v-if="parseImages(qualification.file_url_wsh).length" class="kd-qual-thumbs">
+              <MediaWithFallback
+                v-for="url in parseImages(qualification.file_url_wsh)"
+                :key="url"
+                class="kd-qual-image"
+                :src="url"
+                :alt="qualification.title_wsh"
+              />
+            </div>
+            <span class="kd-qual-title">{{ qualification.title_wsh || '资质材料' }}</span>
+            <span
+              class="badge"
+              :class="qualification.status_wsh === 'approved' ? 'badge-success' : qualification.status_wsh === 'pending' ? 'badge-warning' : 'badge-danger'"
+            >
+              {{ qualificationStatus(qualification.status_wsh) }}
+            </span>
+          </li>
+        </ul>
+        <EmptyState
+          v-else
+          class="compact-empty"
+          icon="证"
+          title="暂无已认证的资质"
+          description="完成资质审核后会显示在这里。"
+        />
+      </section>
+
+      <section class="card detail-section" aria-labelledby="keeper-ratings-title">
+        <div class="section-heading">
+          <h2 id="keeper-ratings-title">用户评价</h2>
+          <span v-if="ratingList.length">{{ ratingList.length }} 条 · 平均 {{ avgScoreText }} 分</span>
+        </div>
+
+        <div v-if="ratingList.length" class="kd-ratings">
+          <article v-for="rating in ratingList" :key="rating.id_wsh" class="kd-rating-item">
+            <div class="kd-rating-header">
+              <strong>用户 #{{ rating.user_id_wsh }}</strong>
+              <span class="kd-rating-stars" :aria-label="`${rating.score_wsh} 分`">
+                {{ renderStars(rating.score_wsh) }}
+              </span>
+              <time>{{ formatDate(rating.created_at_wsh) }}</time>
+            </div>
+            <p v-if="rating.content_wsh" class="kd-rating-content">{{ rating.content_wsh }}</p>
+            <div v-if="rating.reply_wsh" class="kd-rating-reply">
+              <strong>回复</strong>
+              <span>{{ rating.reply_wsh }}</span>
+            </div>
+          </article>
+        </div>
+        <EmptyState
+          v-else
+          class="compact-empty"
+          icon="评"
+          title="暂无评价"
+          description="完成服务并评价后会显示在这里。"
+        />
+      </section>
+    </template>
+
+    <EmptyState
+      v-else
+      icon="人"
+      :title="mine ? '还没有照护师档案' : '未找到照护师'"
+      :description="mine ? '提交申请并通过审核后，这里会展示你的公开档案。' : '该照护师可能已离职或暂不可查看。'"
+    >
+      <router-link v-if="mine" to="/keeper-apply" class="btn btn-primary">去申请成为照护师</router-link>
+      <button v-else type="button" class="btn btn-secondary" @click="goBack">返回照护师列表</button>
+    </EmptyState>
   </div>
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, toValue, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Star } from '@element-plus/icons-vue'
-import { useAuthStore } from '@/stores/auth'
-import { useAppStore } from '@/stores/app'
 import { useKeeperDetail } from '@/composables/useKeeperDetail'
-import { useFavoriteState } from '@/composables/useFavoriteState'
 import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
 import { getStatusLabel, KeeperReviewStatus } from '@/constants/statusMaps'
 import { formatDate, formatMoney as money } from '@/utils/format'
 import { parseImages } from '@/utils/media'
+import EmptyState from '@/components/common/EmptyState.vue'
+import FavoriteToggleButton from '@/components/common/FavoriteToggleButton.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const props = defineProps({ mine: Boolean })
 const route = useRoute()
 const router = useRouter()
-const authStore = useAuthStore()
-const appStore = useAppStore()
-const id = computed(() => props.mine ? null : route.params.id)
-const { loading, error, keeper, ratings, qualifications, avgScore, onlineLabel, load } = useKeeperDetail(id, () => props.mine)
+const id = computed(() => (props.mine ? null : route.params.id))
+
+const {
+  loading,
+  error,
+  keeper,
+  ratings,
+  qualifications,
+  avgScore,
+  onlineLabel,
+  load,
+} = useKeeperDetail(id, () => props.mine)
+
 watch([id, () => props.mine], load, { immediate: true })
-const approved = computed(() => [1, 3, 4].includes(Number(keeper.value?.status_wsh)))
-const isFull = computed(() => Number(keeper.value?.max_pets_wsh) > 0 && Number(keeper.value.current_pets_wsh) >= Number(keeper.value.max_pets_wsh))
-const { isFavorited, loading: favoriteLoading, toggling: favoriteToggling, toggle: toggleFavoriteState } =
-  useFavoriteState(id, FAVORITE_TARGET_TYPES.KEEPER, { enabled: computed(() => !props.mine && authStore.isLoggedIn) })
+
+const currentKeeper = computed(() => toValue(keeper) || null)
+const ratingList = computed(() => {
+  const value = toValue(ratings)
+  return Array.isArray(value) ? value : []
+})
+const qualificationList = computed(() => {
+  const value = toValue(qualifications)
+  return Array.isArray(value) ? value : []
+})
+const avgScoreText = computed(() => {
+  const value = Number(toValue(avgScore))
+  return Number.isFinite(value) && value > 0 ? value.toFixed(1) : '-'
+})
+const scoreText = computed(() => {
+  const rating = Number(currentKeeper.value?.rating_wsh)
+  if (rating > 0) return rating.toFixed(1)
+  return avgScoreText.value === '-' ? '-' : `${avgScoreText.value} 分`
+})
+const onlineStatus = computed(() => toValue(onlineLabel) || '状态未知')
+const approved = computed(() => [1, 3, 4].includes(Number(currentKeeper.value?.status_wsh)))
+const isFull = computed(() => (
+  Number(currentKeeper.value?.max_pets_wsh) > 0
+  && Number(currentKeeper.value?.current_pets_wsh) >= Number(currentKeeper.value?.max_pets_wsh)
+))
+const pageDescription = computed(() => (
+  props.mine
+    ? '查看审核状态、接单情况与公开主页信息。'
+    : '查看照护经验、资质核验与用户评价，选择服务后进入所属门店下单。'
+))
 
 function renderStars(score) {
-  const n = Number(score) || 0
-  return '\u2605'.repeat(Math.round(n)) + '\u2606'.repeat(5 - Math.round(n))
+  const count = Math.max(0, Math.min(5, Math.round(Number(score) || 0)))
+  return '★'.repeat(count) + '☆'.repeat(5 - count)
 }
 
-
-async function handleToggleFavorite() {
-  if (!authStore.isLoggedIn) {
-    appStore.showLoginPrompt = true
-    return
-  }
-  try {
-    await toggleFavoriteState()
-    appStore.addToast(isFavorited.value ? '已收藏' : '已取消收藏', 'success')
-  } catch (e) {
-    appStore.addToast('操作失败', 'error')
-  }
+function qualificationStatus(status) {
+  if (status === 'approved') return '已认证'
+  if (status === 'pending') return '审核中'
+  return '未通过'
 }
 
 function goToMerchant(merchantId) {
-  if (!merchantId) return
-  router.push(`/merchants/${merchantId}`)
+  if (merchantId) router.push(`/merchants/${merchantId}`)
 }
 
 function goBack() {
@@ -140,23 +273,42 @@ function goBack() {
 </script>
 
 <style scoped>
-.keeper-head { margin-block: var(--space-lg); }
-.kd-portrait { width: 64px; height: 64px; border-radius: var(--radius-sm); }
-.kd-name { flex: 1; }
-.kd-merchant-tag { background: none; border: 0; cursor: pointer; font-size: 14px; color: var(--ref-ink-soft); }
-.kd-merchant-tag:hover, .kd-star-on, .kd-rating-stars { color: var(--ref-brand-deep); }
-.kd-bio { margin-bottom: var(--space-md); font-size: 14px; overflow-wrap: anywhere; }
-.kd-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-lg); padding: var(--space-lg); background: var(--ref-surface); border: 1px solid var(--ref-line); border-radius: var(--radius-md); }
-.kd-facts dt, .kd-rating-date { color: var(--ref-muted); font-size: 12px; }
-.kd-facts dd { margin-top: var(--space-xs); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.kd-section { margin-top: var(--space-xl); font-size: 14px; }
-.kd-section h2 { font-size: 18px; font-weight: 600; padding-bottom: var(--space-12); border-bottom: 1px solid var(--ref-line); }
-.kd-empty { padding-block: var(--space-lg); font-size: 14px; color: var(--ref-muted); }
-.kd-qual-item, .kd-rating-header, .kd-qual-thumbs { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
-.kd-qual-item, .kd-rating-item { padding-block: var(--space-md); }
-.kd-qual-item + li, .kd-rating-item + article { border-top: 1px solid var(--ref-line); }
-.kd-qual-item span:last-child, .kd-rating-date { margin-left: auto; color: var(--ref-ink-soft); }
-.kd-qual-thumbs img { width: 120px; height: 88px; object-fit: contain; background: var(--ref-surface); border-radius: var(--radius-sm); }
-.kd-rating-content, .kd-rating-reply { margin-top: var(--space-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
-.kd-rating-reply { color: var(--ref-ink-soft); border-left: 2px solid var(--ref-line); padding-left: var(--space-12); }
+.keeper-detail { width: 100%; min-width: 0; }
+.profile-card { display: grid; gap: var(--space-4); padding: var(--space-5); box-shadow: none; }
+.profile-heading { display: flex; align-items: center; gap: var(--space-4); }
+.kd-portrait { width: var(--space-16); height: var(--space-16); flex: 0 0 var(--space-16); overflow: hidden; background: var(--ref-sand); border: 1px solid var(--ref-line); border-radius: var(--radius-control); }
+.profile-heading__copy { min-width: 0; }
+.profile-heading__copy p { color: var(--ref-muted); font-size: var(--text-xs); }
+.kd-merchant-tag { margin-top: var(--space-1); padding: 0; color: var(--ref-brand-deep); background: transparent; border: 0; font-size: var(--text-sm); font-weight: 600; text-align: left; }
+.kd-merchant-tag:hover { color: var(--ref-brand); text-decoration: underline; }
+.profile-heading__copy > span { display: block; margin-top: var(--space-1); color: var(--ref-muted); font-size: var(--text-sm); }
+.kd-bio { color: var(--ref-ink-soft); font-size: var(--text-sm); line-height: var(--leading-relaxed); overflow-wrap: anywhere; white-space: pre-wrap; }
+.kd-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--ref-line); }
+.kd-facts dt { color: var(--ref-muted); font-size: var(--text-xs); }
+.kd-facts dd { margin-top: var(--space-1); color: var(--ref-ink); font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.detail-section { padding: var(--space-5); box-shadow: none; }
+.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.section-heading h2 { color: var(--ref-ink); font-size: var(--text-lg); line-height: var(--leading-tight); }
+.section-heading span { color: var(--ref-muted); font-size: var(--text-xs); }
+.qualification-list { display: grid; }
+.kd-qual-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--ref-line); }
+.kd-qual-item:first-child { padding-top: 0; border-top: 0; }
+.kd-qual-thumbs { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.kd-qual-image { width: 112px; height: 80px; overflow: hidden; background: var(--ref-sand); border: 1px solid var(--ref-line); border-radius: var(--radius-control); }
+.kd-qual-title { min-width: 0; flex: 1; color: var(--ref-ink); font-size: var(--text-sm); font-weight: 600; }
+.compact-empty { padding: var(--space-6); }
+.kd-ratings { display: grid; }
+.kd-rating-item { padding: var(--space-4) 0; border-top: 1px solid var(--ref-line); }
+.kd-rating-item:first-child { padding-top: 0; border-top: 0; }
+.kd-rating-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.kd-rating-header strong { color: var(--ref-ink); font-size: var(--text-xs); }
+.kd-rating-stars { color: var(--ref-brand-deep); letter-spacing: 1px; }
+.kd-rating-header time { margin-left: auto; color: var(--ref-muted); font-size: var(--text-xs); }
+.kd-rating-content { margin-top: var(--space-2); color: var(--ref-ink-soft); font-size: var(--text-sm); line-height: var(--leading-relaxed); overflow-wrap: anywhere; white-space: pre-wrap; }
+.kd-rating-reply { display: flex; gap: var(--space-2); margin-top: var(--space-3); padding-left: var(--space-3); color: var(--ref-ink-soft); border-left: 2px solid var(--ref-line); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
+.kd-rating-reply strong { flex: 0 0 auto; color: var(--ref-ink); }
+
+@media (max-width: 600px) {
+  .kd-qual-item { align-items: flex-start; flex-direction: column; }
+}
 </style>

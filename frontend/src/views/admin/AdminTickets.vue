@@ -45,7 +45,12 @@
       {label:'商家',key:'merchant_name_wsh'},
       {label:'状态',key:'status_label_wsh'},
       {label:'创建时间',key:'created_at_wsh'}
-    ]" :data="tickets">
+    ]"
+      :data="tickets"
+      :loading="loading"
+      :error="errorMessage"
+      @retry="loadTickets"
+    >
       <template #default="{ row }">
         <!-- 工单按 待处理 → 处理中 → 已解决 → 已关闭 往下走，所以每行只露出当前这一步该点的按钮 -->
         <div style="display:flex;gap:4px;flex-wrap:wrap">
@@ -73,11 +78,15 @@
       </template>
     </AppDialog>
 
-    <div v-if="total > size" style="display:flex;justify-content:center;margin-top:16px;gap:8px;align-items:center">
-      <button :disabled="currentPage <= 1" @click="changePage(currentPage - 1)" class="btn btn-sm">上一页</button>
-      <span style="padding:6px 12px;font-size:14px">第 {{ currentPage }}/{{ pageCount }} 页 (共 {{ total }} 条)</span>
-      <button :disabled="currentPage >= pageCount" @click="changePage(currentPage + 1)" class="btn btn-sm">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="currentPage"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="工单列表分页"
+      @update:page="loadTickets"
+    />
   </div>
 </template>
 
@@ -88,6 +97,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { getTickets, assignTicket as apiAssignTicket, resolveTicket, closeTicket } from '@/api/ticket'
 import { TicketStatus, TicketCategory, TicketPriority, enrichWithStatus } from '@/constants/statusMaps'
 
@@ -98,6 +108,8 @@ const tickets = ref([])
 const currentPage = ref(1)
 const size = ref(20)
 const total = ref(0)
+const loading = ref(false)
+const errorMessage = ref('')
 const pendingResolve = ref(null)
 const resolveResult = ref('')
 // 筛选条件拢成一个对象，几个下拉框和输入框都直接绑在它上面
@@ -106,7 +118,6 @@ const route = useRoute()
 const router = useRouter()
 // 当前登录的管理员ID（受理工单要拿它当处理人），另一个是总页数
 const currentUserId = computed(() => authStore.user?.id_wsh)
-const pageCount = computed(() => Math.ceil(total.value / size.value) || 1)
 
 // 接口只给状态码、分类码、优先级码，这里补上中文名，表格就能直接显示
 function enrichTicket(t) {
@@ -130,13 +141,19 @@ function buildFilterParams() {
 
 // 带着页码和筛选去查，回来顺手把每条的标签补上
 async function loadTickets() {
+  loading.value = true
+  errorMessage.value = ''
   try {
     const r = await getTickets(currentPage.value, size.value, buildFilterParams())
     if (r.code === 200) {
       tickets.value = (r.data.list || []).map(enrichTicket)
       total.value = r.data.total || 0
     }
-  } catch (e) {}
+  } catch (e) {
+    errorMessage.value = e?.message || '工单列表加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 // 换了筛选条件一定回到第一页，否则可能停在一个已经不存在的页码上
@@ -152,11 +169,6 @@ function resetFilters() {
   filters.keyword = ''
   filters.onlyMine = false
   applyFilters()
-}
-
-function changePage(page) {
-  currentPage.value = page
-  loadTickets()
 }
 
 // 别的页面跳过来时会带参数，比如只看某个商家的工单、只看派给我的

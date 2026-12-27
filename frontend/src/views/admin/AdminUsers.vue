@@ -1,15 +1,36 @@
 <template>
-  <div class="admin-users-page">
+  <div class="page-shell">
+    <PageHeader title="用户管理" description="查看平台注册用户，并管理账号启用状态。" />
+
     <div class="toolbar">
-      <input v-model="searchQuery" placeholder="搜索用户..." style="max-width:300px" @keyup.enter="applySearch">
-      <button class="btn btn-outline btn-sm" type="button" @click="applySearch">搜索</button>
+      <div class="toolbar__group">
+        <input
+          v-model="searchQuery"
+          class="user-search"
+          type="search"
+          placeholder="搜索用户名、昵称或手机号"
+          aria-label="搜索用户"
+          @keyup.enter="applySearch"
+        >
+        <button class="btn btn-outline" type="button" :disabled="loading" @click="applySearch">搜索</button>
+      </div>
     </div>
 
-    <DataTable :columns="columns" :data="users">
+    <DataTable
+      :columns="columns"
+      :data="users"
+      row-key="id_wsh"
+      :loading="loading"
+      :error="errorMessage"
+      empty-text="暂无用户"
+      empty-description="调整搜索条件后再试，或等待新用户注册。"
+      @retry="loadUsers"
+    >
       <template #default="{ row }">
         <button
           :class="['btn', 'btn-sm', row.status_wsh === 1 ? 'btn-danger' : 'btn-success']"
           type="button"
+          :disabled="loading || submitting"
           @click="confirmToggle(row.id_wsh, row.status_wsh === 1 ? 0 : 1)"
         >
           {{ row.status_wsh === 1 ? '禁用' : '启用' }}
@@ -17,35 +38,34 @@
       </template>
     </DataTable>
 
-    <div class="pager-bar">
-      <div class="pager-size">
-        <span>每页</span>
-        <select v-model.number="size" :disabled="loading" @change="changeSize">
-          <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} 条</option>
-        </select>
-      </div>
-      <span class="pager-info">共 {{ total }} 条 · 第 {{ page }} / {{ pages || 1 }} 页</span>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || page <= 1" @click="goPage(page - 1)">上一页</button>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || pages === 0 || page >= pages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="用户列表分页"
+      @update:page="loadUsers"
+    />
 
     <AppDialog
       :visible="!!pendingToggle"
-      :width="400"
+      size="sm"
       :title="'确认' + (pendingToggle?.newStatus === 0 ? '禁用' : '启用')"
-      @close="pendingToggle = null"
+      @close="closeToggle"
     >
-      <p style="margin:16px 0">
+      <p class="confirm-text">
         确定{{ pendingToggle?.newStatus === 0 ? '禁用' : '启用' }}该用户吗？
       </p>
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="pendingToggle = null">取消</button>
+        <button class="btn btn-outline" type="button" :disabled="submitting" @click="closeToggle">取消</button>
         <button
           :class="['btn', pendingToggle?.newStatus === 0 ? 'btn-danger' : 'btn-success']"
           type="button"
+          :disabled="submitting"
           @click="doToggle"
         >
-          确认{{ pendingToggle?.newStatus === 0 ? '禁用' : '启用' }}
+          {{ submitting ? '处理中…' : '确认' + (pendingToggle?.newStatus === 0 ? '禁用' : '启用') }}
         </button>
       </template>
     </AppDialog>
@@ -53,26 +73,30 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import PageHeader from '@/components/common/PageHeader.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { useAppStore } from '@/stores/app'
 import { getUsers as apiGetUsers, updateUserStatus } from '@/api/admin'
 import { UserStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 const appStore = useAppStore()
+const route = useRoute()
 // pendingToggle 存着"要改谁、改成什么"，等弹窗确认了才真发请求
 const users = ref([])
 const searchQuery = ref('')
 const pendingToggle = ref(null)
+const submitting = ref(false)
+const errorMessage = ref('')
 
 // 分页状态：原来写死 page=1/size=100，超过 100 个用户就看不到
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
 const loading = ref(false)
-const pageSizes = [20, 50, 100]
 
 const columns = [
   { label: 'ID', key: 'id_wsh' },
@@ -84,43 +108,32 @@ const columns = [
 
 // 按搜索词拉用户，拉回来先补上人能看懂的角色和状态文字
 async function loadUsers() {
+  if (loading.value) return
   loading.value = true
+  errorMessage.value = ''
   try {
     const response = await apiGetUsers({
       page: page.value,
       size: size.value,
       q: searchQuery.value || undefined,
     })
-    if (response.code === 200) {
-      const data = response.data || {}
-      const list = data.list || []
-      users.value = Array.isArray(list) ? list.map(enrichUser) : []
-      total.value = data.total || 0
-      pages.value = data.pages || 0
-      if (data.page) page.value = data.page
-    }
-  } catch {
-    appStore.addToast('用户列表加载失败', 'error')
+    if (response.code !== 200) throw new Error(response.message || '用户列表加载失败')
+    const data = response.data || {}
+    const list = data.list || []
+    users.value = Array.isArray(list) ? list.map(enrichUser) : []
+    total.value = data.total || 0
+    if (data.page) page.value = data.page
+  } catch (caught) {
+    errorMessage.value = caught?.message || '用户列表加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
 }
 
-// 搜索、改每页条数都回到第一页
+// 搜索回到第一页
 async function applySearch() {
+  if (loading.value) return
   page.value = 1
-  await loadUsers()
-}
-
-async function changeSize() {
-  page.value = 1
-  await loadUsers()
-}
-
-async function goPage(target) {
-  if (target < 1 || target === page.value) return
-  if (pages.value && target > pages.value) return
-  page.value = target
   await loadUsers()
 }
 
@@ -145,56 +158,48 @@ function cleanRole(role) {
 
 // 只记下这次要改什么，先弹窗问一句，别点了就立刻生效
 function confirmToggle(id, newStatus) {
+  if (submitting.value) return
   pendingToggle.value = { id, newStatus }
 }
 
-// 先把弹窗关掉再发请求，用户连点也不会重复提交
-async function doToggle() {
-  if (!pendingToggle.value) return
-  const { id, newStatus } = pendingToggle.value
+function closeToggle() {
+  if (submitting.value) return
   pendingToggle.value = null
+}
+
+// 请求期间弹窗保持打开并禁用按钮，避免重复提交
+async function doToggle() {
+  if (!pendingToggle.value || submitting.value) return
+  submitting.value = true
   try {
-    const response = await updateUserStatus(id, newStatus)
-    if (response.code === 200) {
-      appStore.addToast('操作成功', 'success')
-      await loadUsers()
-    }
-  } catch {
-    appStore.addToast('操作失败', 'error')
+    const response = await updateUserStatus(pendingToggle.value.id, pendingToggle.value.newStatus)
+    if (response.code !== 200) throw new Error(response.message || '操作失败')
+    appStore.addToast('操作成功', 'success')
+    pendingToggle.value = null
+    await loadUsers()
+  } catch (caught) {
+    appStore.addToast(caught?.message || '操作失败', 'error')
+  } finally {
+    submitting.value = false
   }
 }
+
+// 路由复用时重新加载当前页
+watch(() => route?.fullPath, (next, prev) => {
+  if (prev && next !== prev && route?.name === 'AdminUsers') loadUsers()
+})
 
 onMounted(loadUsers)
 </script>
 
 <style scoped>
-.pager-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
+.user-search {
+  width: min(320px, 100%);
 }
-.pager-size {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-}
-.pager-size select {
-  width: auto;
-  min-width: 84px;
-}
-.admin-users-page {
-  display: grid;
-  gap: 16px;
-}
-.toolbar {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
+
+.confirm-text {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
 </style>

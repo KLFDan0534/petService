@@ -1,11 +1,21 @@
-import { ref, computed } from 'vue'
+import { ref, computed, toValue } from 'vue'
 import * as MerchantDomain from '@/domain/MerchantDomain'
 import { MerchantStatus, getStatusLabel, getStatusBadge } from '@/constants/statusMaps'
+
+function isMerchantNotFound(error) {
+  const response = error?.response
+  const code = response?.data?.code ?? response?.data?.errorCode ?? error?.code ?? error?.errorCode
+  if (response?.status === 404 || Number(code) === 404 || code === 'MERCHANT_NOT_FOUND') return true
+  const message = response?.data?.message || error?.message || ''
+  return message.includes('商家不存在') || message.includes('门店不存在')
+}
 
 export function useMerchantDetail(id) {
   const loading = ref(false)
   const error = ref(null)
+  const notFound = ref(false)
   const data = ref(null)
+  let requestVersion = 0
 
   // 详情接口一次返回很多块，这里拆开给页面各处用
   const merchant = computed(() => data.value?.merchant ?? null)
@@ -30,20 +40,34 @@ export function useMerchantDetail(id) {
 
   // 把商家信息和服务、营业时间、评价一起拿回来
   async function load() {
-    if (!id) {
+    const merchantId = toValue(id)
+    const request = ++requestVersion
+    if (!merchantId) {
       error.value = '缺少商家ID'
+      notFound.value = false
+      data.value = null
       loading.value = false
       return
     }
     loading.value = true
     error.value = null
+    notFound.value = false
+    data.value = null
     try {
-      data.value = await MerchantDomain.getFullProfile(id)
+      const result = await MerchantDomain.getFullProfile(merchantId)
+      if (request !== requestVersion) return
+      if (!result?.merchant) {
+        notFound.value = true
+        return
+      }
+      data.value = result
     } catch (e) {
-      error.value = e.message || '加载商家信息失败'
+      if (request !== requestVersion) return
+      if (isMerchantNotFound(e)) notFound.value = true
+      else error.value = e.message || '加载商家信息失败'
       data.value = null
     } finally {
-      loading.value = false
+      if (request === requestVersion) loading.value = false
     }
   }
 
@@ -52,7 +76,7 @@ export function useMerchantDetail(id) {
   }
 
   return {
-    loading, error, data,
+    loading, error, notFound, data,
     merchant, services, hours, ratings, qualifications,
     stats, dayLabels, avgScore,
     statusLabel, statusBadge,

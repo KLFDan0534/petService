@@ -1,12 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { reactive } from 'vue'
 import MerchantDetail from '@/views/user/MerchantDetail.vue'
 import { useAppStore } from '@/stores/app'
 
-const state = vi.hoisted(() => ({ push: vi.fn() }))
+const state = vi.hoisted(() => ({ push: vi.fn(), route: null }))
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { id: '1' } }),
+  useRoute: () => state.route,
   useRouter: () => ({ push: state.push }),
 }))
 
@@ -57,6 +58,7 @@ describe('MerchantDetail.vue future booking', () => {
     vi.clearAllMocks()
     pinia = createPinia()
     setActivePinia(pinia)
+    state.route = reactive({ params: { id: '1' } })
   })
 
   // 门店这会儿关着门，但允许提前预约，按钮就得能点，文案上还要写明白"休息中·可预约"
@@ -119,5 +121,40 @@ describe('MerchantDetail.vue future booking', () => {
     expect(state.push).toHaveBeenCalledWith({ path: '/services/7', query: { book: '1' } })
     expect(JSON.stringify(state.push.mock.calls)).not.toContain('/orders')
     expect(JSON.stringify(state.push.mock.calls)).not.toContain('create')
+  })
+
+  it('shows a load error instead of claiming the merchant does not exist, and can retry', async () => {
+    getFullProfile.mockRejectedValueOnce(new Error('网络错误'))
+
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('门店加载失败')
+    expect(wrapper.text()).toContain('网络错误')
+    expect(wrapper.text()).not.toContain('门店不存在')
+
+    mockProfile({ merchant: merchant({ storeStatus: 1 }) })
+    await wrapper.get('.md-empty-page .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('测试宠物店')
+    expect(wrapper.text()).not.toContain('门店加载失败')
+  })
+
+  it('reloads when the route id changes while the same page instance is reused', async () => {
+    mockProfile({ merchant: { ...merchant({ storeStatus: 1 }), id_wsh: 1, name_wsh: '第一家店' } })
+    const wrapper = mountDetail()
+    await flushPromises()
+    expect(wrapper.text()).toContain('第一家店')
+
+    getFullProfile.mockResolvedValueOnce({
+      merchant: { ...merchant({ storeStatus: 1 }), id_wsh: 2, name_wsh: '第二家店' },
+      services: [], hours: [], ratings: [], qualifications: [], stats: {}, dayLabels: {},
+    })
+    state.route.params.id = '2'
+    await flushPromises()
+
+    expect(getFullProfile).toHaveBeenLastCalledWith('2')
+    expect(wrapper.text()).toContain('第二家店')
   })
 })

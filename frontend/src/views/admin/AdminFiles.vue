@@ -17,28 +17,39 @@
       {label:'类型',key:'file_type_wsh'},
       {label:'大小',key:'size_label_wsh'},
       {label:'上传时间',key:'created_at_wsh'}
-    ]" :data="files" />
+    ]"
+      :data="files"
+      :loading="loading"
+      :error="errorMessage"
+      @retry="load"
+    />
 
-    <div v-if="total > size" style="display:flex;justify-content:center;margin-top:16px;gap:8px;align-items:center">
-      <button :disabled="currentPage <= 1" @click="changePage(currentPage - 1)" class="btn btn-sm">上一页</button>
-      <span style="padding:6px 12px;font-size:14px">第 {{ currentPage }}/{{ pageCount }} 页 (共 {{ total }} 条)</span>
-      <button :disabled="currentPage >= pageCount" @click="changePage(currentPage + 1)" class="btn btn-sm">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="currentPage"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="文件资源分页"
+      @update:page="load"
+    />
 
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { getAdminFiles } from '@/api/file'
 
 const files = ref([])
 const currentPage = ref(1)
 const size = ref(20)
 const total = ref(0)
+const loading = ref(false)
+const errorMessage = ref('')
 const filters = reactive({ keyword: '' })
-const pageCount = computed(() => Math.ceil(total.value / size.value) || 1)
 
 // 把字节数换成 KB / MB，没值就显示横杠
 function fmtSize(bytes) {
@@ -61,18 +72,23 @@ function buildParams() {
 }
 
 async function load() {
+  loading.value = true
+  errorMessage.value = ''
   try {
     const r = await getAdminFiles(buildParams())
     if (r.code === 200) {
       files.value = (r.data.list || []).map(enrich)
       total.value = r.data.total || 0
     }
-  } catch (e) {}
+  } catch (e) {
+    errorMessage.value = e?.message || '文件资源加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 function applyFilters() { currentPage.value = 1; load() }
 function resetFilters() { filters.keyword = ''; applyFilters() }
-function changePage(page) { currentPage.value = page; load() }
 
 onMounted(load)
 </script>

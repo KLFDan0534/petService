@@ -11,28 +11,39 @@
       {label:'签到时间',key:'check_in_at_wsh'},
       {label:'签退时间',key:'check_out_at_wsh'},
       {label:'状态',key:'duty_label_wsh'}
-    ]" :data="attendance" />
+    ]"
+      :data="attendance"
+      :loading="loading"
+      :error="errorMessage"
+      @retry="load"
+    />
 
-    <div v-if="total > size" style="display:flex;justify-content:center;margin-top:16px;gap:8px;align-items:center">
-      <button :disabled="currentPage <= 1" @click="changePage(currentPage - 1)" class="btn btn-sm">上一页</button>
-      <span style="padding:6px 12px;font-size:14px">第 {{ currentPage }}/{{ pageCount }} 页 (共 {{ total }} 条)</span>
-      <button :disabled="currentPage >= pageCount" @click="changePage(currentPage + 1)" class="btn btn-sm">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="currentPage"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="看护出勤分页"
+      @update:page="load"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { getAdminAttendance } from '@/api/attendance'
 
 const attendance = ref([])
 const currentPage = ref(1)
 const size = ref(20)
 const total = ref(0)
+const loading = ref(false)
+const errorMessage = ref('')
 // 筛选条件目前是空的，这两个按钮实际只是把列表重新拉一遍
 const filters = reactive({})
-const pageCount = computed(() => Math.ceil(total.value / size.value) || 1)
 
 // 没有签退时间就是人还在岗，据此给出状态标签；空名字统一显示横杠
 function enrich(a) {
@@ -49,18 +60,23 @@ function enrich(a) {
 }
 
 async function load() {
+  loading.value = true
+  errorMessage.value = ''
   try {
     const r = await getAdminAttendance({ page: currentPage.value, size: size.value })
     if (r.code === 200) {
       attendance.value = (r.data.list || []).map(enrich)
       total.value = r.data.total || 0
     }
-  } catch (e) {}
+  } catch (e) {
+    errorMessage.value = e?.message || '看护出勤加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 function applyFilters() { currentPage.value = 1; load() }
 function resetFilters() { applyFilters() }
-function changePage(page) { currentPage.value = page; load() }
 
 onMounted(load)
 </script>

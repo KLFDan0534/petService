@@ -1,6 +1,6 @@
 <template>
-  <div class="user-layout" :class="{ 'is-dashboard': route.name === 'Dashboard', 'is-dark': appStore.isDarkTheme }">
-    <header class="user-header" :class="{ 'user-header-scrolled': navScrolled, 'is-dashboard-header': route.name === 'Dashboard' }">
+  <div class="user-layout" :class="{ 'is-dashboard': route.name === 'Dashboard' }">
+    <header class="user-header">
       <div class="user-header-shell">
         <router-link to="/dashboard" class="user-logo" @click="closeMobileMenu">
           <span class="logo-mark" aria-hidden="true">栖</span>
@@ -14,7 +14,6 @@
           aria-label="用户导航"
           @click="closeMobileMenu"
         >
-          <span ref="indicatorRef" class="nav-indicator" :style="indicatorStyle" />
           <router-link to="/dashboard">首页</router-link>
           <router-link to="/services">预约服务</router-link>
           <router-link v-if="!isSupportOnly" to="/chat" class="nav-msg-link">
@@ -22,19 +21,11 @@
             <span v-if="chatUnread > 0" class="nav-unread-badge" :aria-label="`${chatUnread} 条未读消息`">{{ chatUnreadText }}</span>
           </router-link>
           <router-link v-if="!isSupportOnly" to="/ai">AI助手</router-link>
-          <router-link
-            v-if="authStore.isMerchant && !isSupportOnly"
-            to="/merchant/keepers"
-            class="nav-role-action"
-          >
+          <router-link v-if="authStore.isMerchant && !isSupportOnly" to="/merchant/keepers" class="nav-role-action">
             寄养员审核
           </router-link>
           <router-link v-if="authStore.isAdmin" to="/admin/dashboard" class="nav-role-action">管理后台</router-link>
-          <router-link
-            v-if="authStore.isCs && !authStore.isAdmin"
-            to="/merchant/support/dashboard"
-            class="nav-role-action"
-          >
+          <router-link v-if="authStore.isCs && !authStore.isAdmin" to="/merchant/support/dashboard" class="nav-role-action">
             客服中心
           </router-link>
         </nav>
@@ -56,7 +47,13 @@
 
           <div class="user-header-end" :class="{ 'is-open': mobileMenuOpen }">
             <template v-if="authStore.isLoggedIn">
-              <div class="ai-dropdown-wrapper" @mouseenter="openAiDropdown" @mouseleave="scheduleCloseAiDropdown">
+              <div
+                class="ai-dropdown-wrapper"
+                @mouseenter="openAiDropdown"
+                @mouseleave="scheduleCloseAiDropdown"
+                @focusin="openAiDropdown"
+                @focusout="scheduleCloseAiDropdown"
+              >
                 <router-link to="/ai/chat" class="cs-ai-entry" aria-label="智能客服" title="智能客服">
                   <svg class="cs-ai-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3v2" />
@@ -72,38 +69,34 @@
                     <span>历史对话</span>
                     <router-link to="/ai/chat" class="ai-dropdown-new" @click="aiDropdownOpen = false">新对话</router-link>
                   </div>
-                  <div v-if="aiSessionsLoading" class="ai-dropdown-loading">加载中...</div>
+                  <div v-if="aiSessionsLoading" class="ai-dropdown-state">加载中…</div>
                   <div v-else-if="aiSessions.length" class="ai-dropdown-list">
                     <router-link
-                      v-for="s in aiSessions.slice(0, 8)"
-                      :key="s.session_id_wsh"
-                      :to="{ path: '/ai/chat', query: { session: s.session_id_wsh } }"
+                      v-for="session in aiSessions.slice(0, 8)"
+                      :key="session.session_id_wsh"
+                      :to="{ path: '/ai/chat', query: { session: session.session_id_wsh } }"
                       class="ai-dropdown-item"
                       @click="aiDropdownOpen = false"
                     >
-                      <span class="ai-dropdown-item-title">{{ s.first_message_wsh || '新对话' }}</span>
-                      <span class="ai-dropdown-item-meta">{{ s.message_count_wsh }} 条消息</span>
+                      <span class="ai-dropdown-item-title">{{ session.first_message_wsh || '新对话' }}</span>
+                      <span class="ai-dropdown-item-meta">{{ session.message_count_wsh }} 条消息</span>
                     </router-link>
                   </div>
-                  <div v-else class="ai-dropdown-empty">暂无历史对话</div>
-                  <router-link to="/ai/chat" class="ai-dropdown-footer" @click="aiDropdownOpen = false">查看全部 →</router-link>
+                  <div v-else class="ai-dropdown-state">暂无历史对话</div>
+                  <router-link to="/ai/chat" class="ai-dropdown-footer" @click="aiDropdownOpen = false">查看全部</router-link>
                 </div>
               </div>
-              <MessageIndicator ref="messageIndicatorRef" @open="aiDropdownOpen = false" />
+
+              <MessageIndicator @open="aiDropdownOpen = false" />
               <button class="user-avatar" type="button" aria-label="打开个人中心" @click="goProfile">
-                <img v-if="avatarUrl" :src="avatarUrl" @error="avatarFailed" alt="个人头像">
+                <img v-if="avatarUrl" :src="avatarUrl" alt="个人头像" @error="avatarFailed">
                 <span v-else aria-hidden="true">{{ userInitial }}</span>
               </button>
-              <button
-                class="header-logout"
-                type="button"
-                aria-label="退出登录"
-                title="退出登录"
-                @click="logout"
-              >
+              <button class="header-logout" type="button" aria-label="退出登录" title="退出登录" @click="logout">
                 <AppIcon aria-hidden="true"><SwitchButton /></AppIcon>
               </button>
             </template>
+
             <template v-else>
               <router-link to="/login" class="btn btn-sm btn-outline" @click="closeMobileMenu">登录</router-link>
               <router-link to="/register" class="btn btn-sm btn-primary" @click="closeMobileMenu">注册</router-link>
@@ -119,54 +112,50 @@
 
     <footer class="user-footer" aria-label="页脚">
       <div class="user-footer-shell">
-        <div class="footer-col footer-brand">
+        <div class="footer-brand">
           <div class="footer-logo">
             <span class="logo-mark" aria-hidden="true">栖</span>
             <span>栖屿宠护</span>
           </div>
-          <p class="footer-tagline">为您的毛孩子提供一个安全、贴心的寄养之家。</p>
+          <p class="footer-tagline">为毛孩子提供安全、透明、可追踪的照护服务。</p>
         </div>
 
         <div class="footer-col">
-          <h4 class="footer-heading">联系我们</h4>
+          <h2 class="footer-heading">联系我们</h2>
           <ul class="footer-list">
             <li><AppIcon aria-hidden="true"><Message /></AppIcon> support@petboarding.com</li>
             <li><AppIcon aria-hidden="true"><Phone /></AppIcon> 400-000-0000</li>
-            <li><AppIcon aria-hidden="true"><Clock /></AppIcon> 每日 9:00 – 21:00</li>
+            <li><AppIcon aria-hidden="true"><Clock /></AppIcon> 每日 9:00–21:00</li>
             <li><AppIcon aria-hidden="true"><Location /></AppIcon> 上海市浦东新区宠物大道 88 号</li>
           </ul>
         </div>
 
         <div class="footer-col">
-          <h4 class="footer-heading">快捷入口</h4>
+          <h2 class="footer-heading">快捷入口</h2>
           <ul class="footer-list footer-links">
-            <li><router-link to="/dashboard" @click="closeMobileMenu">首页</router-link></li>
-            <li><router-link to="/services" @click="closeMobileMenu">预约服务</router-link></li>
-            <li><router-link to="/merchants" @click="closeMobileMenu">附近商户</router-link></li>
-            <li><router-link to="/orders" @click="closeMobileMenu">我的订单</router-link></li>
-            <li><router-link to="/tickets" @click="closeMobileMenu">我的工单</router-link></li>
-            <li><router-link to="/complaints" @click="closeMobileMenu">投诉</router-link></li>
+            <li><router-link to="/dashboard">首页</router-link></li>
+            <li><router-link to="/services">预约服务</router-link></li>
+            <li><router-link to="/merchants">附近商户</router-link></li>
+            <li><router-link to="/orders">我的订单</router-link></li>
+            <li><router-link to="/tickets">我的工单</router-link></li>
+            <li><router-link to="/complaints">投诉</router-link></li>
           </ul>
         </div>
-
       </div>
-      <div class="user-footer-bottom">
-        <span>© {{ currentYear }} 栖屿宠护 版权所有</span>
-      </div>
+      <div class="user-footer-bottom">© {{ currentYear }} 栖屿宠护 版权所有</div>
     </footer>
   </div>
 </template>
 
 <script setup>
-import { useAvatar } from '@/composables/useAvatar'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Close, Clock, House, Location, Menu, Message, Phone, SwitchButton } from '@element-plus/icons-vue'
+import { Clock, Close, Location, Menu, Message, Phone, SwitchButton } from '@element-plus/icons-vue'
+import { useAvatar } from '@/composables/useAvatar'
 import MessageIndicator from '@/components/common/MessageIndicator.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-
 import { getAiChatSessions } from '@/api/ai'
 import { getUnreadMessageCount } from '@/api/chat'
 
@@ -175,18 +164,12 @@ const appStore = useAppStore()
 const router = useRouter()
 const route = computed(() => router.currentRoute?.value || {})
 const mobileMenuOpen = ref(false)
-const navScrolled = ref(false)
-const indicatorRef = ref(null)
-const indicatorStyle = ref({ opacity: 0 })
 
-// --- AI 历史对话下拉 ---
 const aiDropdownOpen = ref(false)
 const aiSessions = ref([])
 const aiSessionsLoading = ref(false)
 let aiCloseTimer = null
-const messageIndicatorRef = ref(null)
 
-// 导航「消息」入口的红色未读角标：与消息页共用 appStore.unread，消息页标已读后会即时回落
 let chatUnreadTimer = null
 const chatUnread = computed(() => appStore.unread || 0)
 const chatUnreadText = computed(() => (chatUnread.value > 99 ? '99+' : String(chatUnread.value)))
@@ -198,94 +181,70 @@ async function loadChatUnread() {
     return
   }
   try {
-    const r = await getUnreadMessageCount()
-    if (r.code === 200) appStore.unread = Number(r.data) || 0
-  } catch (e) {
-    // 角标读不到不影响导航，保留上一次的数字
+    const response = await getUnreadMessageCount()
+    if (response.code === 200) appStore.unread = Number(response.data) || 0
+  } catch {
+    // A failed badge refresh must not block navigation.
   }
 }
 
 async function loadAiSessions() {
-  if (aiSessions.value.length > 0) return
+  if (aiSessions.value.length > 0 || aiSessionsLoading.value) return
   aiSessionsLoading.value = true
   try {
-    const r = await getAiChatSessions()
-    if (r.code === 200) aiSessions.value = r.data || []
-  } catch { /* ignore */ }
-  aiSessionsLoading.value = false
+    const response = await getAiChatSessions()
+    if (response.code === 200) aiSessions.value = response.data || []
+  } catch {
+    // History is optional; the chat entry remains usable.
+  } finally {
+    aiSessionsLoading.value = false
+  }
 }
 
 function openAiDropdown() {
-  if (aiCloseTimer) { clearTimeout(aiCloseTimer); aiCloseTimer = null }
+  if (aiCloseTimer) {
+    clearTimeout(aiCloseTimer)
+    aiCloseTimer = null
+  }
   aiDropdownOpen.value = true
-  messageIndicatorRef.value?.closeDropdown()
   loadAiSessions()
 }
 
 function scheduleCloseAiDropdown() {
-  aiCloseTimer = setTimeout(() => { aiDropdownOpen.value = false }, 100)
+  aiCloseTimer = window.setTimeout(() => {
+    aiDropdownOpen.value = false
+  }, 100)
 }
 
 function cancelCloseAiDropdown() {
-  if (aiCloseTimer) { clearTimeout(aiCloseTimer); aiCloseTimer = null }
-}
-
-function updateIndicator() {
-  nextTick(() => {
-    const nav = document.getElementById('user-navigation')
-    if (!nav) return
-    const activeLink = nav.querySelector('a.router-link-active:not(.nav-role-action)')
-    if (!activeLink || !indicatorRef.value) {
-      indicatorStyle.value = { opacity: 0 }
-      return
-    }
-    const navRect = nav.getBoundingClientRect()
-    const linkRect = activeLink.getBoundingClientRect()
-    indicatorStyle.value = {
-      opacity: 1,
-      left: (linkRect.left - navRect.left + nav.scrollLeft) + 'px',
-      width: linkRect.width + 'px',
-    }
-  })
-}
-
-function handleScroll() {
-  navScrolled.value = window.scrollY > 80
+  if (aiCloseTimer) {
+    clearTimeout(aiCloseTimer)
+    aiCloseTimer = null
+  }
 }
 
 onMounted(() => {
-  handleScroll()
-  window.addEventListener('scroll', handleScroll, { passive: true })
-  window.addEventListener('resize', updateIndicator)
-  updateIndicator()
-  // 聊天页会直接更新角标，其他页面低频校准，切回标签页立即同步。
   loadChatUnread()
   document.addEventListener('visibilitychange', loadChatUnread)
   chatUnreadTimer = window.setInterval(loadChatUnread, 60000)
-  const nav = document.getElementById('user-navigation')
-  if (nav) {
-    const observer = new MutationObserver(updateIndicator)
-    observer.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
-  }
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', handleScroll)
-  window.removeEventListener('resize', updateIndicator)
   document.removeEventListener('visibilitychange', loadChatUnread)
   if (chatUnreadTimer) window.clearInterval(chatUnreadTimer)
+  if (aiCloseTimer) window.clearTimeout(aiCloseTimer)
 })
 
 const currentYear = new Date().getFullYear()
 const { avatarUrl, avatarFailed } = useAvatar(() => authStore.user?.avatar_wsh || '')
-const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?')[0])
-const isSupportOnly = computed(() =>
+const userInitial = computed(() => (authStore.user?.nickname_wsh || authStore.user?.username_wsh || '?').slice(0, 1))
+const isSupportOnly = computed(() => (
   authStore.isCs
   && !authStore.isAdmin
   && !authStore.isMerchant
   && !authStore.isOwner
   && !authStore.hasRole('KEEPER')
-)
+))
 
 function closeMobileMenu() {
   mobileMenuOpen.value = false
@@ -304,286 +263,175 @@ function logout() {
   })
 }
 
-watch(() => route.value.fullPath, () => {
-  closeMobileMenu()
-  updateIndicator()
-})
+watch(
+  () => route.value.fullPath,
+  () => closeMobileMenu(),
+)
 </script>
 
 <style scoped>
-:global(header.user-header) {
-  display: block;
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 50;
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-  border-bottom: 1px solid transparent;
-  box-shadow: none;
-  transition:
-    top 620ms ease,
-    background-color 620ms ease,
-    border-color 620ms ease,
-    box-shadow 620ms ease,
-    backdrop-filter 620ms ease,
-    -webkit-backdrop-filter 620ms ease;
-}
-
-:global(header.user-header.user-header-scrolled) {
-  top: 28px;
-  background: transparent;
-  border-bottom: 1px solid transparent;
-  box-shadow: none;
-}
-
 .user-layout {
   display: flex;
   min-height: 100vh;
   flex-direction: column;
-  padding-top: 80px;
+  background: var(--ref-canvas);
 }
 
-.user-content {
-  flex: 1;
-}
-
-:global(html),
-:global(body),
-:global(#app) {
-  overflow-x: clip;
-  overflow-y: visible;
+.user-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  width: 100%;
+  background: var(--ref-canvas);
+  border-bottom: 1px solid var(--ref-line);
 }
 
 .user-header-shell {
   display: grid;
-  width: 100%;
-  min-height: 80px;
+  width: min(100%, var(--layout-wide));
+  min-height: var(--header-height);
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 20px;
-  margin: 0 auto;
-  padding: 0 24px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  box-shadow: none;
-  transition:
-    width 620ms ease,
-    min-height 620ms ease,
-    padding 620ms ease,
-    border-color 620ms ease,
-    background-color 620ms ease,
-    box-shadow 620ms ease,
-    backdrop-filter 620ms ease,
-    -webkit-backdrop-filter 620ms ease;
-}
-
-:global(header.user-header.user-header-scrolled .user-header-shell) {
-  width: min(1180px, calc(100% - 64px));
-  min-height: 68px;
-  padding: 0 20px;
-  border-radius: 999px;
-  border-color: color-mix(in srgb, var(--color-border) 68%, transparent);
-  background: color-mix(in srgb, var(--color-card) 72%, transparent);
-  box-shadow:
-    0 14px 48px rgba(36, 52, 58, 0.12),
-    0 1px 0 rgba(255, 255, 255, 0.32) inset;
-  backdrop-filter: blur(20px) saturate(1.35);
-  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+  gap: var(--space-6);
+  margin-inline: auto;
+  padding-inline: var(--content-gutter);
 }
 
 .user-logo {
-  grid-column: 1;
-  justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  color: var(--color-foreground);
-  font-family: var(--ref-font-sans);
-  font-size: 19px;
+  grid-column: 1;
+  gap: var(--space-2);
+  justify-self: start;
+  color: var(--ref-ink);
+  font-size: var(--text-base);
   font-weight: 700;
   white-space: nowrap;
 }
 
 .user-logo:hover {
-  color: var(--color-primary);
+  color: var(--ref-brand-deep);
 }
 
 .logo-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--ref-ink) 15%, transparent);
-  background: var(--ref-surface);
-  font-family: var(--ref-font-display);
-  font-size: 15px;
+  place-items: center;
   color: var(--ref-ink);
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.user-logo:hover .logo-mark {
-  border-color: color-mix(in srgb, var(--ref-brand) 60%, transparent);
-  color: var(--ref-brand);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+  font-family: var(--ref-font-display);
+  font-size: var(--text-sm);
 }
 
 .user-nav {
-  grid-column: 2;
   display: flex;
-  position: relative;
   min-width: 0;
+  grid-column: 2;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.user-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.nav-indicator {
-  position: absolute;
-  bottom: 2px;
-  left: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--color-primary);
-  transition: left 300ms cubic-bezier(0.4, 0, 0.2, 1), width 300ms cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: none;
-  z-index: 2;
+  gap: var(--space-1);
 }
 
 .user-nav a {
   display: inline-flex;
-  position: relative;
-  z-index: 1;
-  min-height: 40px;
-  flex: 0 0 auto;
+  min-height: var(--control-height);
   align-items: center;
-  padding: 8px 14px;
-  color: var(--color-foreground);
-  border-radius: var(--radius-pill);
-  font-size: 13px;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--ref-ink-soft);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
-  transition: color 250ms ease;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .user-nav a:hover {
-  color: var(--color-primary);
+  color: var(--ref-brand-deep);
+  background: var(--ref-cream);
 }
 
 .user-nav a.router-link-active:not(.nav-role-action) {
-  color: var(--color-primary);
-}
-
-/* 「消息」未读角标：红底白字圆形，数字就是未读消息条数 */
-.nav-unread-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  margin-left: 5px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--color-danger, #dc2626);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
+  color: var(--ref-brand-deep);
+  background: var(--ref-cream);
 }
 
 .user-nav a.nav-role-action {
-  color: var(--color-primary);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--color-border) 80%, transparent);
+  color: var(--ref-brand-deep);
+  border: 1px solid var(--ref-line);
 }
 
 .user-nav a.nav-role-action:hover,
 .user-nav a.nav-role-action.router-link-active {
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--ref-on-brand);
+  background: var(--ref-brand);
+  border-color: var(--ref-brand);
 }
 
-.user-header-right {
-  grid-column: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-self: end;
-  min-width: 0;
+.nav-unread-badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  place-items: center;
+  color: #FFFFFF;
+  background: var(--ref-danger);
+  border-radius: var(--radius-full);
+  font-size: 10px;
+  line-height: 1;
 }
 
+.user-header-right,
 .header-controls,
 .user-header-end {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
-.header-controls :deep(.theme-toggle) {
-  width: 44px;
-  height: var(--control-height);
+.user-header-right {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.user-header-end {
+  justify-content: flex-end;
 }
 
 .header-menu-toggle {
   display: none;
-  width: 44px;
+  width: var(--control-height);
   height: var(--control-height);
   place-items: center;
-  color: var(--color-foreground);
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
   border-radius: var(--radius-control);
 }
 
 .header-menu-toggle:hover {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
-}
-
-.header-menu-toggle .el-icon {
-  font-size: 20px;
-}
-
-.user-header-end {
-  justify-content: end;
-  min-width: max-content;
-}
-
-.user-header-end :deep(.message-indicator) {
-  width: 44px;
-  height: var(--control-height);
+  color: var(--ref-brand-deep);
+  border-color: var(--ref-brand);
 }
 
 .user-avatar {
   display: grid;
-  width: 44px;
+  width: var(--control-height);
   height: var(--control-height);
-  flex: 0 0 44px;
+  flex: 0 0 var(--control-height);
   place-items: center;
   overflow: hidden;
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  border: 2px solid color-mix(in srgb, var(--color-primary) 70%, #fff);
-  border-radius: 13px;
-  font-size: 14px;
-  font-weight: 900;
-}
-
-.user-avatar:hover {
-  transform: translateY(-1px);
+  color: var(--ref-on-brand);
+  background: var(--ref-brand);
+  border: 1px solid var(--ref-brand);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 
 .user-avatar img {
@@ -592,365 +440,239 @@ watch(() => route.value.fullPath, () => {
   object-fit: cover;
 }
 
-.header-logout {
-  display: grid;
-  width: 44px;
-  height: var(--control-height);
-  place-items: center;
-  color: var(--color-foreground);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  transition: color 180ms ease, background 180ms ease;
-}
-
-.header-logout:hover {
-  color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
-}
-
-.header-logout .el-icon {
-  font-size: 20px;
-}
-
+.header-logout,
 .cs-ai-entry {
   display: grid;
-  width: 44px;
+  width: var(--control-height);
   height: var(--control-height);
-  flex: 0 0 44px;
   place-items: center;
-  color: var(--color-foreground);
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
 }
 
+.header-logout:hover,
 .cs-ai-entry:hover {
-  color: var(--color-primary);
+  color: var(--ref-brand-deep);
+  background: var(--ref-cream);
 }
 
-.cs-ai-entry .cs-ai-icon {
+.cs-ai-icon {
   width: 20px;
   height: 20px;
 }
 
-/* AI 历史对话下拉 */
 .ai-dropdown-wrapper {
   position: relative;
 }
+
 .ai-dropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + var(--space-2));
   right: 0;
-  width: 280px;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0,0,0,0.12));
-  z-index: 60;
-  overflow: hidden;
+  z-index: var(--z-dropdown);
+  width: 300px;
+  padding: var(--space-3);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
 }
-.ai-dropdown-header {
+
+.ai-dropdown-header,
+.ai-dropdown-footer,
+.ai-dropdown-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-foreground);
+  gap: var(--space-2);
 }
-.ai-dropdown-new {
-  font-size: 12px;
+
+.ai-dropdown-header {
+  padding: var(--space-1) var(--space-2) var(--space-3);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-primary);
-  text-decoration: none;
 }
-.ai-dropdown-new:hover {
-  text-decoration: underline;
+
+.ai-dropdown-new,
+.ai-dropdown-footer {
+  color: var(--ref-brand-deep);
+  font-size: var(--text-xs);
 }
-.ai-dropdown-loading,
-.ai-dropdown-empty {
-  padding: 16px;
-  text-align: center;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-}
+
 .ai-dropdown-list {
+  display: grid;
+  gap: var(--space-1);
   max-height: 280px;
   overflow-y: auto;
 }
+
 .ai-dropdown-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
-  text-decoration: none;
-  color: var(--color-foreground);
-  border-bottom: 1px solid var(--color-border);
-  transition: background 0.15s;
+  align-items: flex-start;
+  padding: var(--space-2);
+  color: var(--ref-ink);
+  border-radius: var(--radius-inline);
 }
-.ai-dropdown-item:last-child {
-  border-bottom: none;
-}
+
 .ai-dropdown-item:hover {
-  background: var(--color-muted);
+  background: var(--ref-cream);
 }
+
 .ai-dropdown-item-title {
-  font-size: 13px;
-  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
-  line-height: 1.4;
+  white-space: nowrap;
 }
-.ai-dropdown-item-meta {
-  font-size: 11px;
-  color: var(--color-muted-foreground);
+
+.ai-dropdown-item-meta,
+.ai-dropdown-state {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
 }
-.ai-dropdown-footer {
-  display: block;
-  padding: 10px 14px;
+
+.ai-dropdown-state {
+  padding: var(--space-4) var(--space-2);
   text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-primary);
-  text-decoration: none;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-muted);
-}
-.ai-dropdown-footer:hover {
-  background: var(--color-border);
 }
 
-:global(.user-layout.is-dashboard .user-content) {
-  max-width: 1440px;
-  padding-top: 0;
-  background: transparent;
+.ai-dropdown-footer {
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+  border-top: 1px solid var(--ref-line);
 }
 
-:global(.user-layout.is-dashboard .user-footer) {
-  display: none;
+.user-content {
+  width: min(100%, var(--layout-max));
+  flex: 1;
+  margin-inline: auto;
+  padding: var(--space-6) var(--content-gutter);
 }
 
-/* 顶部时所有页面导航栏均透明(与页面 canvas 背景一致);
-   首页(Dashboard)滚动后 shell 使用暖色调玻璃胶囊,其余页面使用 --color-card 基调 */
-:global(header.user-header.is-dashboard-header.user-header-scrolled .user-header-shell) {
-  background: rgba(251, 248, 244, 0.88);
-  border-color: rgba(231, 222, 210, 0.6);
-  backdrop-filter: blur(20px) saturate(1.35);
-  -webkit-backdrop-filter: blur(20px) saturate(1.35);
-  box-shadow: 0 14px 48px rgba(36, 52, 58, 0.08);
-}
-
-.user-layout.is-dark header.user-header.user-header-scrolled .user-header-shell {
-  background: rgba(16, 17, 20, 0.88);
-  border-color: rgba(52, 57, 70, 0.6);
-}
-
-.user-layout.is-dark {
+.user-footer {
+  margin-top: var(--space-12);
   background: var(--ref-canvas);
+  border-top: 1px solid var(--ref-line);
 }
 
-.user-layout.is-dark .user-content {
-  background: transparent;
+.user-footer-shell {
+  display: grid;
+  width: min(100%, var(--layout-max));
+  grid-template-columns: 1.1fr 1fr 0.8fr;
+  gap: var(--space-8);
+  margin-inline: auto;
+  padding: var(--space-10) var(--content-gutter) var(--space-6);
 }
 
-.user-layout.is-dark header.user-header {
-  background: transparent;
-  border-bottom-color: transparent;
+.footer-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 
-@media (max-width: 1100px) {
+.footer-tagline {
+  max-width: 36ch;
+  margin-top: var(--space-3);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.footer-heading {
+  margin-bottom: var(--space-3);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.footer-list {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.footer-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.footer-list .el-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--ref-brand-deep);
+}
+
+.footer-links a {
+  color: var(--ref-muted);
+}
+
+.footer-links a:hover {
+  color: var(--ref-brand-deep);
+}
+
+.user-footer-bottom {
+  padding: var(--space-3) var(--content-gutter);
+  color: var(--ref-muted);
+  border-top: 1px solid var(--ref-line);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+@media (max-width: 960px) {
   .user-header-shell {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 12px;
-    padding: 12px 16px;
-    border-radius: var(--radius-md);
-  }
-
-  .user-logo {
-    grid-column: 1;
-  }
-
-  .user-header-right {
-    grid-column: 2;
-    justify-self: end;
-  }
-
-  .header-menu-toggle {
-    display: grid;
-  }
-
-  :global(header.user-header.user-header-scrolled .user-header-shell) {
-    border-radius: var(--radius-md);
   }
 
   .user-nav {
-    grid-column: 1 / -1;
     display: none;
+    grid-column: 1 / -1;
+    align-items: stretch;
+    flex-direction: column;
+    padding-bottom: var(--space-3);
   }
 
   .user-nav.is-open {
     display: flex;
   }
 
-  .user-nav .nav-indicator {
-    display: none;
-  }
-
-  .user-nav {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
-    padding: 10px 0 4px;
-    border-top: 1px solid var(--color-border);
-  }
-
   .user-nav a {
-    width: 100%;
     justify-content: space-between;
   }
 
-  .user-nav a.router-link-active:not(.nav-role-action) {
-    color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  .user-header-right {
+    grid-column: 2;
   }
 
-  .user-nav a.nav-bottom {
-    margin-top: 4px;
-    padding-top: 12px;
-    border-top: 1px solid var(--color-border);
+  .header-menu-toggle {
+    display: grid;
   }
 
   .user-header-end {
     display: none;
-    align-items: stretch;
-    flex-wrap: wrap;
-    justify-content: flex-start;
+    grid-column: 1 / -1;
     width: 100%;
-    min-width: 0;
-    padding: 8px 0 2px;
-    border-top: 1px solid var(--color-border);
-  }
-
-  .user-header-right {
-    align-items: stretch;
-    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-bottom: var(--space-3);
   }
 
   .user-header-end.is-open {
     display: flex;
   }
-}
 
-@media (max-width: 520px) {
-  .user-logo {
-    font-size: 17px;
-  }
-
-  .logo-mark {
-    width: 32px;
-    height: 32px;
-    font-size: 14px;
-  }
-
-  .user-header-end > .btn {
-    flex: 1;
-  }
-}
-
-/* 底部导航/联系我们 */
-.user-footer {
-  width: 100%;
-  margin-top: 48px;
-  background: var(--ref-canvas);
-  border-top: 1px solid var(--color-border);
-}
-
-.user-footer-shell {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
-  width: min(1180px, calc(100% - 48px));
-  margin: 0 auto;
-  padding: 40px 0 28px;
-}
-
-.footer-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--color-foreground);
-  font-family: var(--ref-font-sans);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.footer-tagline {
-  margin-top: 12px;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.footer-heading {
-  margin-bottom: 12px;
-  color: var(--color-foreground);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.footer-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-}
-
-.footer-list li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.footer-list .el-icon {
-  flex: 0 0 auto;
-  font-size: 14px;
-  color: var(--color-primary);
-}
-
-.footer-links a {
-  color: var(--color-muted-foreground);
-}
-
-.footer-links a:hover {
-  color: var(--color-primary);
-}
-
-.user-footer-bottom {
-  padding: 14px 24px;
-  border-top: 1px solid var(--color-border);
-  color: var(--color-muted-foreground);
-  font-size: 12px;
-  text-align: center;
-}
-
-@media (max-width: 900px) {
   .user-footer-shell {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
-    width: calc(100% - 32px);
-    padding: 32px 0 20px;
-  }
-}
-
-@media (max-width: 520px) {
-  .user-footer-shell {
-    grid-template-columns: 1fr;
-    gap: 20px;
   }
 }
 </style>

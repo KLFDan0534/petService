@@ -1,41 +1,23 @@
 <template>
   <article
-    ref="cardRef"
     class="mi"
-    :style="cardStyle"
+    :style="tierVars(tier)"
     :aria-label="previewing ? `预览${name}身份卡` : active ? `${name}身份卡` : '尚未开通会员'"
-    @pointermove="light.onPointerMove"
-    @pointerleave="light.onPointerLeave"
   >
-    <!-- 材质 + 光照整层按等级交叉淡入：旧一档淡出、新一档淡入，不跳变 -->
-    <Transition name="mi-fade">
-      <div :key="tier.key" class="mi-material" aria-hidden="true">
-        <div class="mi-base" />
-        <div class="mi-grain" />
-        <TierEmblem :tier="tier" outline :size="240" class="mi-watermark" />
-        <TierLight :tier="tier" />
-      </div>
-    </Transition>
-
-    <!-- 开通成功：高光从左到右扫过一次，只播一次 -->
-    <span v-if="sweep > 0" :key="`sweep-${sweep}`" class="mi-sweep" aria-hidden="true">
-      <span class="mi-sweep-overlay" />
-      <span class="mi-sweep-screen" />
-    </span>
+    <div class="mi-material" aria-hidden="true">
+      <div class="mi-base" />
+      <TierLight :tier="tier" />
+    </div>
 
     <header class="mi-head">
       <div class="mi-head-copy">
         <p class="mi-kicker">
           {{ previewing ? `预览 · ${tier.en} ${tier.lv}` : active ? `${tier.en} ${tier.lv}` : '未开通' }}
         </p>
-        <Transition name="mi-rise" mode="out-in">
-          <h3 :key="name" class="mi-name">{{ name }}</h3>
-        </Transition>
-        <Transition name="mi-fade" mode="out-in">
-          <p :key="`${name}-voice`" class="mi-tagline">{{ tagline }}</p>
-        </Transition>
+        <h3 class="mi-name">{{ name }}</h3>
+        <p class="mi-tagline">{{ tagline }}</p>
         <ul v-if="perks.length" class="mi-perks" aria-label="套餐赠券">
-          <li v-for="(perk, index) in perks" :key="perk" :style="{ animationDelay: `${60 + index * 40}ms` }">
+          <li v-for="perk in perks" :key="perk">
             <span class="mi-perk-dot" aria-hidden="true" />
             {{ perk }}
           </li>
@@ -43,17 +25,14 @@
       </div>
 
       <div class="mi-head-side">
-        <Transition name="mi-fade" mode="out-in">
-          <span v-if="soonDays !== null" :key="soonDays" class="mi-soon">
-            {{ soonDays === 0 ? '今天到期' : `${soonDays} 天后到期` }}
-          </span>
-        </Transition>
+        <span v-if="soonDays !== null" class="mi-soon">
+          {{ soonDays === 0 ? '今天到期' : `${soonDays} 天后到期` }}
+        </span>
         <TierEmblem
           :key="`emblem-${sweep}-${tier.key}`"
           :tier="tier"
           :size="EMBLEM.hero"
           :heartbeat="sweep > 0"
-          hoverable
           class="mi-emblem"
         />
       </div>
@@ -84,8 +63,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { useCardLight } from '@/composables/useCardLight'
+import { computed } from 'vue'
 import {
   EMBLEM,
   fmtDate,
@@ -101,26 +79,14 @@ import RollingNumber from './RollingNumber.vue'
 import TierEmblem from './TierEmblem.vue'
 import TierLight from './TierLight.vue'
 
-/**
- * 会员身份卡：一张实体卡。
- * 自下而上：卡面底色 → 拉丝纹理 → 压印徽记 → 光照（环境反光 · 拉丝条带 · 主高光 · 边缘光 · 颗粒）→ 内容。
- * 光照随指针走，倾斜角与高光强度取本档参数；整层材质按等级 key 交叉淡入，换档不跳变。
- * 点选一张未开通的套餐卡时预览那一档：徽记形变、底色、名称、tagline、权益与价格滚动一起联动。
- */
 const props = defineProps({
   membership: { type: Object, default: null },
-  /** 当前生效套餐（按 plan_id_wsh 匹配），用于取会员号与权益 */
   plan: { type: Object, default: null },
-  /** 正在预览的套餐（点选未开通的那一档） */
   preview: { type: Object, default: null },
-  /** 每次开通成功 +1，卡面高光扫过一次 */
   sweep: { type: Number, default: 0 },
 })
 
 const emit = defineEmits(['browse', 'open-preview', 'clear-preview'])
-
-const cardRef = ref(null)
-const light = useCardLight()
 
 const validity = computed(() => getValidity(props.membership))
 const active = computed(() => isActiveMembership(props.membership) && !validity.value.expired)
@@ -142,7 +108,6 @@ const tagline = computed(() => tier.value.tagline
 const shownPlan = computed(() => (previewing.value ? props.preview : active.value ? props.plan : null))
 const perks = computed(() => (shownPlan.value ? planExtras(shownPlan.value) : []))
 
-/** 剩余 7 天内才出现到期角标 */
 const soonDays = computed(() => {
   if (!active.value || previewing.value) return null
   const days = validity.value.remainingDays
@@ -164,24 +129,6 @@ const facts = computed(() => {
     { key: 'expires', label: '有效期至', value: fmtDate(validity.value.expiresAt), rolling: false },
   ]
 })
-
-const cardStyle = computed(() => ({
-  ...tierVars(tier.value),
-  boxShadow: 'inset 0 0 0 1px var(--t-card-line), 0 28px 56px -34px var(--t-drop)',
-}))
-
-watch(tier, (next) => {
-  light.configure({ tilt: next.light.tilt, glow: next.light.glowR })
-  light.attach(cardRef.value)
-}, { immediate: true })
-
-// 组件挂载后再绑一次：immediate 时模板还没渲染，拿不到元素
-watch(cardRef, (node) => {
-  if (node) {
-    light.configure({ tilt: tier.value.light.tilt, glow: tier.value.light.glowR })
-    light.attach(node)
-  }
-}, { immediate: true })
 </script>
 
 <style scoped>
@@ -189,18 +136,17 @@ watch(cardRef, (node) => {
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: 248px;
+  min-height: 232px;
   flex-direction: column;
   justify-content: space-between;
-  gap: 28px;
+  gap: var(--space-6);
   overflow: hidden;
+  padding: var(--space-5);
+  border: 1px solid var(--t-card-line);
   border-radius: var(--radius-card);
-  padding: 22px;
-  will-change: transform;
-  transition: box-shadow 240ms ease;
+  box-shadow: var(--shadow-sm);
 }
 
-/* ── 材质层 ── */
 .mi-material {
   position: absolute;
   inset: 0;
@@ -213,78 +159,60 @@ watch(cardRef, (node) => {
   inset: 0;
   background: var(--t-card);
 }
-.mi-grain {
-  position: absolute;
-  inset: 0;
-  background-image: var(--t-grain);
-}
-.mi-watermark {
-  position: absolute;
-  right: -40px;
-  bottom: -64px;
-  color: var(--t-card-ink);
-  opacity: 0.09;
-}
 
-/* ── 内容 ── */
 .mi-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .mi-head-copy { min-width: 0; }
 .mi-kicker {
   margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--t-card-sub);
-  transition: color 360ms cubic-bezier(0.23, 1, 0.32, 1);
+  font-family: var(--ref-font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 .mi-name {
-  margin: 8px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: clamp(24px, 3vw, 30px);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  margin: var(--space-2) 0 0;
   color: var(--t-card-ink);
+  font-family: var(--ref-font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
   overflow-wrap: anywhere;
-  transition: color 360ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .mi-tagline {
-  margin: 8px 0 0;
   max-width: 30ch;
-  font-size: 13px;
-  line-height: 1.65;
+  margin: var(--space-2) 0 0;
   color: var(--t-card-sub);
-  transition: color 360ms cubic-bezier(0.23, 1, 0.32, 1);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
 .mi-perks {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 12px 0 0;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
 }
 .mi-perks li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 1.7;
+  gap: var(--space-2);
   color: var(--t-card-ink);
-  animation: mi-perk-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
 .mi-perk-dot {
   width: 4px;
   height: 4px;
   flex: 0 0 auto;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--t-card-sub);
 }
 
@@ -293,147 +221,79 @@ watch(cardRef, (node) => {
   flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .mi-soon {
-  padding: 2px 6px;
-  border-radius: var(--radius-inline, 6px);
-  background: var(--t-card-glass);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-inline);
   color: var(--t-card-sub);
-  font-size: 11px;
+  background: var(--t-card-glass);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.mi-emblem { margin: 4px 4px 0 0; }
 
 .mi-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .mi-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px 24px;
+  gap: var(--space-3) var(--space-6);
   margin: 0;
 }
 .mi-facts dt {
-  font-size: 11px;
   color: var(--t-card-sub);
-  transition: color 360ms cubic-bezier(0.23, 1, 0.32, 1);
+  font-size: var(--text-xs);
 }
 .mi-facts dd {
-  margin: 4px 0 0;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 15px;
+  margin: var(--space-1) 0 0;
+  color: var(--t-card-ink);
+  font-family: var(--ref-font-mono);
+  font-size: var(--text-base);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--t-card-ink);
-  transition: color 360ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .mi-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .mi-quiet {
-  height: 36px;
-  padding: 0 12px;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-control, 10px);
-  background: transparent;
+  border-radius: var(--radius-control);
   color: var(--t-card-sub);
-  font-size: 13px;
+  background: transparent;
+  font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
-  cursor: pointer;
   text-decoration: underline;
   text-decoration-color: transparent;
   text-underline-offset: 4px;
-  transition: color 200ms ease, text-decoration-color 200ms ease;
 }
 .mi-quiet:hover { color: var(--t-card-ink); text-decoration-color: currentColor; }
 .mi-cta {
   display: inline-flex;
-  height: 36px;
+  height: var(--control-height-sm);
   align-items: center;
   justify-content: center;
-  padding: 0 14px;
+  padding: 0 var(--space-4);
   border: 0;
-  border-radius: var(--radius-control, 10px);
-  background: var(--t-cta);
+  border-radius: var(--radius-control);
   color: var(--t-cta-ink);
-  font-size: 13px;
-  font-weight: 500;
+  background: var(--t-cta);
+  font-size: var(--text-sm);
+  font-weight: 600;
   white-space: nowrap;
-  cursor: pointer;
-  transition: background 150ms ease, transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .mi-cta:hover { background: var(--t-cta-hover); }
-.mi-cta:active { transform: scale(0.98); }
-
-/* ── 开通成功的高光扫过：overlay 白光负责浅色卡，screen 用本档光色负责深色卡 ── */
-.mi-sweep {
-  position: absolute;
-  top: -20%;
-  bottom: -20%;
-  left: 0;
-  width: 34%;
-  pointer-events: none;
-  animation: mi-sweep 480ms cubic-bezier(0.65, 0, 0.35, 1) 180ms both;
-}
-.mi-sweep-overlay,
-.mi-sweep-screen {
-  position: absolute;
-  inset: 0;
-}
-.mi-sweep-overlay {
-  background-image: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.9), transparent);
-  mix-blend-mode: overlay;
-}
-.mi-sweep-screen {
-  background-image: linear-gradient(100deg, transparent, rgba(var(--l-rgb), 0.6), transparent);
-  mix-blend-mode: screen;
-}
-
-@keyframes mi-sweep {
-  from { transform: translateX(-120%); }
-  to { transform: translateX(320%); }
-}
-@keyframes mi-perk-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-
-/* ── 过渡 ── */
-.mi-fade-enter-active,
-.mi-fade-leave-active { transition: opacity 340ms cubic-bezier(0.23, 1, 0.32, 1); }
-.mi-fade-enter-from,
-.mi-fade-leave-to { opacity: 0; }
-.mi-rise-enter-active,
-.mi-rise-leave-active { transition: opacity 280ms cubic-bezier(0.23, 1, 0.32, 1), transform 280ms cubic-bezier(0.23, 1, 0.32, 1); }
-.mi-rise-enter-from,
-.mi-rise-leave-to { opacity: 0; transform: translateY(6px); }
-
-@media (max-width: 560px) {
-  .mi { padding: 20px; }
-  .mi-watermark { right: -70px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mi, .mi-cta { transition: none; }
-  .mi-sweep { display: none; }
-  .mi-perks li { animation: none; }
-  .mi-fade-enter-active,
-  .mi-fade-leave-active,
-  .mi-rise-enter-active,
-  .mi-rise-leave-active { transition: opacity 200ms ease; }
-  .mi-rise-enter-from,
-  .mi-rise-leave-to { transform: none; }
-}
 </style>

@@ -23,3 +23,24 @@ const appStore = useAppStore()
 // 提示语跟着当前主题反过来：暗色时提示切回亮色
 const label = computed(() => appStore.isDarkTheme ? '切换到日间主题' : '切换到夜间主题')
 </script>
+
+<style scoped>
+.theme-toggle {
+  display: grid;
+  width: var(--control-height);
+  height: var(--control-height);
+  place-items: center;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.theme-toggle:hover {
+  color: var(--ref-brand-deep);
+  background: var(--ref-cream);
+}
+</style>

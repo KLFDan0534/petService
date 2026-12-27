@@ -1,213 +1,190 @@
 <template>
-  <div>
-    <div class="coupon-toolbar">
-      <div>
-        <h2>优惠券管理</h2>
-        <p>每笔订单限用一张满减券。会员赠券仅在开通或续费成功后发放。</p>
-      </div>
-      <button class="btn btn-primary btn-sm" type="button" :disabled="submitting" @click="showCreate = true">新建优惠券</button>
-    </div>
+  <div class="page-shell">
+    <PageHeader title="优惠券管理" description="每笔订单限用一张满减券。会员赠券仅在开通或续费成功后发放。">
+      <button class="btn btn-primary" type="button" :disabled="submitting" @click="showCreate = true">新建优惠券</button>
+    </PageHeader>
 
-    <div v-if="loading" class="loading">加载中...</div>
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>编号</th>
-            <th>名称</th>
-            <th>类型</th>
-            <th>门槛</th>
-            <th>优惠</th>
-            <th>库存</th>
-            <th>有效期</th>
-            <th>状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in templates" :key="item.id_wsh">
-            <td>{{ item.id_wsh }}</td>
-            <td>{{ item.name_wsh }}</td>
-            <td>{{ item.scope_type_wsh === 'membership' ? '会员赠券' : item.scope_type_wsh === 'merchant' ? '商家满减券' : '平台满减券' }}</td>
-            <td>¥{{ money(item.threshold_amount_wsh) }}</td>
-            <td>{{ discountText(item) }}</td>
-            <td>{{ stockText(item) }}</td>
-            <td>{{ dateText(item.valid_from_wsh) }} 至 {{ dateText(item.valid_to_wsh) }}</td>
-            <td>
-              <span :class="['coupon-status', item.status_wsh === 1 ? 'is-on' : 'is-off']">
-                {{ item.status_wsh === 1 ? '启用' : '停用' }}
-              </span>
-            </td>
-            <td>
-              <div class="row-actions">
-                <button v-if="item.scope_type_wsh !== 'membership'" class="btn btn-sm btn-outline" type="button" :disabled="submitting" @click="openGrant(item)">发放</button>
-                <button
-                  class="btn btn-sm"
-                  :class="item.status_wsh === 1 ? 'btn-danger' : 'btn-success'"
-                  type="button"
-                  :disabled="submitting"
-                  @click="toggleStatus(item)"
-                >
-                  {{ item.status_wsh === 1 ? '停用' : '启用' }}
-                </button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="templates.length === 0">
-            <td colspan="9" class="empty-cell">暂无优惠券</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <AppDialog
-      :visible="showCreate"
-      :width="760"
-      title="新建优惠券"
-      @close="showCreate = false"
+    <DataTable
+      :columns="columns"
+      :data="templates"
+      row-key="id_wsh"
+      :loading="loading"
+      :error="errorMessage"
+      empty-text="暂无优惠券"
+      empty-description="新建优惠券后，可在这里发放、启停和查看库存。"
+      @retry="loadTemplates"
     >
-      <div class="form-grid">
-          <label>
-            名称
-            <input v-model.trim="createForm.name_wsh" class="form-control" maxlength="100" placeholder="例如：平台新人券">
-          </label>
-          <label>
-            使用门槛
-            <input v-model.number="createForm.threshold_amount_wsh" class="form-control" min="0.01" step="0.01" type="number">
-          </label>
-          <label>
-            减免金额
-            <input v-model.number="createForm.discount_amount_wsh" class="form-control" min="0.01" step="0.01" type="number">
-          </label>
-          <label>
-            总库存
-            <input v-model.number="createForm.total_quantity_wsh" class="form-control" min="0" step="1" type="number" placeholder="0 或空为不限">
-          </label>
-          <label v-if="createForm.scope_type_wsh !== 'membership'">
-            每人限领
-            <input v-model.number="createForm.per_user_limit_wsh" class="form-control" min="1" step="1" type="number">
-          </label>
-          <label>
-            生效时间
-            <input v-model="createForm.valid_from_wsh" class="form-control" type="datetime-local">
-          </label>
-          <label>
-            失效时间
-            <input v-model="createForm.valid_to_wsh" class="form-control" type="datetime-local">
-          </label>
-          <label>
-            适用范围
-            <select v-model="createForm.scope_type_wsh" class="form-control">
-              <option value="platform">全平台</option>
-              <option value="merchant">指定商家</option>
-              <option value="membership">会员赠券（全平台使用）</option>
-            </select>
-          </label>
-          <label v-if="createForm.scope_type_wsh === 'merchant'">
-            商家ID
-            <input v-model.number="createForm.merchant_id_wsh" class="form-control" min="1" step="1" type="number">
-          </label>
-          <label class="form-grid__wide">
-            备注
-            <textarea v-model.trim="createForm.remark_wsh" class="form-control" maxlength="500" rows="3"></textarea>
-          </label>
+      <template #default="{ row }">
+        <div class="row-actions">
+          <button
+            v-if="row.scope_type_wsh !== 'membership'"
+            class="btn btn-sm btn-outline"
+            type="button"
+            :disabled="submitting"
+            @click="openGrant(row)"
+          >
+            发放
+          </button>
+          <button
+            class="btn btn-sm"
+            :class="row.status_wsh === 1 ? 'btn-danger' : 'btn-success'"
+            type="button"
+            :disabled="submitting"
+            @click="toggleStatus(row)"
+          >
+            {{ row.status_wsh === 1 ? '停用' : '启用' }}
+          </button>
         </div>
+      </template>
+    </DataTable>
+
+    <AppDialog :visible="showCreate" size="lg" title="新建优惠券" @close="closeCreate">
+      <div class="form-grid">
+        <label class="form-field">
+          名称
+          <input v-model.trim="createForm.name_wsh" maxlength="100" placeholder="例如：平台新人券">
+        </label>
+        <label class="form-field">
+          使用门槛
+          <input v-model.number="createForm.threshold_amount_wsh" min="0.01" step="0.01" type="number">
+        </label>
+        <label class="form-field">
+          减免金额
+          <input v-model.number="createForm.discount_amount_wsh" min="0.01" step="0.01" type="number">
+        </label>
+        <label class="form-field">
+          总库存
+          <input v-model.number="createForm.total_quantity_wsh" min="0" step="1" type="number" placeholder="0 或空为不限">
+        </label>
+        <label v-if="createForm.scope_type_wsh !== 'membership'" class="form-field">
+          每人限领
+          <input v-model.number="createForm.per_user_limit_wsh" min="1" step="1" type="number">
+        </label>
+        <label class="form-field">
+          生效时间
+          <input v-model="createForm.valid_from_wsh" type="datetime-local">
+        </label>
+        <label class="form-field">
+          失效时间
+          <input v-model="createForm.valid_to_wsh" type="datetime-local">
+        </label>
+        <label class="form-field">
+          适用范围
+          <select v-model="createForm.scope_type_wsh">
+            <option value="platform">全平台</option>
+            <option value="merchant">指定商家</option>
+            <option value="membership">会员赠券（全平台使用）</option>
+          </select>
+        </label>
+        <label v-if="createForm.scope_type_wsh === 'merchant'" class="form-field">
+          商家ID
+          <input v-model.number="createForm.merchant_id_wsh" min="1" step="1" type="number">
+        </label>
+        <label class="form-field form-field--wide">
+          备注
+          <textarea v-model.trim="createForm.remark_wsh" maxlength="500" rows="3"></textarea>
+        </label>
+      </div>
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="showCreate = false">取消</button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="submitting" @click="submitCreate">
-          {{ submitting ? '保存中...' : '保存' }}
+        <button class="btn btn-outline" type="button" :disabled="submitting" @click="closeCreate">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="submitting" @click="submitCreate">
+          {{ submitting ? '保存中…' : '保存' }}
         </button>
       </template>
     </AppDialog>
 
     <AppDialog
-      :visible="grantTarget"
-      :width="680"
+      :visible="!!grantTarget"
+      size="lg"
       title="发放优惠券"
+      :description="grantTarget?.name_wsh || ''"
       @close="closeGrant"
     >
-      <p class="muted-text">{{ grantTarget.name_wsh }}</p>
-
-        <div class="grant-mode-tabs">
+      <div class="grant-body">
+        <div class="toolbar__group" role="group" aria-label="发放方式">
           <button
             type="button"
-            :class="['grant-mode-tab', grantMode === 'selected' ? 'active' : '']"
+            :class="['btn', 'btn-sm', grantMode === 'selected' ? 'btn-primary' : 'btn-outline']"
+            :aria-pressed="grantMode === 'selected'"
+            :disabled="submitting"
             @click="grantMode = 'selected'"
           >
             选择用户
           </button>
           <button
             type="button"
-            :class="['grant-mode-tab', grantMode === 'all' ? 'active' : '']"
+            :class="['btn', 'btn-sm', grantMode === 'all' ? 'btn-primary' : 'btn-outline']"
+            :aria-pressed="grantMode === 'all'"
+            :disabled="submitting"
             @click="grantMode = 'all'"
           >
             全部正常用户
           </button>
         </div>
 
-        <div class="grant-layout">
-          <label class="form-field grant-quantity">
-            数量
-            <input v-model.number="grantForm.quantity_wsh" class="form-control" min="1" step="1" type="number">
-          </label>
+        <label class="form-field grant-quantity">
+          数量
+          <input v-model.number="grantForm.quantity_wsh" min="1" step="1" type="number">
+        </label>
 
-          <template v-if="grantMode === 'selected'">
-            <div class="grant-search">
+        <template v-if="grantMode === 'selected'">
+          <div class="grant-search">
+            <input
+              v-model.trim="userSearch"
+              type="search"
+              placeholder="搜索用户名、昵称、手机号或真实姓名"
+              aria-label="搜索用户"
+              @keyup.enter="searchGrantUsers"
+            >
+            <button class="btn btn-outline" type="button" :disabled="userSearchLoading || submitting" @click="searchGrantUsers">
+              {{ userSearchLoading ? '搜索中…' : '搜索' }}
+            </button>
+          </div>
+
+          <div v-if="selectedUsers.length" class="selected-users">
+            <span v-for="user in selectedUsers" :key="user.id_wsh" class="selected-user">
+              {{ userLabel(user) }}
+              <button type="button" :disabled="submitting" :aria-label="`移除 ${userLabel(user)}`" @click="removeSelectedUser(user.id_wsh)">×</button>
+            </span>
+          </div>
+
+          <div class="grant-user-list">
+            <div v-if="userSearchLoading" class="grant-empty">搜索中…</div>
+            <div v-else-if="userOptions.length === 0" class="grant-empty">请输入关键词搜索用户</div>
+            <label v-else v-for="user in userOptions" :key="user.id_wsh" class="grant-user-row">
               <input
-                v-model.trim="userSearch"
-                class="form-control"
-                placeholder="搜索用户名、昵称、手机号或真实姓名"
-                @keyup.enter="searchGrantUsers"
+                type="checkbox"
+                :checked="isUserSelected(user.id_wsh)"
+                :disabled="submitting"
+                @change="toggleSelectedUser(user)"
               >
-              <button class="btn btn-outline btn-sm" type="button" :disabled="userSearchLoading" @click="searchGrantUsers">
-                {{ userSearchLoading ? '搜索中...' : '搜索' }}
-              </button>
-            </div>
-
-            <div v-if="selectedUsers.length" class="selected-users">
-              <span v-for="user in selectedUsers" :key="user.id_wsh" class="selected-user">
-                {{ userLabel(user) }}
-                <button type="button" @click="removeSelectedUser(user.id_wsh)">×</button>
+              <span>
+                <strong>{{ userLabel(user) }}</strong>
+                <small>ID {{ user.id_wsh }} · {{ user.phone_wsh || '无手机号' }} · {{ user.status_wsh === 1 ? '正常' : '禁用' }}</small>
               </span>
-            </div>
+            </label>
+          </div>
+        </template>
 
-            <div class="grant-user-list">
-              <div v-if="userSearchLoading" class="grant-empty">搜索中...</div>
-              <div v-else-if="userOptions.length === 0" class="grant-empty">请输入关键词搜索用户</div>
-              <label v-else v-for="user in userOptions" :key="user.id_wsh" class="grant-user-row">
-                <input
-                  type="checkbox"
-                  :checked="isUserSelected(user.id_wsh)"
-                  @change="toggleSelectedUser(user)"
-                >
-                <span>
-                  <strong>{{ userLabel(user) }}</strong>
-                  <small>ID {{ user.id_wsh }} · {{ user.phone_wsh || '无手机号' }} · {{ user.status_wsh === 1 ? '正常' : '禁用' }}</small>
-                </span>
-              </label>
-            </div>
-          </template>
-
-
-          <div v-else class="grant-all-panel">
+        <p v-else class="grant-all-panel">
           将发给所有正常状态用户，仍受库存和每人限领限制。
-        </div>
+        </p>
       </div>
 
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="closeGrant">取消</button>
+        <button class="btn btn-outline" type="button" :disabled="submitting" @click="closeGrant">取消</button>
         <button
           v-if="grantMode === 'selected'"
-          class="btn btn-primary btn-sm"
+          class="btn btn-primary"
           type="button"
           :disabled="submitting || selectedUsers.length === 0"
           @click="submitGrantSelected"
         >
-          {{ submitting ? '发放中...' : `发给已选用户(${selectedUsers.length})` }}
+          {{ submitting ? '发放中…' : `发给已选用户(${selectedUsers.length})` }}
         </button>
         <button
           v-else
-          class="btn btn-primary btn-sm"
+          class="btn btn-primary"
           type="button"
           :disabled="submitting"
           @click="confirmGrantAll"
@@ -219,17 +196,17 @@
 
     <AppDialog
       :visible="grantAllConfirming"
-      :width="420"
+      size="sm"
       title="确认发给全部正常用户"
-      @close="grantAllConfirming = false"
+      @close="closeGrantAllConfirm"
     >
       <p class="confirm-text">
         将把「{{ grantTarget?.name_wsh }}」按每人 {{ Number(grantForm.quantity_wsh || 1) }} 张发放给所有正常状态用户。
       </p>
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="grantAllConfirming = false">取消</button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="submitting" @click="submitGrantAll">
-          {{ submitting ? '发放中...' : '确认发放' }}
+        <button class="btn btn-outline" type="button" :disabled="submitting" @click="closeGrantAllConfirm">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="submitting" @click="submitGrantAll">
+          {{ submitting ? '发放中…' : '确认发放' }}
         </button>
       </template>
     </AppDialog>
@@ -238,6 +215,9 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { useAppStore } from '@/stores/app'
 import {
   createCouponTemplate,
@@ -247,15 +227,14 @@ import {
   updateCouponTemplateStatus,
 } from '@/api/coupon'
 import { getUsers } from '@/api/admin'
-import AppDialog from '@/components/common/AppDialog.vue'
 
 const appStore = useAppStore()
-// 一堆开关放一起：列表加载、提交中、新建弹窗、发放弹窗指向哪张券
+// 页面开关：列表加载、提交中、新建弹窗、发放弹窗指向哪张券
 const loading = ref(false)
+const errorMessage = ref('')
 const submitting = ref(false)
 const showCreate = ref(false)
 const templates = ref([])
-// grantTarget 记着这次要发哪张券，grantMode 记着两种发放方式里选了哪种
 const grantTarget = ref(null)
 const grantMode = ref('selected')
 const grantAllConfirming = ref(false)
@@ -266,19 +245,64 @@ const selectedUsers = ref([])
 const createForm = reactive(defaultCreateForm())
 const grantForm = reactive(defaultGrantForm())
 
+const columns = [
+  { label: '编号', key: 'id_wsh' },
+  { label: '名称', key: 'name_wsh' },
+  { label: '类型', key: 'scope_label_wsh' },
+  { label: '门槛', key: 'threshold_label_wsh' },
+  { label: '优惠', key: 'discount_label_wsh' },
+  { label: '库存', key: 'stock_label_wsh' },
+  { label: '有效期', key: 'valid_label_wsh' },
+  { label: '状态', key: 'status_badge_wsh' },
+]
+
 onMounted(loadTemplates)
 
-// 拉券列表，进页面和每次增删改之后都靠它刷新
+function statusBadge(status) {
+  return {
+    label: status === 1 ? '启用' : '停用',
+    badge: status === 1 ? 'badge-success' : 'badge-disabled',
+  }
+}
+
+function scopeText(scope) {
+  if (scope === 'membership') return '会员赠券'
+  if (scope === 'merchant') return '商家满减券'
+  return '平台满减券'
+}
+
+// 把展示用的文案提前算好挂在券上，表格直接渲染
+function enrichTemplate(item) {
+  return {
+    ...item,
+    scope_label_wsh: scopeText(item.scope_type_wsh),
+    threshold_label_wsh: `¥${money(item.threshold_amount_wsh)}`,
+    discount_label_wsh: discountText(item),
+    stock_label_wsh: stockText(item),
+    valid_label_wsh: `${dateText(item.valid_from_wsh)} 至 ${dateText(item.valid_to_wsh)}`,
+    status_badge_wsh: statusBadge(item.status_wsh),
+  }
+}
+
+// 拉券列表，进页面和每次增改之后都靠它刷新
 async function loadTemplates() {
+  if (loading.value) return
   loading.value = true
+  errorMessage.value = ''
   try {
     const res = await getCouponTemplates()
-    if (res.code === 200) templates.value = Array.isArray(res.data) ? res.data : []
-  } catch (e) {
-    appStore.addToast('优惠券列表加载失败', 'error')
+    if (res.code !== 200) throw new Error(res.message || '优惠券列表加载失败')
+    templates.value = (Array.isArray(res.data) ? res.data : []).map(enrichTemplate)
+  } catch (caught) {
+    errorMessage.value = caught?.message || '优惠券列表加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
+}
+
+function closeCreate() {
+  if (submitting.value) return
+  showCreate.value = false
 }
 
 // 新建这条线：先校验，通过再拼参数提交，成功就清空表单、关弹窗、重拉列表
@@ -289,14 +313,13 @@ async function submitCreate() {
   submitting.value = true
   try {
     const res = await createCouponTemplate(buildCreatePayload())
-    if (res.code === 200) {
-      appStore.addToast('优惠券已创建', 'success')
-      Object.assign(createForm, defaultCreateForm())
-      showCreate.value = false
-      await loadTemplates()
-    }
-  } catch (e) {
-    appStore.addToast('优惠券保存失败', 'error')
+    if (res.code !== 200) throw new Error(res.message || '优惠券保存失败')
+    appStore.addToast('优惠券已创建', 'success')
+    Object.assign(createForm, defaultCreateForm())
+    showCreate.value = false
+    await loadTemplates()
+  } catch (caught) {
+    appStore.addToast(caught?.message || '优惠券保存失败', 'error')
   } finally {
     submitting.value = false
   }
@@ -309,18 +332,17 @@ async function toggleStatus(item) {
   try {
     const nextStatus = item.status_wsh === 1 ? 0 : 1
     const res = await updateCouponTemplateStatus(item.id_wsh, nextStatus)
-    if (res.code === 200) {
-      item.status_wsh = nextStatus
-      appStore.addToast('状态已更新', 'success')
-    }
-  } catch (e) {
-    appStore.addToast('状态更新失败', 'error')
+    if (res.code !== 200) throw new Error(res.message || '状态更新失败')
+    item.status_wsh = nextStatus
+    item.status_badge_wsh = statusBadge(nextStatus)
+    appStore.addToast('状态已更新', 'success')
+  } catch (caught) {
+    appStore.addToast(caught?.message || '状态更新失败', 'error')
   } finally {
     submitting.value = false
   }
 }
 
-// 打开发放弹窗时把模式、搜索词、搜索结果、已选用户全清掉，免得带上一次的残留
 function openGrant(item) {
   grantTarget.value = item
   grantMode.value = 'selected'
@@ -331,8 +353,8 @@ function openGrant(item) {
   Object.assign(grantForm, defaultGrantForm())
 }
 
-// 关弹窗时连已选用户一起清空，下次发券不会莫名其妙带着上次的人
-function closeGrant() {
+// 清空发放相关的全部临时状态
+function resetGrant() {
   grantTarget.value = null
   grantAllConfirming.value = false
   selectedUsers.value = []
@@ -340,21 +362,31 @@ function closeGrant() {
   userSearch.value = ''
 }
 
-// 搜用户：关键词为空就不发请求，直接提醒；接口可能返回 {list:[]} 也可能直接返回数组
+function closeGrant() {
+  if (submitting.value) return
+  resetGrant()
+}
+
+function closeGrantAllConfirm() {
+  if (submitting.value) return
+  grantAllConfirming.value = false
+}
+
+// 搜用户：关键词为空就不发请求；接口可能返回 {list:[]} 也可能直接返回数组
 async function searchGrantUsers() {
   if (!userSearch.value) {
     userOptions.value = []
     return appStore.addToast('请输入用户名、昵称或手机号', 'warning')
   }
+  if (userSearchLoading.value) return
   userSearchLoading.value = true
   try {
     const res = await getUsers({ page: 1, size: 20, q: userSearch.value })
-    if (res.code === 200) {
-      const data = Array.isArray(res.data?.list || res.data) ? (res.data.list || res.data) : []
-      userOptions.value = data
-    }
-  } catch {
-    appStore.addToast('用户搜索失败', 'error')
+    if (res.code !== 200) throw new Error(res.message || '用户搜索失败')
+    const data = Array.isArray(res.data?.list || res.data) ? (res.data.list || res.data) : []
+    userOptions.value = data
+  } catch (caught) {
+    appStore.addToast(caught?.message || '用户搜索失败', 'error')
   } finally {
     userSearchLoading.value = false
   }
@@ -397,15 +429,15 @@ async function submitGrantSelected() {
       if (res.code !== 200) {
         throw new Error(res.message || '优惠券发放失败')
       }
-      if (res.code === 200) issued += Number(res.data || 0)
+      issued += Number(res.data || 0)
     }
     return { code: 200, data: issued }
   })
 }
 
-// 发全体用户影响面太大，先弹个二次确认，确认了才真发
+// 发全体用户影响面太大，先弹二次确认，确认了才真发
 function confirmGrantAll() {
-  if (!grantTarget.value) return
+  if (!grantTarget.value || submitting.value) return
   if (Number(grantForm.quantity_wsh || 0) <= 0) return appStore.addToast('数量必须大于0', 'warning')
   grantAllConfirming.value = true
 }
@@ -424,15 +456,12 @@ async function submitGrant(action) {
   submitting.value = true
   try {
     const res = await action()
-    if (res.code === 200) {
-      appStore.addToast(`已发放 ${res.data || 0} 张`, 'success')
-      closeGrant()
-      await loadTemplates()
-    } else {
-      appStore.addToast(res.message || '优惠券发放失败', 'error')
-    }
-  } catch (e) {
-    appStore.addToast(e?.message || '优惠券发放失败', 'error')
+    if (res.code !== 200) throw new Error(res.message || '优惠券发放失败')
+    appStore.addToast(`已发放 ${res.data || 0} 张`, 'success')
+    resetGrant()
+    await loadTemplates()
+  } catch (caught) {
+    appStore.addToast(caught?.message || '优惠券发放失败', 'error')
   } finally {
     submitting.value = false
   }
@@ -502,7 +531,7 @@ function stockText(item) {
   return `已发 ${item.issued_quantity_wsh || 0} / ${total}`
 }
 
-// 后端给的时间带 T 带秒，这里换成空格再截到分钟，表格里看着清爽
+// 后端给的时间带 T 带秒，这里换成空格再截到分钟
 function dateText(value) {
   if (!value) return '-'
   return String(value).replace('T', ' ').slice(0, 16)
@@ -534,166 +563,133 @@ function toInputDateTime(date) {
 </script>
 
 <style scoped>
-.coupon-toolbar {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.coupon-toolbar h2 {
-  margin: 0 0 4px;
-}
-.coupon-toolbar p,
-.muted-text {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  margin: 0;
-}
-.coupon-modal {
-  max-width: 760px;
-}
-.grant-modal {
-  max-width: 680px;
-}
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-  margin-top: 16px;
-}
-.form-grid label,
-.form-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
-.form-grid__wide {
-  grid-column: 1 / -1;
-}
 .row-actions {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: var(--space-2);
 }
-.grant-mode-tabs {
-  background: var(--color-muted);
-  border-radius: 8px;
-  display: inline-flex;
-  gap: 4px;
-  margin-top: 16px;
-  padding: 4px;
-}
-.grant-mode-tab {
-  background: transparent;
-  border-radius: var(--radius-inline);
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  font-weight: 700;
-  padding: 8px 12px;
-}
-.grant-mode-tab.active {
-  background: var(--color-card);
-  color: var(--color-foreground);
-  box-shadow: var(--shadow-sm);
-}
-.grant-layout {
+
+.form-grid {
   display: grid;
-  gap: 12px;
-  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
 }
+
+.form-field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.form-field--wide {
+  grid-column: 1 / -1;
+}
+
+.grant-body {
+  display: grid;
+  gap: var(--space-4);
+}
+
 .grant-quantity {
   max-width: 180px;
 }
+
 .grant-search {
   display: grid;
-  gap: 8px;
   grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
 }
+
 .selected-users {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
+
 .selected-user {
-  align-items: center;
-  background: rgba(249, 115, 22, 0.12);
-  border-radius: var(--radius-pill);
-  color: var(--color-primary);
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 700;
-  gap: 6px;
-  padding: 4px 8px;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ref-brand-deep);
+  background: color-mix(in srgb, var(--ref-brand) 12%, var(--ref-surface));
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
+
 .selected-user button {
-  background: transparent;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
   color: inherit;
-  font-size: 16px;
+  background: transparent;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
   line-height: 1;
-  padding: 0;
 }
+
 .grant-user-list {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
   max-height: 260px;
   overflow-y: auto;
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
 }
+
 .grant-user-row {
-  align-items: center;
-  border-bottom: 1px solid var(--color-border);
   display: grid;
-  gap: 10px;
   grid-template-columns: auto minmax(0, 1fr);
-  padding: 10px 12px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--ref-line);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
 }
+
 .grant-user-row:last-child {
   border-bottom: 0;
 }
+
 .grant-user-row input {
   width: auto;
 }
+
 .grant-user-row small {
-  color: var(--color-muted-foreground);
   display: block;
-  font-size: 12px;
-  margin-top: 2px;
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
 }
-.grant-empty,
-.grant-all-panel,
-.confirm-text {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-}
+
 .grant-empty,
 .grant-all-panel {
-  padding: 16px;
+  padding: var(--space-4);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
-.coupon-status {
-  display: inline-flex;
-  min-width: 48px;
-  justify-content: center;
-  border-radius: var(--radius-pill);
-  padding: 3px 8px;
-  font-size: 12px;
+
+.confirm-text {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
-.coupon-status.is-on {
-  background: rgba(34, 197, 94, 0.12);
-  color: #15803d;
-}
-.coupon-status.is-off {
-  background: rgba(100, 116, 139, 0.14);
-  color: var(--color-muted-foreground);
-}
-.empty-cell {
-  color: var(--color-muted-foreground);
-  padding: 32px;
-  text-align: center;
-}
+
 @media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
   .grant-search {
     grid-template-columns: 1fr;
   }
+
   .grant-quantity {
     max-width: none;
   }

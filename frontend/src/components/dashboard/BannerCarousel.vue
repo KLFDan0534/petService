@@ -27,7 +27,7 @@
           loading="eager"
         />
         <span class="campaign-copy">
-          <span class="campaign-label">广告 · 平台推荐</span>
+          <span class="campaign-label">平台广告</span>
           <strong>{{ currentBanner.title_wsh || '平台精选活动' }}</strong>
           <span v-if="safeCurrentLink" class="campaign-action">
             查看活动
@@ -142,13 +142,12 @@ onUnmounted(pause)
 .campaign-banner {
   position: relative;
   width: 100%;
-  min-height: 220px;
-  aspect-ratio: 4 / 1;
+  min-height: 132px;
+  aspect-ratio: 7 / 1;
   overflow: hidden;
-  background: var(--color-muted);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-md);
+  background: var(--ref-inverse-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
 }
 
 .campaign-slide,
@@ -161,7 +160,8 @@ onUnmounted(pause)
 .campaign-slide {
   position: absolute;
   inset: 0;
-  color: #fff;
+  color: var(--ref-inverse-ink);
+  background: var(--ref-inverse-surface);
   cursor: default;
 }
 
@@ -172,48 +172,58 @@ onUnmounted(pause)
 .campaign-slide::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(20, 25, 28, 0.78) 0%, rgba(20, 25, 28, 0.36) 48%, rgba(20, 25, 28, 0.08) 75%);
+  background: linear-gradient(90deg, rgba(36, 28, 20, 0.92) 0%, rgba(36, 28, 20, 0.58) 52%, rgba(36, 28, 20, 0.12) 82%);
   content: '';
   pointer-events: none;
+}
+
+.campaign-banner :deep(.media-placeholder) {
+  color: color-mix(in srgb, var(--ref-inverse-ink) 28%, transparent);
+  background: var(--ref-inverse-surface);
+}
+
+.campaign-banner :deep(.media-placeholder .el-icon) {
+  color: color-mix(in srgb, var(--ref-inverse-ink) 24%, transparent);
+  font-size: 26px;
+}
+
+.campaign-banner :deep(.media-placeholder > *) {
+  display: none;
 }
 
 .campaign-copy {
   position: absolute;
   z-index: 1;
-  bottom: 28px;
-  left: clamp(24px, 5vw, 64px);
+  bottom: var(--space-4);
+  left: clamp(56px, 6vw, 80px);
   display: flex;
-  max-width: min(560px, calc(100% - 120px));
+  max-width: min(520px, calc(100% - 120px));
   align-items: flex-start;
   flex-direction: column;
-  gap: 9px;
+  gap: var(--space-1);
 }
 
 .campaign-label {
-  display: inline-flex;
-  padding: 5px 9px;
-  color: #17202a;
-  background: #fff;
-  border-radius: var(--radius-inline);
-  font-size: 12px;
-  font-weight: 800;
+  color: color-mix(in srgb, var(--ref-inverse-ink) 72%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 .campaign-copy strong {
-  font-family: var(--ref-font-display);
-  font-size: clamp(24px, 3vw, 42px);
-  line-height: 1.15;
+  font-family: var(--ref-font-sans);
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 600;
+  line-height: 1.3;
   text-wrap: balance;
 }
 
 .campaign-action {
   display: inline-flex;
-  min-height: var(--control-height);
   align-items: center;
-  gap: 7px;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 800;
+  gap: var(--space-1);
+  color: color-mix(in srgb, var(--ref-inverse-ink) 88%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 
 .campaign-arrow {
@@ -221,48 +231,46 @@ onUnmounted(pause)
   z-index: 2;
   top: 50%;
   display: grid;
-  width: 44px;
-  height: var(--control-height);
+  width: 32px;
+  height: 32px;
   place-items: center;
-  color: #17202a;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  border-radius: 8px;
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.18);
+  color: var(--ref-inverse-ink);
+  background: color-mix(in srgb, var(--ref-cream) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ref-cream) 72%, transparent);
+  border-radius: var(--radius-xs);
   transform: translateY(-50%);
-  transition: background 180ms ease-out, transform 180ms ease-out;
+  transition: background-color var(--transition-fast);
 }
 
 .campaign-arrow:hover {
-  background: #fff;
-  transform: translateY(-50%) scale(1.04);
+  background: color-mix(in srgb, var(--ref-surface) 92%, transparent);
 }
 
-.campaign-prev { left: 14px; }
-.campaign-next { right: 14px; }
+.campaign-prev { left: 12px; }
+.campaign-next { right: 12px; }
 
 .campaign-dots {
   position: absolute;
   z-index: 2;
-  right: 18px;
-  bottom: 16px;
+  right: var(--space-4);
+  bottom: var(--space-3);
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .campaign-dots button {
-  width: 24px;
-  height: 8px;
+  width: 16px;
+  height: 2px;
   padding: 0;
-  background: rgba(255, 255, 255, 0.58);
+  background: color-mix(in srgb, var(--ref-inverse-ink) 42%, transparent);
   border: 0;
-  border-radius: 4px;
-  transition: background 180ms ease-out, width 180ms ease-out;
+  border-radius: var(--radius-xs);
+  transition: background-color var(--transition-fast);
 }
 
 .campaign-dots button.active {
-  width: 36px;
-  background: #fff;
+  width: 24px;
+  background: var(--ref-inverse-ink);
 }
 
 .campaign-fade-enter-active,
@@ -277,38 +285,30 @@ onUnmounted(pause)
 
 @media (max-width: 720px) {
   .campaign-banner {
-    min-height: 260px;
-    aspect-ratio: 16 / 11;
+    min-height: 180px;
+    aspect-ratio: 16 / 9;
   }
 
   .campaign-slide::after {
-    background: linear-gradient(0deg, rgba(20, 25, 28, 0.82) 0%, rgba(20, 25, 28, 0.18) 75%);
+    background: linear-gradient(0deg, rgba(36, 28, 20, 0.9) 0%, rgba(36, 28, 20, 0.14) 82%);
   }
 
   .campaign-copy {
-    right: 20px;
-    bottom: 32px;
-    left: 20px;
+    right: var(--space-4);
+    bottom: var(--space-3);
+    left: var(--space-4);
     max-width: none;
   }
 
-  .campaign-copy strong {
-    font-size: 26px;
-  }
-
   .campaign-arrow {
-    top: 18px;
-    width: 40px;
-    height: 40px;
+    top: var(--space-3);
+    width: 36px;
+    height: 36px;
     transform: none;
   }
 
-  .campaign-arrow:hover {
-    transform: scale(1.04);
-  }
-
-  .campaign-prev { left: auto; right: 62px; }
-  .campaign-next { right: 14px; }
+  .campaign-prev { left: auto; right: 68px; }
+  .campaign-next { right: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,11 +2,11 @@
   <div>
     <div style="display:flex;gap:8px;margin-bottom:16px">
       <button v-for="t in tabs" :key="t.key" :class="['btn', activeTab === t.key ? 'btn-primary' : 'btn-outline', 'btn-sm']"
-        @click="activeTab = t.key; loadList()">{{ t.label }}</button>
+        type="button" @click="changeTab(t.key)">{{ t.label }}</button>
     </div>
     <div style="margin-bottom:12px">
       <input v-model="keyword" class="form-control" placeholder="搜索用户名/昵称/真实姓名" style="width:280px"
-        @keyup.enter="loadList">
+        @keyup.enter="applySearch">
     </div>
     <DataTable :columns="[
       { key: 'id_wsh', label: 'ID' },
@@ -18,7 +18,10 @@
       { key: 'status_label_wsh', label: '状态' },
       { key: 'reject_reason_wsh', label: '驳回原因' },
       { key: 'created_at_wsh', label: '注册时间' },
-    ]" :data="reviews">
+    ]"
+      :data="reviews"
+      :loading="loading"
+    >
       <template #default="{ row }">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
           <button v-if="row.real_name_status_wsh === 1" class="btn btn-sm btn-success" @click="approve(row)">通过</button>
@@ -26,14 +29,15 @@
         </div>
       </template>
     </DataTable>
-    <div v-if="total > 0" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
-      <span style="font-size:13px;color:var(--color-muted-foreground)">共 {{ total }} 条</span>
-      <div style="display:flex;gap:4px">
-        <button :disabled="page <= 1" class="btn btn-sm btn-outline" @click="page--; loadList()">上一页</button>
-        <span style="line-height:32px;padding:0 8px;font-size:13px">{{ page }} / {{ pages }}</span>
-        <button :disabled="page >= pages" class="btn btn-sm btn-outline" @click="page++; loadList()">下一页</button>
-      </div>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="实名认证列表分页"
+      @update:page="loadList"
+    />
     <Teleport to="body">
       <AppDialog
         :visible="showRejectDialog"
@@ -59,13 +63,15 @@ import { getRealNameReviews, approveRealNameReview, rejectRealNameReview } from 
 import { RealNameStatus, enrichWithStatus } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 
 const appStore = useAppStore()
 // 当前 tab、页码、搜索词都在这，切换 tab 会重新拉一次
 const reviews = ref([])
 const total = ref(0)
 const page = ref(1)
-const pages = ref(1)
+const size = ref(20)
+const loading = ref(false)
 const keyword = ref('')
 const activeTab = ref('pending')
 const tabs = [
@@ -91,15 +97,30 @@ function enrich(r) {
 
 // 页码和总页数用后端返回的，本地自己算容易算错
 async function loadList() {
+  loading.value = true
   try {
-    const r = await getRealNameReviews({ page: page.value, size: 20, status: statusMap[activeTab.value], q: keyword.value || undefined })
+    const r = await getRealNameReviews({ page: page.value, size: size.value, status: statusMap[activeTab.value], q: keyword.value || undefined })
     if (r.code === 200) {
       reviews.value = (r.data.list || []).map(enrich)
       total.value = r.data.total || 0
       page.value = r.data.page || 1
-      pages.value = r.data.pages || 1
     }
-  } catch (e) {}
+  } catch (e) {
+    // 失败保留当前列表
+  } finally {
+    loading.value = false
+  }
+}
+
+function changeTab(key) {
+  activeTab.value = key
+  page.value = 1
+  loadList()
+}
+
+function applySearch() {
+  page.value = 1
+  loadList()
 }
 
 // 实名通过点错了不好撤回，先让管理员确认一遍

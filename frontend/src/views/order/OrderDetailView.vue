@@ -1,349 +1,433 @@
-﻿<template>
-  <div class="od-detail">
-    <ReviewDialog v-if="reviewOpen && order" :order="order" @close="reviewOpen = false" @reviewed="refreshOrder" />
-    <div class="od-shell">
-      <!-- Loading -->
-      <template v-if="loading">
-        <div class="od-skel-bar" />
-        <div class="od-skel-block" />
-        <div class="od-skel-block tall" />
-      </template>
+<template>
+  <div class="page-shell order-detail">
+    <ReviewDialog
+      v-if="reviewOpen && order"
+      :order="order"
+      @close="reviewOpen = false"
+      @reviewed="refreshOrder"
+    />
 
-      <!-- Not found -->
-      <div v-else-if="!order" class="od-state">
-        <div class="od-state-icon">?</div>
-        <h3>订单未找到</h3>
-        <p>{{ error || '这笔订单可能已被删除，或者你没有查看权限。' }}</p>
-        <button class="od-btn od-btn-primary" type="button" @click="init">重新加载</button>
-      </div>
+    <div v-if="loading" class="order-state card" aria-busy="true">
+      <LoadingSpinner text="正在加载订单…" />
+    </div>
 
-      <!-- Detail -->
-      <template v-else>
-        <nav class="od-crumb" aria-label="面包屑">
-          <router-link to="/dashboard" class="od-crumb-link">首页</router-link>
-          <span class="od-crumb-sep" aria-hidden="true">›</span>
-          <router-link to="/orders" class="od-crumb-link">订单中心</router-link>
-          <span class="od-crumb-sep" aria-hidden="true">›</span>
-          <span class="od-crumb-here">订单详情</span>
-        </nav>
+    <EmptyState
+      v-else-if="!order"
+      icon="单"
+      title="订单未找到"
+      :description="error || '这笔订单可能已被删除，或者你没有查看权限。'"
+    >
+      <button class="btn btn-primary" type="button" @click="init">重新加载</button>
+    </EmptyState>
 
-        <!-- PageHeader -->
-        <header class="od-head">
-          <div class="od-head-main">
-            <p class="od-eyebrow" aria-hidden="true">
-              <span class="od-eyebrow-word">订单详情</span>
-              <span class="od-eyebrow-line" />
-              <span>订单详情</span>
-            </p>
-            <h1 class="od-title">{{ order.service_name_wsh || '寄养订单' }}</h1>
-            <p v-if="order.merchant_name_wsh" class="od-lede">由 {{ order.merchant_name_wsh }} 承接</p>
-          </div>
-          <div class="od-head-actions">
-            <button class="od-btn od-btn-quiet" type="button" @click="goList">← 返回列表</button>
-            <span class="od-badge" :class="statusToneClass(meta.tone)">{{ meta.label }}</span>
-          </div>
-        </header>
+    <template v-else>
+      <PageHeader
+        :title="order.service_name_wsh || '寄养订单'"
+        :description="order.merchant_name_wsh ? `由 ${order.merchant_name_wsh} 承接` : '查看订单状态、照护记录与费用。'"
+      >
+        <router-link to="/orders" class="btn btn-outline">返回订单</router-link>
+        <span class="badge" :class="statusToneClass(meta.tone)">{{ meta.label }}</span>
+      </PageHeader>
 
-        <dl class="od-facts">
-          <div class="od-fact">
+      <section class="card order-summary" aria-label="订单摘要">
+        <dl class="order-facts">
+          <div class="order-fact">
             <dt>实付金额</dt>
-            <dd class="od-tabular od-fact-amount">
-              <span class="od-fact-yen">¥</span>{{ formatMoney(finalAmount) }}
-            </dd>
+            <dd class="order-fact__amount">¥{{ formatMoney(finalAmount) }}</dd>
           </div>
-          <div class="od-fact"><dt>宠物</dt><dd>{{ order.pet_name_wsh || '—' }}</dd></div>
-          <div class="od-fact"><dt>寄养师</dt><dd>{{ order.keeper_name_wsh || '待分配' }}</dd></div>
-          <div class="od-fact"><dt>服务周期</dt><dd class="od-tabular">{{ [order.start_date_wsh, order.end_date_wsh].filter(Boolean).join(' → ') || '—' }}</dd></div>
+          <div class="order-fact">
+            <dt>宠物</dt>
+            <dd>{{ order.pet_name_wsh || '—' }}</dd>
+          </div>
+          <div class="order-fact">
+            <dt>照护师</dt>
+            <dd>{{ order.keeper_name_wsh || '待分配' }}</dd>
+          </div>
+          <div class="order-fact">
+            <dt>服务周期</dt>
+            <dd>{{ [order.start_date_wsh, order.end_date_wsh].filter(Boolean).join(' → ') || '—' }}</dd>
+          </div>
         </dl>
 
-        <div class="od-orderno">
-          <span class="od-orderno-value">订单号 {{ order.order_no_wsh || '—' }}</span>
-          <button v-if="order.order_no_wsh" type="button" class="od-copy" @click="copyOrderNo">
-            <span class="od-copy-glyph" aria-hidden="true">{{ copied ? '✓' : '⧉' }}</span>
-            {{ copied ? '已复制' : '复制' }}
+        <div class="order-reference">
+          <span>订单号 <strong>{{ order.order_no_wsh || '—' }}</strong></span>
+          <button
+            v-if="order.order_no_wsh"
+            type="button"
+            class="btn btn-sm btn-outline"
+            @click="copyOrderNo"
+          >
+            {{ copied ? '已复制' : '复制订单号' }}
           </button>
         </div>
 
-        <!-- 交接码：仅主人可见（后端对非主人已置 null） -->
-        <div v-if="order.handover_code_wsh" class="od-handover">
-          <span class="od-handover-label">交接码</span>
-          <span class="od-handover-code">{{ order.handover_code_wsh }}</span>
-          <p class="od-handover-hint">宠物送达时，请把这 4 位数字告知看护者，用于确认接收。</p>
-        </div>
-
-        <!-- 接走码：与交接码是两套独立凭证，只在服务中且尚未确认接走时下发 -->
-        <div v-if="order.pickup_code_wsh" class="od-handover" data-testid="pickup-code-block">
-          <span class="od-handover-label">接走码</span>
-          <span class="od-handover-code" data-testid="pickup-code">{{ order.pickup_code_wsh }}</span>
-          <p class="od-handover-hint">接走宠物时把这 4 位数字告知看护者，由对方输入确认；送达码不能用于接走。</p>
-        </div>
-
-        <!-- 01 订单进度 -->
-        <section class="od-section">
-          <div class="od-sec-head"><h2 class="od-sec-title">订单进度 <span class="od-sec-en">进度</span></h2></div>
-          <div class="od-panel">
-            <ol v-if="phaseIndex >= 0" class="od-progress" aria-label="服务进度">
-              <li v-for="(phase, index) in PHASES" :key="phase.key" class="od-phase">
-                <div class="od-phase-head">
-                  <span class="od-dot" :class="{ active: index === phaseIndex, done: index < phaseIndex }" aria-hidden="true" />
-                  <span v-if="index < PHASES.length - 1" class="od-track" aria-hidden="true">
-                    <span class="od-track-fill" :class="{ filled: index < phaseIndex }" />
-                  </span>
-                </div>
-                <p class="od-phase-label" :class="{ active: index === phaseIndex, on: index <= phaseIndex }">{{ phase.label }}</p>
-                <p class="od-phase-stamp">{{ phaseStamp(phase) }}</p>
-              </li>
-            </ol>
-            <div v-else class="od-cancelled">
-              <span class="od-cancelled-icon" aria-hidden="true">⛔</span>
-              <span>该订单已{{ meta.label === '退款中' ? '进入退款流程' : '关闭' }}，服务流程未继续。</span>
-            </div>
-
-            <dl class="od-facts od-facts-inner">
-              <div class="od-fact"><dt>下单时间</dt><dd class="od-tabular">{{ dateTime(order.created_at_wsh) }}</dd></div>
-              <div class="od-fact">
-                <dt>计划送达 / 实际</dt>
-                <dd class="od-tabular">
-                  {{ dateTime(order.delivery_time_wsh) || '—' }}
-                  <span class="od-sep">/</span>
-                  <span :class="order.received_at_wsh ? 'od-ink' : 'od-muted'">{{ dateTime(order.received_at_wsh) || '待接收' }}</span>
-                </dd>
-              </div>
-              <div class="od-fact">
-                <dt>计划接回 / 实际</dt>
-                <dd class="od-tabular">
-                  {{ dateTime(order.pickup_time_wsh) || '—' }}
-                  <span class="od-sep">/</span>
-                  <span :class="order.completed_at_wsh ? 'od-ink' : 'od-muted'">{{ dateTime(order.completed_at_wsh) || '待接回' }}</span>
-                </dd>
-              </div>
-              <div class="od-fact">
-                <dt>计费</dt>
-                <dd>{{ billingText(order) }}</dd>
-              </div>
-            </dl>
+        <div
+          v-if="order.handover_code_wsh || order.pickup_code_wsh"
+          class="order-codes"
+        >
+          <div v-if="order.handover_code_wsh" class="order-code">
+            <span class="order-code__label">交接码</span>
+            <strong class="order-code__value">{{ order.handover_code_wsh }}</strong>
+            <p>宠物送达时告知照护师，用于确认接收。</p>
           </div>
-        </section>
+          <div v-if="order.pickup_code_wsh" class="order-code" data-testid="pickup-code-block">
+            <span class="order-code__label">接走码</span>
+            <strong class="order-code__value" data-testid="pickup-code">{{ order.pickup_code_wsh }}</strong>
+            <p>接回宠物时告知照护师，由对方输入确认。送达码不能用于接走。</p>
+          </div>
+        </div>
+      </section>
 
-        <!-- 02 服务与宠物 -->
-        <section class="od-section">
-          <div class="od-sec-head"><h2 class="od-sec-title">服务与宠物 <span class="od-sec-en">Service &amp; Pet</span></h2></div>
-          <div class="od-two-col">
-            <article class="od-card">
-              <MediaWithFallback :src="cover" :alt="order.service_name_wsh || '服务图片'" :placeholder="''" fallback-label="暂无图片" class="od-cover" />
-              <div class="od-card-body">
-                <h3 class="od-card-title">{{ order.service_name_wsh || '寄养服务' }}</h3>
-                <p v-if="order.remark_wsh" class="od-remark">备注：{{ order.remark_wsh }}</p>
-                <dl class="od-facts od-facts-inner">
-                  <div class="od-fact">
-                    <dt>门店</dt>
+      <section class="order-section">
+        <div class="section-heading">
+          <h2>订单进度</h2>
+          <span v-if="order.status_wsh === 'pending'" class="order-heading-note">完成支付后等待门店接单</span>
+        </div>
+        <div class="card order-progress-card">
+          <ol v-if="phaseIndex >= 0" class="progress-list" aria-label="服务进度">
+            <li v-for="(phase, index) in PHASES" :key="phase.key" class="progress-item">
+              <div class="progress-item__rail" aria-hidden="true">
+                <span class="progress-dot" :class="{ 'is-active': index === phaseIndex, 'is-done': index < phaseIndex }" />
+                <span v-if="index < PHASES.length - 1" class="progress-line" :class="{ 'is-done': index < phaseIndex }" />
+              </div>
+              <p class="progress-item__label" :class="{ 'is-active': index === phaseIndex, 'is-reached': index <= phaseIndex }">
+                {{ phase.label }}
+              </p>
+              <p class="progress-item__time">{{ phaseStamp(phase) }}</p>
+            </li>
+          </ol>
+
+          <div v-else class="order-cancelled">
+            <span class="badge badge-disabled">服务已停止</span>
+            <span>该订单已{{ meta.label === '退款中' ? '进入退款流程' : '关闭' }}，服务流程未继续。</span>
+          </div>
+
+          <dl class="order-facts order-facts--compact">
+            <div class="order-fact">
+              <dt>下单时间</dt>
+              <dd>{{ dateTime(order.created_at_wsh) || '—' }}</dd>
+            </div>
+            <div class="order-fact">
+              <dt>计划送达 / 实际</dt>
+              <dd>
+                {{ dateTime(order.delivery_time_wsh) || '—' }}
+                <span aria-hidden="true"> / </span>
+                <span :class="order.received_at_wsh ? 'order-strong' : 'order-muted'">
+                  {{ dateTime(order.received_at_wsh) || '待接收' }}
+                </span>
+              </dd>
+            </div>
+            <div class="order-fact">
+              <dt>计划接回 / 实际</dt>
+              <dd>
+                {{ dateTime(order.pickup_time_wsh) || '—' }}
+                <span aria-hidden="true"> / </span>
+                <span :class="order.completed_at_wsh ? 'order-strong' : 'order-muted'">
+                  {{ dateTime(order.completed_at_wsh) || '待接回' }}
+                </span>
+              </dd>
+            </div>
+            <div class="order-fact">
+              <dt>计费</dt>
+              <dd>{{ billingText(order) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <div class="order-content-grid">
+        <div class="section-stack">
+          <section class="order-section">
+            <div class="section-heading"><h2>服务与宠物</h2></div>
+            <div class="order-two-col">
+              <article class="card order-service-card">
+                <MediaWithFallback
+                  :src="cover"
+                  :alt="order.service_name_wsh || '服务图片'"
+                  :placeholder="''"
+                  fallback-label="暂无图片"
+                  class="order-service-cover"
+                />
+                <div class="order-card-body">
+                  <h3>{{ order.service_name_wsh || '寄养服务' }}</h3>
+                  <p v-if="order.remark_wsh" class="order-note">备注：{{ order.remark_wsh }}</p>
+                  <dl class="detail-list">
+                    <div>
+                      <dt>门店</dt>
+                      <dd>
+                        <router-link
+                          v-if="order.merchant_id_wsh"
+                          :to="{ name: 'MerchantDetail', params: { id: order.merchant_id_wsh } }"
+                        >
+                          {{ order.merchant_name_wsh || '查看门店' }}
+                        </router-link>
+                        <template v-else>{{ order.merchant_name_wsh || '—' }}</template>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>照护师</dt>
+                      <dd>
+                        <router-link
+                          v-if="order.keeper_id_wsh"
+                          :to="{ name: 'KeeperDetail', params: { id: order.keeper_id_wsh } }"
+                        >
+                          {{ order.keeper_name_wsh || '查看照护师' }}
+                        </router-link>
+                        <template v-else>{{ order.keeper_name_wsh || '待分配' }}</template>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>门店地址</dt>
+                      <dd>{{ order.merchant_address_wsh || order.delivery_address_wsh || '—' }}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </article>
+
+              <article class="card order-pet-card">
+                <div class="pet-profile">
+                  <img
+                    v-if="order.pet_avatar_wsh"
+                    :src="normalizeMediaUrl(order.pet_avatar_wsh)"
+                    :alt="order.pet_name_wsh || '宠物'"
+                    loading="lazy"
+                    decoding="async"
+                  >
+                  <span v-else aria-hidden="true">{{ petInitial }}</span>
+                  <div>
+                    <h3>{{ order.pet_name_wsh || '未命名宠物' }}</h3>
+                    <p>{{ petSummary || '暂无档案信息' }}</p>
+                  </div>
+                </div>
+                <dl class="detail-list order-card-body">
+                  <div>
+                    <dt>紧急联系人</dt>
                     <dd>
-                      <router-link v-if="order.merchant_id_wsh" :to="{ name: 'MerchantDetail', params: { id: order.merchant_id_wsh } }" class="od-link">{{ order.merchant_name_wsh || '查看门店' }}</router-link>
-                      <template v-else>{{ order.merchant_name_wsh || '—' }}</template>
+                      <template v-if="order.emergency_contact_name_wsh">
+                        {{ order.emergency_contact_name_wsh }}
+                        <template v-if="order.emergency_contact_phone_wsh">
+                          · {{ order.emergency_contact_phone_wsh }}
+                        </template>
+                      </template>
+                      <template v-else>未填写</template>
                     </dd>
                   </div>
-                  <div class="od-fact">
-                    <dt>寄养师</dt>
-                    <dd>
-                      <router-link v-if="order.keeper_id_wsh" :to="{ name: 'KeeperDetail', params: { id: order.keeper_id_wsh } }" class="od-link">{{ order.keeper_name_wsh || '查看寄养师' }}</router-link>
-                      <template v-else>{{ order.keeper_name_wsh || '待分配' }}</template>
-                    </dd>
-                  </div>
-                  <div class="od-fact">
-                    <dt>门店地址</dt>
-                    <dd><span class="od-inline"><span class="od-pin" aria-hidden="true">◉</span>{{ order.merchant_address_wsh || order.delivery_address_wsh || '—' }}</span></dd>
+                  <div>
+                    <dt>服务反馈</dt>
+                    <dd>{{ order.has_feedback_wsh ? '已评价' : '未评价' }}</dd>
                   </div>
                 </dl>
-              </div>
-            </article>
-
-            <div class="od-card">
-              <div class="od-pet-head">
-                <img v-if="order.pet_avatar_wsh" :src="normalizeMediaUrl(order.pet_avatar_wsh)" :alt="order.pet_name_wsh || '宠物'" class="od-pet-avatar" loading="lazy" decoding="async">
-                <span v-else class="od-pet-avatar od-pet-avatar-fallback">{{ petInitial }}</span>
-                <div class="od-pet-meta">
-                  <p class="od-pet-name">{{ order.pet_name_wsh || '未命名宠物' }}</p>
-                  <p class="od-pet-sub">{{ petSummary || '暂无档案信息' }}</p>
-                </div>
-              </div>
-              <dl class="od-facts od-pet-facts">
-                <div class="od-fact">
-                  <dt>紧急联系人</dt>
-                  <dd>
-                    <span v-if="order.emergency_contact_name_wsh" class="od-inline">
-                      <span class="od-phone-glyph" aria-hidden="true">☏</span>
-                      <span>{{ order.emergency_contact_name_wsh }}{{ order.emergency_contact_phone_wsh ? ` · ${order.emergency_contact_phone_wsh}` : '' }}</span>
-                    </span>
-                    <template v-else>未填写</template>
-                  </dd>
-                </div>
-                <div class="od-fact"><dt>服务反馈</dt><dd>{{ order.has_feedback_wsh ? '已评价' : '未评价' }}</dd></div>
-              </dl>
-              <figure v-if="order.start_photo_wsh" class="od-postimg">
-                <img :src="normalizeMediaUrl(order.start_photo_wsh)" alt="入住照片" class="od-postimg-img" loading="lazy" decoding="async">
-                <figcaption class="od-postimg-cap">寄养师上传的入住照片</figcaption>
-              </figure>
+                <figure v-if="order.start_photo_wsh" class="order-inline-photo">
+                  <img
+                    :src="normalizeMediaUrl(order.start_photo_wsh)"
+                    alt="入住照片"
+                    loading="lazy"
+                    decoding="async"
+                  >
+                  <figcaption>照护师上传的入住照片</figcaption>
+                </figure>
+              </article>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section v-if="store.timelineLoading || store.timelineError || store.timeline.length || ['received','in_progress','completed'].includes(order.status_wsh)" class="od-section">
-          <div class="od-sec-head">
-            <h2 class="od-sec-title">照护动态</h2>
-            <button class="od-btn od-btn-outline" :disabled="store.timelineLoading" @click="store.fetchTimeline(orderId)">{{ store.timelineLoading ? '加载中…' : store.timelineError ? '重试' : '刷新' }}</button>
-          </div>
-          <div class="od-card od-card-pad">
-            <p v-if="store.timelineError" role="alert">照护动态加载失败，请重试。</p>
-            <CareTimeline :key="orderId" :records="store.timeline" :show-empty="!store.timelineError && !store.timelineLoading" />
-          </div>
-        </section>
+          <section
+            v-if="store.timelineLoading || store.timelineError || store.timeline.length || ['received', 'in_progress', 'completed'].includes(order.status_wsh)"
+            class="order-section"
+          >
+            <div class="section-heading">
+              <h2>照护动态</h2>
+              <button
+                class="btn btn-sm btn-outline"
+                type="button"
+                :disabled="store.timelineLoading"
+                @click="store.fetchTimeline(orderId)"
+              >
+                {{ store.timelineLoading ? '加载中…' : store.timelineError ? '重试' : '刷新' }}
+              </button>
+            </div>
+            <div class="card order-timeline">
+              <p v-if="store.timelineError" class="order-error" role="alert">照护动态加载失败，请重试。</p>
+              <LoadingSpinner v-if="store.timelineLoading && !store.timeline.length" text="正在加载照护动态…" />
+              <CareTimeline
+                v-else
+                :key="orderId"
+                :records="store.timeline"
+                :show-empty="!store.timelineError"
+              />
+            </div>
+          </section>
+        </div>
 
-        <!-- 03 费用明细 -->
-        <section class="od-section">
-          <div class="od-sec-head"><h2 class="od-sec-title">费用明细 <span class="od-sec-en">费用</span></h2></div>
-          <div class="od-card od-card-pad">
-            <dl class="od-money">
-              <div class="od-money-row">
+        <aside class="order-aside section-stack" aria-label="订单操作与费用">
+          <section class="card order-action-card">
+            <div class="section-heading"><h2>下一步</h2></div>
+
+            <p v-if="order.status_wsh === 'confirmed'" class="order-action-note">
+              已接单。把交接码告知照护师，由对方确认接收。
+            </p>
+            <p v-else-if="order.status_wsh === 'in_progress'" class="order-action-note">
+              服务进行中。接走宠物时由照护师输入接走码。
+            </p>
+
+            <div class="order-actions">
+              <template v-if="order.status_wsh === 'pending'">
+                <router-link
+                  class="btn btn-primary"
+                  :to="{ name: 'Payments', query: { orderId: order.id_wsh } }"
+                >
+                  去支付
+                </router-link>
+                <button
+                  class="btn btn-danger"
+                  type="button"
+                  :disabled="busy === 'cancel'"
+                  @click="cancelOpen = true"
+                >
+                  取消订单
+                </button>
+              </template>
+              <button
+                v-else-if="['confirmed', 'paid'].includes(order.status_wsh)"
+                class="btn btn-danger"
+                type="button"
+                :disabled="busy === 'refund'"
+                @click="openRefund"
+              >
+                申请退款
+              </button>
+              <button
+                v-else-if="order.status_wsh === 'completed' && !order.has_feedback_wsh"
+                type="button"
+                class="btn btn-primary"
+                @click="reviewOpen = true"
+              >
+                去评价
+              </button>
+
+              <button
+                class="btn btn-outline"
+                type="button"
+                :disabled="refreshing"
+                @click="refreshOrder"
+              >
+                {{ refreshing ? '刷新中…' : '刷新订单' }}
+              </button>
+              <router-link
+                v-if="order.keeper_id_wsh && order.owner_id_wsh === auth.user?.id_wsh"
+                :to="{ path: '/chat', query: { orderId, name: order.keeper_name_wsh } }"
+                class="btn btn-outline"
+              >
+                联系照护师
+              </router-link>
+              <router-link to="/chat" class="btn btn-outline">联系客服</router-link>
+              <router-link to="/ai" class="btn btn-outline">照护助手</router-link>
+              <button class="btn btn-outline" type="button" @click="openComplaint">发起投诉</button>
+            </div>
+          </section>
+
+          <section class="card order-money-card">
+            <div class="section-heading"><h2>费用明细</h2></div>
+            <dl class="money-list">
+              <div>
                 <dt>服务金额</dt>
-                <dd class="od-tabular">¥{{ formatMoney(order.total_amount_wsh) }}</dd>
+                <dd>¥{{ formatMoney(order.total_amount_wsh) }}</dd>
               </div>
-              <div v-if="discount > 0" class="od-money-row">
+              <div v-if="discount > 0">
                 <dt>优惠减免</dt>
-                <dd class="od-tabular od-discount">−¥{{ formatMoney(discount) }}</dd>
+                <dd class="order-discount">−¥{{ formatMoney(discount) }}</dd>
               </div>
-              <div class="od-money-row od-money-total">
+              <div class="money-total">
                 <dt>实付金额</dt>
-                <dd class="od-tabular od-total-amount"><span class="od-total-yen">¥</span>{{ formatMoney(finalAmount) }}</dd>
+                <dd>¥{{ formatMoney(finalAmount) }}</dd>
               </div>
             </dl>
-          </div>
-        </section>
+          </section>
+        </aside>
+      </div>
+    </template>
 
-        <!-- 04 可执行操作 -->
-        <section class="od-section">
-          <div class="od-sec-head"><h2 class="od-sec-title">可执行操作 <span class="od-sec-en">下一步</span></h2></div>
-          <div class="od-card od-card-cream">
-            <div class="od-actions">
-              <template v-if="order.status_wsh === 'pending'">
-                <router-link class="od-btn od-btn-primary" :to="{ name: 'Payments', query: { orderId: order.id_wsh } }">去支付</router-link>
-                <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'cancel'" @click="cancelOpen = true">取消订单</button>
-              </template>
-              <template v-else-if="order.status_wsh === 'confirmed'">
-                <span class="od-wait-note">已接单 · 把交接码告知看护者，由对方确认接收</span>
-                <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'refund'" @click="openRefund">申请退款</button>
-              </template>
-              <template v-else-if="order.status_wsh === 'paid'">
-                <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'refund'" @click="openRefund">申请退款</button>
-              </template>
-              <template v-else-if="order.status_wsh === 'in_progress'">
-                <span class="od-wait-note">服务中 · 接走时由看护者输入接走码</span>
-              </template>
-              <template v-else-if="order.status_wsh === 'completed' && !order.has_feedback_wsh">
-                <button type="button" class="od-btn od-btn-outline" @click="reviewOpen = true">去评价</button>
-              </template>
-
-              <button class="od-btn od-btn-quiet" type="button" @click="refreshOrder">
-                <span class="od-act-shield" aria-hidden="true">↻</span>刷新订单
-              </button>
-              <router-link v-if="order.keeper_id_wsh && order.owner_id_wsh === auth.user?.id_wsh"
-                :to="{ path: '/chat', query: { orderId, name: order.keeper_name_wsh } }" class="od-btn od-btn-outline">联系照护师</router-link>
-              <router-link to="/chat" class="od-btn od-btn-outline">联系客服</router-link>
-              <router-link to="/ai" class="od-btn od-btn-outline">查看照护报告</router-link>
-              <button class="od-btn od-btn-quiet" type="button" @click="openComplaint">
-                <span class="od-act-shield" aria-hidden="true">△</span>发起投诉
-              </button>
-            </div>
-
-          </div>
-        </section>
+    <AppDialog
+      :visible="cancelOpen"
+      title="取消这笔订单？"
+      :description="order ? '取消后订单不可恢复，如已支付将按平台退款规则退回账户余额。' : ''"
+      :width="440"
+      :show-close="busy !== 'cancel'"
+      :close-on-overlay="busy !== 'cancel'"
+      :close-on-esc="busy !== 'cancel'"
+      @close="closeCancel"
+    >
+      <p v-if="order?.order_no_wsh" class="modal-reference">订单号 {{ order.order_no_wsh }}</p>
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="busy === 'cancel'" @click="closeCancel">再想想</button>
+        <button class="btn btn-danger" type="button" :disabled="busy === 'cancel'" @click="doCancel">
+          {{ busy === 'cancel' ? '取消中…' : '确认取消' }}
+        </button>
       </template>
-    </div>
+    </AppDialog>
 
-    <!-- 取消确认 -->
-    <div v-if="cancelOpen" class="od-modal" role="dialog" aria-modal="true" aria-label="取消订单">
-      <div class="od-modal-mask" @click="cancelOpen = false" />
-      <div class="od-modal-box od-modal-box-sm">
-        <h3 class="od-modal-title">取消这笔订单？</h3>
-        <p class="od-modal-desc">{{ order ? '取消后订单不可恢复，如已支付将按平台退款规则原路退回。' : '' }}</p>
-        <p v-if="order?.order_no_wsh" class="od-modal-detail"><span class="od-tabular">{{ order.order_no_wsh }}</span></p>
-        <div class="od-modal-btns">
-          <button class="od-btn" type="button" @click="cancelOpen = false">再想想</button>
-          <button class="od-btn od-btn-danger" type="button" :disabled="busy === 'cancel'" @click="doCancel">{{ busy === 'cancel' ? '取消中…' : '确认取消' }}</button>
+    <AppDialog
+      :visible="refundOpen"
+      title="申请退款"
+      :description="order ? `${order.service_name_wsh || '本次服务'}${order.pet_name_wsh ? ` · ${order.pet_name_wsh}` : ''}${order.order_no_wsh ? ` · ${order.order_no_wsh}` : ''}` : ''"
+      :width="520"
+      :show-close="busy !== 'refund'"
+      :close-on-overlay="busy !== 'refund'"
+      :close-on-esc="busy !== 'refund'"
+      @close="closeRefund"
+    >
+      <div class="refund-summary">
+        <div>
+          <span>可退金额</span>
+          <strong>¥{{ formatMoney(finalAmount) }}</strong>
         </div>
-        <button class="od-modal-close" type="button" aria-label="关闭" @click="cancelOpen = false">✕</button>
-      </div>
-    </div>
-
-    <!-- 申请退款：已支付 / 已接单未接收的订单可申请。原因必填，商家据此审核 -->
-    <div v-if="refundOpen" class="od-modal" role="dialog" aria-modal="true" aria-labelledby="od-refund-title">
-      <div class="od-modal-mask" @click="closeRefund" />
-      <div class="od-modal-box od-modal-box-tall">
-        <h3 id="od-refund-title" class="od-modal-title">申请退款</h3>
-        <p class="od-modal-desc">
-          {{ order?.service_name_wsh || '本次服务' }}<template v-if="order?.pet_name_wsh"> · {{ order.pet_name_wsh }}</template>
+        <p>
+          服务金额 ¥{{ formatMoney(order?.total_amount_wsh) }}<template v-if="discount > 0"> − 优惠减免 ¥{{ formatMoney(discount) }}</template>，按实付金额退回账户余额。
         </p>
-        <p v-if="order?.order_no_wsh" class="od-modal-detail"><span class="od-tabular">{{ order.order_no_wsh }}</span></p>
-
-        <!-- 退多少、退到哪 -->
-        <div class="od-refund-money">
-          <div class="od-refund-money-head">
-            <span class="od-refund-money-label">可退金额</span>
-            <span class="od-refund-money-value od-tabular">¥{{ formatMoney(finalAmount) }}</span>
-          </div>
-          <p class="od-refund-money-note">
-            服务金额 ¥{{ formatMoney(order?.total_amount_wsh) }}<template v-if="discount > 0"> − 优惠减免 ¥{{ formatMoney(discount) }}</template> = 实付金额，按实付全额退回
-          </p>
-          <p class="od-refund-money-note">退款去向：退回账户余额，可在钱包提现</p>
-          <p v-if="order?.coupon_id_wsh" class="od-refund-warn">本单使用的优惠券会在退款完成后返还</p>
-        </div>
-
-        <!-- 为什么退 -->
-        <fieldset class="od-refund-field">
-          <legend class="od-refund-legend">退款原因<span class="od-req">*</span></legend>
-          <div class="od-reason-list">
-            <label
-              v-for="item in REFUND_REASONS"
-              :key="item.value"
-              :class="['od-reason', { 'is-active': refundReason === item.value }]"
-            >
-              <input v-model="refundReason" type="radio" name="od-refund-reason" :value="item.value" class="od-reason-radio">
-              <span class="od-reason-text">{{ item.label }}</span>
-            </label>
-          </div>
-        </fieldset>
-
-        <div class="od-refund-field">
-          <label class="od-refund-legend" for="od-refund-detail">
-            补充说明<span v-if="refundReason === 'other'" class="od-req">*</span><span v-else class="od-optional">选填</span>
-          </label>
-          <textarea
-            id="od-refund-detail"
-            v-model="refundDetail"
-            class="od-refund-textarea"
-            rows="3"
-            maxlength="200"
-            :placeholder="refundReason === 'other' ? '请具体说明退款原因，至少 5 个字' : '可补充说明，帮助商家更快审核'"
-          />
-          <p class="od-refund-count">{{ refundDetail.length }}/200</p>
-        </div>
-
-        <p class="od-refund-tip">
-          提交后订单进入「退款中」，由商家审核，期间不能重复申请；若被驳回，订单会恢复到当前状态。
-        </p>
-
-        <div class="od-modal-btns">
-          <button class="od-btn" type="button" @click="closeRefund">再想想</button>
-          <button
-            class="od-btn od-btn-danger"
-            type="button"
-            :disabled="busy === 'refund' || !canSubmitRefund"
-            @click="doRefund"
-          >{{ busy === 'refund' ? '提交中…' : '提交退款申请' }}</button>
-        </div>
-        <button class="od-modal-close" type="button" aria-label="关闭" @click="closeRefund">✕</button>
+        <p v-if="order?.coupon_id_wsh">本单使用的优惠券会在退款完成后返还。</p>
       </div>
-    </div>
 
+      <fieldset class="form-group refund-reasons">
+        <legend>退款原因 <span aria-hidden="true">*</span></legend>
+        <label
+          v-for="item in REFUND_REASONS"
+          :key="item.value"
+          class="refund-reason"
+          :class="{ 'is-active': refundReason === item.value }"
+        >
+          <input v-model="refundReason" type="radio" name="order-refund-reason" :value="item.value">
+          <span>{{ item.label }}</span>
+        </label>
+      </fieldset>
+
+      <div class="form-group">
+        <label for="order-refund-detail">
+          补充说明
+          <span>{{ refundReason === 'other' ? '必填' : '选填' }}</span>
+        </label>
+        <textarea
+          id="order-refund-detail"
+          v-model="refundDetail"
+          rows="3"
+          maxlength="200"
+          :placeholder="refundReason === 'other' ? '请具体说明退款原因，至少 5 个字' : '可补充说明，帮助商家更快审核'"
+        />
+        <p class="refund-count">{{ refundDetail.length }}/200</p>
+      </div>
+
+      <p class="refund-tip">提交后订单进入「退款中」，由商家审核，期间不能重复申请；若被驳回，订单会恢复到当前状态。</p>
+
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="busy === 'refund'" @click="closeRefund">再想想</button>
+        <button
+          class="btn btn-danger"
+          type="button"
+          :disabled="busy === 'refund' || !canSubmitRefund"
+          @click="doRefund"
+        >
+          {{ busy === 'refund' ? '提交中…' : '提交退款申请' }}
+        </button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
@@ -357,7 +441,11 @@ import { useOrderDetailStore } from '@/stores/orderDetail'
 import { createRefund } from '@/api/refund'
 import ReviewDialog from '@/components/order/ReviewDialog.vue'
 import CareTimeline from '@/components/order/CareTimeline.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { billingText } from '@/domain/BookingUnit'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, isPaymentTimeoutExpired } from '@/utils/orderPaymentTimeout'
 import { formatMoney } from '@/utils/format'
@@ -388,6 +476,7 @@ const refundReason = ref('')
 const refundDetail = ref('')
 const copied = ref(false)
 const busy = ref('')
+const refreshing = ref(false)
 let timeoutTimer = null
 let nextRefreshAt = 0
 
@@ -419,7 +508,13 @@ const meta = computed(() => STATUS_META[order.value?.status_wsh] || { label: ord
 const phaseIndex = computed(() => PHASE_INDEX[order.value?.status_wsh] ?? -1)
 
 function statusToneClass(tone) {
-  return { action: 'od-tone-action', queued: 'od-tone-queued', active: 'od-tone-active', done: 'od-tone-done', closed: 'od-tone-closed' }[tone] || 'od-tone-closed'
+  return {
+    action: 'badge-primary',
+    queued: 'badge-secondary',
+    active: 'badge-success',
+    done: 'badge-info',
+    closed: 'badge-disabled',
+  }[tone] || 'badge-disabled'
 }
 
 /* 展示字段 */
@@ -495,9 +590,20 @@ async function doCancel() {
   }
 }
 
+function closeCancel() {
+  if (busy.value === 'cancel') return
+  cancelOpen.value = false
+}
+
 /** 手动/自动刷新：本端支付成功后与窗口重新获得焦点时都重查订单 */
 async function refreshOrder() {
-  await store.fetchOrderDetail(orderId.value)
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    await store.fetchOrderDetail(orderId.value)
+  } finally {
+    refreshing.value = false
+  }
 }
 
 /**
@@ -542,12 +648,11 @@ async function doRefund() {
   try {
     // 原因由用户填写，不再用「用户主动申请退款」这类空话占位
     const res = await createRefund({ order_id_wsh: orderId.value, reason_wsh: buildRefundReason() })
-    if (res?.code === 200) {
-      appStore.addToast('退款申请已提交，等待商家审核', 'success')
-      refundOpen.value = false
-      refundReason.value = ''
-      refundDetail.value = ''
-    }
+    if (res?.code !== 200) throw new Error(res?.message || '退款申请提交失败')
+    appStore.addToast('退款申请已提交，等待商家审核', 'success')
+    refundOpen.value = false
+    refundReason.value = ''
+    refundDetail.value = ''
     await store.fetchOrderDetail(orderId.value)
   } catch (error) {
     appStore.addToast(error?.response?.data?.message || error?.message || '提交失败', 'error')
@@ -576,234 +681,545 @@ function dateTime(value) {
 </script>
 
 <style scoped>
-.od-detail { width: 100%; padding: 6px 0 72px; }
-.od-shell { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-.od-tabular { font-variant-numeric: tabular-nums; }
-
-/* Breadcrumb */
-.od-crumb { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12.5px; color: var(--ref-muted); }
-.od-crumb-link { color: var(--ref-muted); }
-.od-crumb-link:hover { color: var(--ref-ink); }
-.od-crumb-sep { color: var(--ref-line); }
-.od-crumb-here { color: var(--ref-ink-soft); }
-
-/* Skeleton */
-.od-skel-bar { width: 120px; height: 16px; border-radius: var(--radius-inline); background: var(--ref-sand); }
-.od-skel-block { margin-top: 24px; height: 160px; border-radius: var(--radius-card); border: 1px solid var(--ref-line); }
-.od-skel-block.tall { height: 260px; }
-
-/* State */
-.od-state { padding: 64px 24px; border-radius: var(--radius-card); border: 1px solid var(--ref-line); background: var(--ref-surface); text-align: center; }
-.od-state-icon { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; background: var(--ref-sand); color: var(--ref-brand); font-size: 26px; }
-.od-state h3 { margin: 20px 0 0; font-family: var(--ref-font-display); font-size: 22px; font-weight: 500; color: var(--ref-ink); }
-.od-state p { max-width: 400px; margin: 10px auto 0; font-size: 13.5px; line-height: 1.7; color: var(--ref-muted); }
-
-/* Eyebrow */
-.od-eyebrow { display: flex; align-items: center; gap: 10px; }
-.od-eyebrow-line { width: 32px; height: 1px; background: var(--ref-line); }
-.od-eyebrow > span { font-size: 9.5px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ref-muted); }
-.od-eyebrow-word { letter-spacing: 0.28em; text-transform: none; }
-
-/* Header */
-.od-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; padding: 24px 0 2px; }
-.od-head-main { min-width: 0; }
-.od-title { margin: 8px 0 0; font-family: var(--ref-font-display); font-size: clamp(32px, 4.4vw, 48px); line-height: 1.12; letter-spacing: -0.01em; font-weight: 500; color: var(--ref-ink); text-wrap: balance; }
-.od-lede { margin: 10px 0 0; font-size: 14px; color: color-mix(in srgb, var(--ref-muted) 90%, transparent); }
-.od-head-actions { display: flex; align-items: center; gap: 10px; }
-
-/* Status badge */
-.od-badge { display: inline-flex; align-items: center; border-radius: var(--radius-pill); border: 1px solid transparent; padding: 6px 12px; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; }
-.od-tone-action { background: var(--ref-brand); color: #fff; border-color: transparent; }
-.od-tone-queued { background: var(--ref-surface); color: var(--ref-ink); border-color: color-mix(in srgb, var(--ref-ink) 20%, transparent); }
-.od-tone-active { background: color-mix(in srgb, #3f5347 12%, transparent); color: #3f5347; border-color: color-mix(in srgb, #3f5347 25%, transparent); }
-.od-tone-done { background: color-mix(in srgb, var(--ref-ink) 5%, transparent); color: var(--ref-ink-soft); border-color: transparent; }
-.od-tone-closed { background: transparent; color: var(--ref-muted); border-color: var(--ref-line); }
-
-/* Facts */
-.od-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px; margin-top: 18px; padding: 4px 0; }
-.od-fact { min-width: 0; }
-.od-fact dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ref-muted); }
-.od-fact dd { margin: 7px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ref-ink-soft); word-break: break-word; }
-.od-fact-amount { font-family: var(--ref-font-display); font-size: 21px; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-fact-yen { font-size: 0.6em; color: var(--ref-muted); }
-.od-ink { color: var(--ref-ink); }
-.od-muted { color: var(--ref-muted); }
-.od-sep { margin: 0 6px; color: var(--ref-muted); }
-
-/* Order no */
-.od-orderno { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-.od-orderno-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ref-muted); }
-.od-copy { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--ref-line); background: var(--ref-surface); color: var(--ref-ink-soft); border-radius: var(--radius-pill); padding: 3px 10px; font-size: 12px; cursor: pointer; transition: border-color 150ms ease, background 150ms ease, color 150ms ease; }
-.od-copy:hover { background: var(--ref-sand); border-color: color-mix(in srgb, var(--ref-ink) 25%, transparent); color: var(--ref-ink); }
-.od-copy-glyph { font-size: 11px; }
-
-/* 交接码：主人侧展示，看护者侧由后端置 null 后整块不渲染 */
-.od-handover { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-top: 12px; padding: 14px 16px; border: 1px dashed var(--ref-line); border-radius: var(--radius-card, 10px); background: var(--ref-surface); }
-.od-handover-label { font-size: 12px; color: var(--ref-muted); }
-.od-handover-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 22px; font-weight: 600; letter-spacing: .28em; color: var(--ref-ink); }
-.od-handover-hint { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.5; color: var(--ref-muted); }
-
-/* 已接单但看护者尚未接收时的说明文字 */
-.od-wait-note { font-size: 13px; line-height: 1.6; color: var(--ref-muted); }
-
-/* Section */
-.od-section { margin-top: 26px; }
-.od-sec-head { margin-bottom: 14px; }
-.od-sec-title { display: flex; align-items: baseline; gap: 10px; margin: 0; font-family: var(--ref-font-display); font-size: clamp(18px, 2.4vw, 21px); font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-sec-en { font-family: var(--ref-font-sans); font-size: 9.5px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ref-muted); }
-
-.od-panel { border: 1px solid var(--ref-line); border-radius: var(--radius-lg); background: var(--ref-surface); padding: 20px 22px; }
-
-/* Progress rail */
-.od-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.od-phase { min-width: 0; }
-.od-phase-head { display: flex; align-items: center; gap: 6px; }
-.od-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--ref-line); }
-.od-dot.active { background: var(--ref-brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 18%, transparent); }
-.od-dot.done { background: var(--ref-brand); }
-.od-track { position: relative; height: 1px; flex: 1; overflow: hidden; background: var(--ref-line); }
-.od-track-fill { position: absolute; inset: 0; transform-origin: left; background: var(--ref-brand); transform: scaleX(0); }
-.od-track-fill.filled { transform: scaleX(1); }
-.od-phase-label { margin: 8px 0 0; font-size: 12.5px; line-height: 1; color: var(--ref-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.od-phase-label.active { font-weight: 600; color: var(--ref-ink); }
-.od-phase-label.on { color: var(--ref-ink-soft); }
-.od-phase-stamp { margin: 5px 0 0; font-size: 11px; color: var(--ref-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.od-cancelled { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ref-muted); }
-.od-cancelled-icon { font-size: 14px; }
-.od-facts-inner { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--ref-line); }
-
-/* Two-col cards */
-.od-two-col { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
-.od-card { overflow: hidden; border: 1px solid var(--ref-line); border-radius: var(--radius-lg); background: var(--ref-surface); }
-.od-card-pad { padding: 20px 22px; }
-.od-card-cream { background: color-mix(in srgb, var(--ref-cream) 50%, var(--ref-surface)); padding: 20px 22px; }
-.od-cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.od-card-body { padding: 16px 18px; }
-.od-card-title { font-family: var(--ref-font-display); font-size: 19px; font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-remark { margin: 12px 0 0; font-size: 13px; line-height: 1.7; color: var(--ref-muted); }
-.od-card .od-facts-inner { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--ref-line); grid-template-columns: 1fr; }
-.od-link { color: var(--ref-ink); text-decoration: underline; text-decoration-color: var(--ref-line); text-underline-offset: 4px; }
-.od-link:hover { text-decoration-color: var(--ref-brand); color: var(--ref-brand); }
-.od-inline { display: inline-flex; align-items: flex-start; gap: 6px; }
-.od-pin { font-size: 9px; line-height: 18px; color: var(--ref-muted); }
-.od-phone-glyph { color: var(--ref-muted); }
-
-/* Pet card */
-.od-pet-facts { grid-template-columns: 1fr; gap: 14px; margin: 16px 0 0; padding: 16px 18px 2px; border-top: 1px solid var(--ref-line); }
-.od-pet-head { display: flex; align-items: center; gap: 14px; border-bottom: none; padding: 16px 18px; }
-.od-pet-avatar { width: 58px; height: 58px; flex-shrink: 0; border-radius: var(--radius-pill); object-fit: cover; overflow: hidden; }
-.od-pet-avatar-fallback { display: flex; align-items: center; justify-content: center; background: var(--ref-sand); color: var(--ref-brand); font-family: var(--ref-font-display); font-size: 20px; }
-.od-pet-meta { min-width: 0; }
-.od-pet-name { font-family: var(--ref-font-display); font-size: 18px; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-pet-sub { margin: 5px 0 0; font-size: 12px; color: var(--ref-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.od-postimg { margin: 16px 18px; }
-.od-postimg-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; }
-.od-postimg-cap { margin-top: 8px; font-size: 12px; color: var(--ref-muted); }
-
-/* Money */
-.od-money { margin: 0; }
-.od-money-row { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; padding: 9px 0; }
-.od-money-row dt { font-size: 13.5px; color: var(--ref-ink-soft); }
-.od-money-row dd { font-size: 14px; color: var(--ref-ink); }
-.od-discount { color: var(--ref-brand-deep); }
-.od-money-total { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--ref-line); }
-.od-money-total dt { font-weight: 500; color: var(--ref-ink); }
-.od-total-amount { font-family: var(--ref-font-display); font-size: 24px; line-height: 1; letter-spacing: -0.02em; color: var(--ref-ink); }
-.od-total-yen { font-size: 0.6em; color: var(--ref-muted); }
-
-/* Actions */
-.od-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.od-actions-note { margin: 16px 0 0; font-size: 12px; line-height: 1.7; color: var(--ref-muted); }
-.od-act-shield { font-size: 11px; }
-.od-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 18px; border-radius: 10px;
-  border: 1px solid var(--ref-line); background: var(--ref-surface); color: var(--ref-ink-soft); font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+.order-detail {
+  min-width: 0;
 }
-.od-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); background: var(--ref-sand); color: var(--ref-ink); transform: translateY(-1px); }
-.od-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.od-btn-primary { background: var(--ref-brand); border-color: var(--ref-brand); color: #fff; }
-.od-btn-primary:hover:not(:disabled) { background: var(--ref-brand-deep); border-color: var(--ref-brand-deep); color: #fff; }
-.od-btn-outline { border-color: color-mix(in srgb, var(--ref-ink) 22%, transparent); background: transparent; color: var(--ref-ink-soft); }
-.od-btn-outline:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ref-ink) 45%, transparent); background: var(--ref-sand); color: var(--ref-ink); }
-.od-btn-danger { background: transparent; border-color: color-mix(in srgb, #a03422 35%, transparent); color: #a03422; }
-.od-btn-danger:hover:not(:disabled) { background: color-mix(in srgb, #a03422 9%, transparent); border-color: color-mix(in srgb, #a03422 45%, transparent); color: #a03422; }
-.od-btn-quiet { background: transparent; border-color: transparent; }
-.od-btn-quiet:hover:not(:disabled) { background: var(--ref-sand); border-color: transparent; color: var(--ref-ink); }
 
-/* Modal */
-.od-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.od-modal-mask { position: absolute; inset: 0; background: color-mix(in srgb, #120d08 38%, transparent); backdrop-filter: blur(2px); }
-.od-modal-box { position: relative; width: 100%; max-width: 440px; border: 1px solid var(--ref-line); border-radius: var(--radius-card); background: var(--ref-surface); padding: 26px; box-shadow: 0 40px 80px -40px color-mix(in srgb, var(--ref-ink) 55%, transparent); }
-.od-modal-box-sm { max-width: 400px; }
-.od-modal-title { margin: 0; font-family: var(--ref-font-display); font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--ref-ink); }
-.od-modal-desc { margin: 8px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--ref-muted); }
-.od-modal-desc strong { color: var(--ref-ink); }
-.od-modal-detail { margin: 14px 0 0; font-size: 13px; line-height: 1.6; color: var(--ref-ink-soft); }
-.od-modal-close { position: absolute; top: 16px; right: 16px; width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--ref-muted); font-size: 14px; cursor: pointer; }
-.od-modal-close:hover { color: var(--ref-ink); background: var(--ref-sand); }
-.od-modal-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.order-state {
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+}
 
-/* 退款弹窗：金额 → 去向 → 原因 → 补充说明 → 后果，一屏读得完 */
-.od-modal-box-tall { max-width: 460px; max-height: calc(100vh - 40px); overflow-y: auto; padding-bottom: 0; }
-/* 原因列表可能超出视口，操作按钮吸底，避免要滚到底才能提交 */
-.od-modal-box-tall .od-modal-btns {
-  position: sticky; bottom: 0;
-  margin: 20px -26px 0; padding: 14px 26px 22px;
-  background: var(--ref-surface); border-top: 1px solid var(--ref-line);
+.order-summary {
+  padding: var(--space-6);
 }
-.od-refund-money {
-  margin-top: 16px; padding: 14px 16px;
-  border: 1px solid var(--ref-line); border-radius: 14px; background: var(--ref-cream);
-}
-.od-refund-money-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.od-refund-money-label { font-size: 12px; color: var(--ref-muted); }
-.od-refund-money-value {
-  font-family: var(--ref-font-display); font-size: 24px; font-weight: 500;
-  letter-spacing: -0.01em; color: var(--ref-brand-deep);
-}
-.od-refund-money-note { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ref-muted); }
-.od-refund-warn { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: #a03422; }
 
-.od-refund-field { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
-.od-refund-legend { display: block; margin: 0 0 8px; padding: 0; font-size: 12.5px; font-weight: 500; color: var(--ref-ink); }
-.od-req { margin-left: 3px; color: #a03422; }
-.od-optional { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--ref-muted); }
+.order-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+}
 
-.od-reason-list { display: grid; gap: 8px; }
-.od-reason {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px; border: 1px solid var(--ref-line); border-radius: 12px;
-  background: var(--ref-surface); cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease;
+.order-fact {
+  min-width: 0;
 }
-.od-reason:hover { border-color: color-mix(in srgb, var(--ref-ink) 25%, transparent); }
-.od-reason.is-active {
-  border-color: color-mix(in srgb, var(--ref-brand) 65%, transparent);
-  background: color-mix(in srgb, var(--ref-brand) 5%, var(--ref-surface));
-}
-.od-reason-radio { width: 15px; height: 15px; flex-shrink: 0; margin: 0; accent-color: var(--ref-brand); }
-.od-reason-text { font-size: 13px; line-height: 1.4; color: var(--ref-ink); }
 
-.od-refund-textarea {
-  width: 100%; min-height: 76px; padding: 10px 12px; resize: vertical;
-  border: 1px solid var(--ref-line); border-radius: 12px;
-  background: var(--ref-surface); color: var(--ref-ink);
-  font-family: inherit; font-size: 13px; line-height: 1.6; outline: none;
-  transition: border-color 150ms ease;
+.order-fact dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
-.od-refund-textarea::placeholder { color: color-mix(in srgb, var(--ref-muted) 80%, transparent); }
-.od-refund-textarea:focus { border-color: color-mix(in srgb, var(--ref-ink) 40%, transparent); }
-.od-refund-count { margin: 4px 0 0; text-align: right; font-size: 11px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
-.od-refund-tip { margin: 14px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ref-muted); }
 
-@media (max-width: 860px) {
-  .od-facts, .od-facts-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; }
-  .od-two-col { grid-template-columns: 1fr; }
+.order-fact dd {
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
 }
-@media (max-width: 560px) {
-  .od-shell { padding: 0 16px; }
-  .od-head { padding-top: 26px; }
-  .od-panel, .od-card-cream { padding: 20px; }
+
+.order-fact__amount {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-reference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  color: var(--ref-muted);
+  border-top: 1px solid var(--ref-line);
+  font-size: var(--text-xs);
+}
+
+.order-reference strong {
+  margin-left: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-family: var(--ref-font-mono);
+  font-weight: 600;
+}
+
+.order-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.order-code {
+  padding: var(--space-4);
+  background: var(--ref-cream);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+}
+
+.order-code__label {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.order-code__value {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-family: var(--ref-font-mono);
+  font-size: var(--text-xl);
+  letter-spacing: 0.2em;
+}
+
+.order-code p {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.order-section {
+  margin-top: var(--space-6);
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.section-heading h2 {
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.order-heading-note {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.order-progress-card,
+.order-timeline {
+  padding: var(--space-5);
+}
+
+.progress-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.progress-item {
+  min-width: 0;
+}
+
+.progress-item__rail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.progress-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: 0 0 auto;
+  background: var(--ref-line);
+  border-radius: var(--radius-full);
+}
+
+.progress-dot.is-done,
+.progress-dot.is-active {
+  background: var(--ref-brand);
+}
+
+.progress-dot.is-active {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ref-brand) 16%, transparent);
+}
+
+.progress-line {
+  height: 1px;
+  flex: 1;
+  background: var(--ref-line);
+}
+
+.progress-line.is-done {
+  background: var(--ref-brand);
+}
+
+.progress-item__label {
+  margin-top: var(--space-2);
+  overflow: hidden;
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-item__label.is-reached {
+  color: var(--ref-ink-soft);
+}
+
+.progress-item__label.is-active {
+  color: var(--ref-ink);
+  font-weight: 700;
+}
+
+.progress-item__time {
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-cancelled {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+}
+
+.order-facts--compact {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
+}
+
+.order-strong {
+  color: var(--ref-ink);
+}
+
+.order-muted {
+  color: var(--ref-muted);
+}
+
+.order-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-top: var(--space-6);
+}
+
+.order-content-grid .order-section {
+  margin-top: 0;
+}
+
+.order-aside {
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-4));
+}
+
+.order-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.order-service-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.order-service-cover {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.order-card-body {
+  padding: var(--space-5);
+}
+
+.order-card-body h3,
+.pet-profile h3 {
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.order-note {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.detail-list {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.detail-list > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.detail-list dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.detail-list dd {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  overflow-wrap: anywhere;
+}
+
+.order-pet-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pet-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.pet-profile img,
+.pet-profile > span {
+  display: grid;
+  width: var(--space-12);
+  height: var(--space-12);
+  flex: 0 0 var(--space-12);
+  place-items: center;
+  overflow: hidden;
+  color: var(--ref-brand-deep);
+  background: var(--ref-sand);
+  border-radius: var(--radius-full);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.pet-profile p {
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.order-pet-card .order-card-body {
+  margin-top: 0;
+}
+
+.order-inline-photo {
+  margin: 0 var(--space-5) var(--space-5);
+}
+
+.order-inline-photo img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-card);
+  object-fit: cover;
+}
+
+.order-inline-photo figcaption {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.order-error {
+  margin-bottom: var(--space-3);
+  color: var(--ref-danger);
+  font-size: var(--text-sm);
+}
+
+.order-action-card,
+.order-money-card {
+  padding: var(--space-5);
+}
+
+.order-action-note {
+  margin-bottom: var(--space-4);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.order-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.order-actions .btn {
+  width: 100%;
+}
+
+.money-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.money-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.money-list dt {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+}
+
+.money-list dd {
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-discount {
+  color: var(--ref-brand-deep);
+}
+
+.money-list .money-total {
+  margin-top: var(--space-1);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
+}
+
+.money-total dt {
+  color: var(--ref-ink);
+  font-weight: 700;
+}
+
+.money-total dd {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.modal-reference {
+  padding: var(--space-3);
+  color: var(--ref-ink-soft);
+  background: var(--ref-cream);
+  border-radius: var(--radius-control);
+  font-family: var(--ref-font-mono);
+  font-size: var(--text-xs);
+}
+
+.refund-summary {
+  padding: var(--space-4);
+  background: var(--ref-cream);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+}
+
+.refund-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.refund-summary span {
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+}
+
+.refund-summary strong {
+  color: var(--ref-brand-deep);
+  font-size: var(--text-xl);
+}
+
+.refund-summary p {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.refund-reasons {
+  margin-top: var(--space-5);
+  padding: 0;
+  border: 0;
+}
+
+.refund-reasons legend {
+  margin-bottom: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.refund-reasons legend span,
+.form-group label span {
+  color: var(--ref-danger);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.refund-reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.refund-reason + .refund-reason {
+  margin-top: var(--space-2);
+}
+
+.refund-reason.is-active {
+  background: var(--ref-cream);
+  border-color: var(--ref-brand);
+}
+
+.refund-reason input {
+  width: var(--space-4);
+  min-height: var(--space-4);
+  flex: 0 0 auto;
+}
+
+.refund-count {
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.refund-tip {
+  margin-top: var(--space-4);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+@media (max-width: 960px) {
+  .order-content-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .order-aside {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .order-facts,
+  .order-codes,
+  .order-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

@@ -46,7 +46,7 @@
         type="button"
         @click="onCsNoticeClick"
       >
-        <span class="cs-incoming-notice__title">📬 新消息</span>
+        <span class="cs-incoming-notice__title">新消息</span>
         <span class="cs-incoming-notice__name"><strong>{{ csChatStore.incomingNotice.name }}</strong></span>
         <span class="cs-incoming-notice__preview">{{ csChatStore.incomingNotice.preview }}</span>
       </button>
@@ -98,10 +98,11 @@ onUnmounted(() => {
 })
 
 const keepAliveNames = computed(() => {
-  if (route.meta?.keepAlive && route.name) {
-    return [route.name]
-  }
-  return []
+  // Reading the current path makes the list refresh after dynamic routes are injected.
+  void route.fullPath
+  return router.getRoutes()
+    .filter((item) => item.meta?.keepAlive && item.name)
+    .map((item) => item.name)
 })
 
 // 语音助手入口开关：默认显示，本地置 '0' 可立即隐藏（回退用）
@@ -156,54 +157,52 @@ function onCsNoticeClick() {
 /* 客服新消息右上角浮窗（全局） */
 .cs-incoming-notice {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 9999;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-toast);
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 240px;
   max-width: min(360px, calc(100vw - 32px));
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   text-align: left;
-  color: #fff;
-  background: #1F2937;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-left: 4px solid var(--color-primary);
-  border-radius: var(--radius-md);
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.32);
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
   cursor: pointer;
   font-family: inherit;
 }
 .cs-incoming-notice:hover {
-  background: #111827;
-  transform: translateY(-2px);
+  background: var(--ref-cream);
 }
 .cs-incoming-notice__title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #FBBF24;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ref-brand-deep);
 }
 .cs-incoming-notice__name {
-  font-size: 14px;
-  color: #fff;
+  font-size: var(--text-sm);
+  color: var(--ref-ink);
 }
 .cs-incoming-notice__preview {
-  font-size: 13px;
-  color: #d1d5db;
+  font-size: var(--text-xs);
+  color: var(--ref-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .cs-notice-fade-enter-active,
 .cs-notice-fade-leave-active {
-  transition: opacity 200ms ease, transform 200ms ease;
+  transition: opacity var(--transition-normal), transform var(--transition-normal);
 }
 .cs-notice-fade-enter-from,
 .cs-notice-fade-leave-to {
   opacity: 0;
-  transform: translateX(120px);
+  transform: translateY(-8px);
 }
 </style>

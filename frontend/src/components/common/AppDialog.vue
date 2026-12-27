@@ -1,30 +1,32 @@
 <template>
   <div v-if="visible" class="app-dialog-overlay" @mousedown.self="onOverlayClick">
-    <div
+    <section
       ref="containerRef"
       class="app-dialog"
       :class="className"
       role="dialog"
-      :aria-modal="true"
+      aria-modal="true"
       :aria-label="ariaLabel || undefined"
+      :aria-labelledby="!ariaLabel && title ? titleId : undefined"
+      :aria-describedby="description ? descriptionId : undefined"
       :style="containerStyle"
+      tabindex="-1"
     >
       <header v-if="title || $slots.header || description" class="app-dialog__header">
         <div class="app-dialog__header-text">
           <slot name="header">
-            <h2 v-if="title">{{ title }}</h2>
+            <h2 v-if="title" :id="titleId">{{ title }}</h2>
           </slot>
-          <p v-if="description" class="app-dialog__description">{{ description }}</p>
+          <p v-if="description" :id="descriptionId" class="app-dialog__description">{{ description }}</p>
         </div>
         <button
           v-if="showClose"
-          ref="closeRef"
           type="button"
           class="app-dialog__close"
           aria-label="关闭"
           @click="emit('close')"
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -38,7 +40,7 @@
       <footer v-if="$slots.footer" class="app-dialog__footer">
         <slot name="footer" />
       </footer>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -46,6 +48,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const SIZE_MAP = { sm: 400, md: 440, wide: 520, lg: 640, xl: 960 }
+let dialogSequence = 0
 
 function widthToSize(width) {
   if (width <= 400) return 'sm'
@@ -57,171 +60,196 @@ function widthToSize(width) {
 
 const props = defineProps({
   visible: Boolean,
-  /** 标题文案；使用 #header 插槽时可省略 */
   title: { type: String, default: '' },
-  /** 标题下方的补充说明 */
   description: String,
-  /** 旧 API：内容区最大宽度（px），自动映射到系统尺寸档位 */
   width: { type: Number, default: 500 },
-  /** 新 API：直接指定尺寸档位（400/440/520/640/960px），优先于 width */
   size: { type: String, default: '' },
-  /** 是否显示右上角关闭按钮 */
   showClose: { type: Boolean, default: true },
-  /** 点击蒙版是否关闭 */
   closeOnOverlay: { type: Boolean, default: true },
-  /** 按 Esc 是否关闭 */
   closeOnEsc: { type: Boolean, default: true },
-  /** 无可见标题时的无障碍名称 */
   ariaLabel: { type: String, default: '' },
-  /** 追加到容器的类名 */
   className: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close'])
-
 const containerRef = ref(null)
-const closeRef = ref(null)
+const titleId = `app-dialog-title-${++dialogSequence}`
+const descriptionId = `app-dialog-description-${dialogSequence}`
+let previousFocus = null
+let previousBodyOverflow = ''
 
 const sizeKey = computed(() => props.size || widthToSize(props.width))
-const px = computed(() => SIZE_MAP[sizeKey.value]) // eslint-disable-line no-unused-vars
 const containerStyle = computed(() => {
-  const w = SIZE_MAP[sizeKey.value]
-  return { maxWidth: w + 'px', width: `min(${w}px, 92vw)` }
+  const width = SIZE_MAP[sizeKey.value] || SIZE_MAP.wide
+  return { maxWidth: `${width}px`, width: `min(${width}px, calc(100vw - 32px))` }
 })
+
+function focusableElements() {
+  if (!containerRef.value) return []
+  return [...containerRef.value.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )].filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true')
+}
 
 function onOverlayClick() {
   if (props.closeOnOverlay) emit('close')
 }
 
-function onKeydown(e) {
-  if (!props.visible || e.key !== 'Escape') return
-  if (props.closeOnEsc) {
-    e.preventDefault()
+function onKeydown(event) {
+  if (!props.visible) return
+  if (event.key === 'Escape' && props.closeOnEsc) {
+    event.preventDefault()
     emit('close')
+    return
+  }
+  if (event.key !== 'Tab') return
+
+  const focusable = focusableElements()
+  if (focusable.length === 0) {
+    event.preventDefault()
+    containerRef.value?.focus()
+    return
+  }
+
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === containerRef.value)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
   }
 }
 
-/* 展示时锁定 body 滚动，并聚焦容器便于键盘操作 */
 watch(
   () => props.visible,
-  async (val) => {
-    if (val) {
+  async (visible) => {
+    if (visible) {
+      previousFocus = document.activeElement
+      previousBodyOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
       await nextTick()
-      ;(containerRef.value || closeRef.value || document.activeElement)?.focus?.({ preventScroll: true })
-    } else {
-      document.body.style.overflow = ''
+      const preferred = containerRef.value?.querySelector('[autofocus]') || containerRef.value
+      preferred?.focus?.({ preventScroll: true })
+      return
     }
+
+    document.body.style.overflow = previousBodyOverflow
+    await nextTick()
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
+    previousFocus = null
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  document.body.style.overflow = ''
+  document.body.style.overflow = previousBodyOverflow
 })
 </script>
 
 <style scoped>
-/* 弹窗基础样式（设计系统 anatomy，统一集中在此） */
 .app-dialog-overlay {
   position: fixed;
   inset: 0;
-  /* 暖黑 scrim + 2px 模糊，与暖米画布同色系 */
-  background: rgba(30, 22, 14, 0.42);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  animation: appDialogFade 150ms ease;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(23, 19, 15, 0.56);
+  animation: app-dialog-fade var(--transition-fast);
 }
 
 .app-dialog {
-  position: relative;
-  /* bg-surface · 1px line 描边 · rounded-card 18px */
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(90vh, 760px);
+  padding: var(--space-6);
+  overflow-y: auto;
+  color: var(--ref-ink);
   background: var(--ref-surface);
   border: 1px solid var(--ref-line);
-  border-radius: var(--radius-card);
-  /* 仅一档 shadow-lift */
-  box-shadow: var(--shadow-lift);
-  max-height: min(90vh, 720px);
-  overflow-y: auto;
-  /* 24px 栏距 */
-  padding: 24px 24px 28px;
-  /* scale(0.98) → 1，200ms 无飞入 */
-  animation: appDialogIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-lg);
   outline: none;
-  scrollbar-width: thin;
+  animation: app-dialog-in var(--transition-normal);
 }
 
 .app-dialog__header {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
+
 .app-dialog__header-text {
-  flex: 1;
   min-width: 0;
+  flex: 1;
 }
+
 .app-dialog__header h2 {
-  margin: 0;
-  /* 衬线 20px / 500 */
-  font-family: var(--ref-font-display);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.3;
   color: var(--ref-ink);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--leading-tight);
 }
+
 .app-dialog__description {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.6;
+  margin-top: var(--space-2);
   color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
 
 .app-dialog__close {
-  flex: none;
   display: grid;
+  width: var(--control-height-xs);
+  height: var(--control-height-xs);
+  flex: 0 0 auto;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: -4px -4px 0 0;
-  border: none;
-  border-radius: 8px; /* rounded-tile */
-  background: transparent;
   color: var(--ref-muted);
-  cursor: pointer;
-  transition: color 150ms ease, background 150ms ease;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
 }
+
 .app-dialog__close:hover {
   color: var(--ref-ink);
   background: var(--ref-sand);
 }
 
 .app-dialog__body {
-  font-size: 13.5px;
-  line-height: 1.7;
   color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
 
 .app-dialog__footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
   justify-content: flex-end;
-  margin-top: 24px;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--ref-line);
 }
 
-@keyframes appDialogFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@keyframes app-dialog-fade {
+  from {
+    opacity: 0;
+  }
 }
-@keyframes appDialogIn {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
+
+@keyframes app-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 </style>

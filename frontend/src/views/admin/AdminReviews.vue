@@ -1,6 +1,6 @@
 <template>
   <div>
-    <DataTable :columns="[{key:'id_wsh',label:'ID'},{key:'target_type_wsh',label:'内容类型'},{key:'reporter_id_wsh',label:'提交者'},{key:'status_label_wsh',label:'状态'}]" :data="reviews">
+    <DataTable :columns="[{key:'id_wsh',label:'ID'},{key:'target_type_wsh',label:'内容类型'},{key:'reporter_id_wsh',label:'提交者'},{key:'status_label_wsh',label:'状态'}]" :data="reviews" :loading="loading">
       <template #default="{ row }">
         <div style="display:flex;gap:8px">
           <button v-if="row.status_wsh === 'pending'" class="btn btn-sm btn-success" @click="approve(row.id_wsh)">通过</button>
@@ -9,17 +9,15 @@
       </template>
     </DataTable>
 
-    <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px">
-      <div style="display:inline-flex;align-items:center;gap:6px;margin-right:auto">
-        <span>每页</span>
-        <select v-model.number="size" :disabled="loading" style="width:auto;min-width:84px" @change="changeSize">
-          <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} 条</option>
-        </select>
-      </div>
-      <span>共 {{ total }} 条 · 第 {{ page }} / {{ pages || 1 }} 页</span>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || page <= 1" @click="goPage(page - 1)">上一页</button>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || pages === 0 || page >= pages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="内容审核分页"
+      @update:page="loadReviews"
+    />
   </div>
 </template>
 
@@ -27,6 +25,7 @@
 import { ref, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import { getReviews, approveReview, rejectReview } from '@/api/rating'
 import { ReviewStatus, enrichWithStatus } from '@/constants/statusMaps'
 
@@ -37,9 +36,7 @@ const reviews = ref([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
 const loading = ref(false)
-const pageSizes = [20, 50, 100]
 
 function enrichReview(r) {
   return enrichWithStatus(r, 'status_wsh', ReviewStatus)
@@ -53,7 +50,6 @@ async function loadReviews() {
       const data = r.data || {}
       reviews.value = (data.list || []).map(enrichReview)
       total.value = data.total || 0
-      pages.value = data.pages || 0
       if (data.page) page.value = data.page
     }
   } catch (e) {
@@ -63,17 +59,6 @@ async function loadReviews() {
   }
 }
 
-async function changeSize() {
-  page.value = 1
-  await loadReviews()
-}
-
-async function goPage(target) {
-  if (target < 1 || target === page.value) return
-  if (pages.value && target > pages.value) return
-  page.value = target
-  await loadReviews()
-}
 onMounted(loadReviews)
 
 // 通过和拒绝都只是改状态，改完重新拉一遍列表

@@ -1,482 +1,200 @@
 <template>
-  <div class="wl-page">
-    <div class="wl-shell">
-      <!-- ═══ Breadcrumb ═══ -->
-      <nav class="wl-crumb" aria-label="面包屑">
-        <router-link to="/dashboard" class="wl-crumb-link">首页</router-link>
-        <span class="wl-crumb-sep" aria-hidden="true">›</span>
-        <span class="wl-crumb-here">我的钱包</span>
-      </nav>
+  <div class="wallet-page section-stack">
+    <PageHeader title="我的钱包" description="余额用于下单支付和购买会员，账户变动都会保留交易流水。">
+      <button class="btn btn-secondary" type="button" :disabled="loading || refreshing" @click="loadAll(true)">
+        {{ loading || refreshing ? '同步中…' : '刷新' }}
+      </button>
+      <router-link to="/recharge" class="btn btn-primary">去充值</router-link>
+    </PageHeader>
 
-      <!-- ═══ Hero ═══ -->
-      <header class="wl-head">
-        <div class="wl-head-copy">
-          <div class="wl-eyebrow" aria-hidden="true">
-            <span class="wl-eyebrow-line"></span>
-            <span>钱包</span>
-          </div>
-          <h1 class="wl-title">我的钱包</h1>
-          <p class="wl-sub">余额用于寄养下单、上门服务和会员购买。每一笔进出都留有记录，可随时核对。</p>
+    <div v-if="walletError" class="inline-alert" role="alert">
+      <span>{{ walletError }}</span>
+      <button class="btn btn-sm btn-secondary" type="button" @click="loadWalletOnly">重试</button>
+    </div>
+
+    <section class="balance-grid" aria-label="账户余额">
+      <article class="card balance-card balance-card--primary">
+        <p>可用余额</p>
+        <strong><span>¥</span>{{ formatMoney(available) }}</strong>
+        <small>下单时优先使用可用余额，支付仍需输入支付密码。</small>
+      </article>
+      <article class="card balance-card">
+        <p>冻结金额</p>
+        <strong><span>¥</span>{{ formatMoney(wallet.frozen_amount_wsh) }}</strong>
+        <small>进行中的支付或业务可能暂时冻结这部分余额。</small>
+      </article>
+      <article class="card balance-card">
+        <p>账户总额</p>
+        <strong><span>¥</span>{{ formatMoney(wallet.balance_wsh) }}</strong>
+        <small>包含可用余额与冻结金额。</small>
+      </article>
+    </section>
+
+    <section class="ledger-section" aria-labelledby="ledger-title">
+      <header class="section-heading">
+        <div>
+          <h2 id="ledger-title">交易记录</h2>
+          <p>充值、订单支付、退款与会员购买都会记在这里。</p>
         </div>
-        <div class="wl-actions">
-          <button type="button" class="cta cta-outline" @click="loadWallet(); loadTxns()">刷新</button>
-          <router-link to="/recharge" class="cta cta-primary">去充值</router-link>
-        </div>
+        <router-link to="/payments" class="btn btn-secondary btn-sm">查看支付记录</router-link>
       </header>
 
-      <!-- ═══ Balance panel ═══ -->
-      <section class="wl-balance" aria-label="账户余额">
-        <div class="wl-b-main">
-          <div class="wl-b-copy">
-            <p class="wl-b-label">可用余额 <span class="wl-b-en">当前可用</span></p>
-            <p class="wl-b-amount">
-              <span class="wl-b-yen">¥</span>
-              <span class="wl-b-num">{{ money(available) }}</span>
-            </p>
-            <p class="wl-b-desc">可用余额可用于下单支付和购买会员。</p>
-          </div>
-          <div class="wl-b-actions">
-            <router-link to="/recharge" class="cta cta-primary">充值</router-link>
-            <a href="/profile#wallet" class="cta cta-outline">提现与记录</a>
-          </div>
+      <LoadingSpinner v-if="loading && !transactions.length" text="正在加载交易记录…" />
+
+      <EmptyState v-else-if="transactionError && !transactions.length" icon="!" title="交易记录加载失败" :description="transactionError">
+        <button class="btn btn-primary" type="button" @click="loadTransactionsOnly">重新加载</button>
+      </EmptyState>
+
+      <EmptyState
+        v-else-if="!transactions.length"
+        icon="账"
+        title="暂无交易记录"
+        description="完成第一次充值或下单后，账户变动会按时间顺序出现在这里。"
+      >
+        <router-link to="/recharge" class="btn btn-primary">去充值</router-link>
+        <router-link to="/services" class="btn btn-secondary">浏览照护服务</router-link>
+      </EmptyState>
+
+      <template v-else>
+        <div v-if="transactionError" class="inline-alert" role="alert">
+          <span>{{ transactionError }}</span>
+          <button class="btn btn-sm btn-secondary" type="button" @click="loadTransactionsOnly">重试</button>
         </div>
-        <dl class="wl-b-sub">
-          <div class="wl-b-item">
-            <dt>冻结金额</dt>
-            <dd>¥ {{ money(wallet.frozen_amount_wsh) }}</dd>
-          </div>
-          <div class="wl-b-item">
-            <dt>账户总额</dt>
-            <dd>¥ {{ money(wallet.balance_wsh) }}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <!-- ═══ 01 · 交易记录 ═══ -->
-      <section class="wl-section" aria-label="交易记录">
-        <header class="wl-sec-head">
-          <div class="wl-head-copy">
-            <p class="wl-eyebrow">
-              <span class="wl-idx">01</span>
-              <span class="wl-line" aria-hidden="true"></span>
-              <span>交易记录</span>
-            </p>
-            <h2 class="wl-sec-title">交易记录</h2>
-            <p class="wl-sec-desc">充值、订单支付、退款与提现都会记在这里。</p>
-          </div>
-          <div class="wl-sec-action">
-            <router-link to="/payments" class="text-link">
-              <span class="tl-text">查看支付记录</span>
-              <span class="tl-arrow" aria-hidden="true">→</span>
-            </router-link>
-          </div>
-        </header>
-
-        <div v-if="!txns.length" class="wl-empty">
-          <p class="wl-empty-title">暂无交易记录</p>
-          <p class="wl-empty-desc">完成第一次充值或下单后，账户变动会按时间顺序出现在这里。</p>
-          <div class="wl-empty-actions">
-            <router-link to="/recharge" class="cta cta-primary">去充值</router-link>
-            <router-link to="/services" class="cta cta-outline">浏览照护服务</router-link>
-          </div>
-        </div>
-
-        <div v-else class="wl-ledger">
-          <ul class="wl-list">
-            <li v-for="t in txns" :key="t.id_wsh" class="wl-row">
-              <div class="lr-main">
-                <p class="lr-title">{{ typeLabel(t) }}</p>
-                <p class="lr-meta">
-                  <span class="lr-trunc">{{ t.description_wsh || '—' }}</span>
-                  <span class="lr-sep" aria-hidden="true">·</span>
-                  <span>{{ fmtTime(t.created_at_wsh) }}</span>
-                </p>
-              </div>
-              <div class="lr-side">
-                <p :class="['lr-amount', t.direction_wsh === 'in' ? 'lr-in' : 'lr-out']">
-                  {{ t.direction_wsh === 'in' ? '+' : '−' }}¥ {{ money(t.amount_wsh) }}
-                </p>
-                <p v-if="t.balance_after_wsh !== undefined" class="lr-balance">余额 ¥ {{ money(t.balance_after_wsh) }}</p>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <p class="wl-frozen-note">
-          演示提现只扣减站内余额并生成流水，不会向银行或第三方账户打款。
-        </p>
-      </section>
-    </div>
+        <ul class="ledger-list card">
+          <li v-for="item in transactions" :key="item.id_wsh" class="ledger-row">
+            <div class="ledger-row__main">
+              <strong>{{ typeLabel(item) }}</strong>
+              <p>{{ item.description_wsh || '账户余额变动' }} · {{ formatDateTime(item.created_at_wsh) }}</p>
+            </div>
+            <div class="ledger-row__amount">
+              <strong :class="{ 'is-income': item.direction_wsh === 'in' }">
+                {{ item.direction_wsh === 'in' ? '+' : '−' }}¥{{ formatMoney(item.amount_wsh) }}
+              </strong>
+              <p v-if="item.balance_after_wsh !== undefined">余额 ¥{{ formatMoney(item.balance_after_wsh) }}</p>
+            </div>
+          </li>
+        </ul>
+      </template>
+    </section>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { getMyWallet, getMyTransactions } from '@/api/wallet'
-import { useAppStore } from '@/stores/app'
+import { formatDateTime, formatMoney } from '@/utils/format'
 
-const appStore = useAppStore()
 const wallet = ref({})
-const txns = ref([])
+const transactions = ref([])
+const loading = ref(true)
+const refreshing = ref(false)
+const walletError = ref('')
+const transactionError = ref('')
+let requestSequence = 0
 
 const available = computed(() => Number(wallet.value.balance_wsh || 0) - Number(wallet.value.frozen_amount_wsh || 0))
-
 const TYPE_MAP = {
-  recharge: '充值',
-  admin_adjust: '管理员调整',
-  order_pay: '订单支付',
-  order_refund: '退款',
-  withdrawal: '提现',
-  membership: '会员',
-  membership_payment: '会员支付',
-  payment: '订单支付',
-  withdraw: '提现'
+  recharge: '充值', admin_adjust: '管理员调整', order_pay: '订单支付', order_refund: '退款',
+  membership: '会员', membership_payment: '会员支付', payment: '订单支付',
 }
 
-function typeLabel(t) {
-  return TYPE_MAP[t.type_wsh] || t.business_type_wsh || t.type_wsh
+function typeLabel(item) {
+  return TYPE_MAP[item.type_wsh] || item.business_type_wsh || item.type_wsh || '余额变动'
 }
 
-function money(value) {
-  return Number(value || 0).toFixed(2)
+function errorMessage(error, fallback) {
+  return error?.response?.data?.message || error?.message || fallback
 }
 
-function fmtTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 19) : '-'
-}
-
-async function loadWallet() {
+async function loadAll(silent = false) {
+  if (refreshing.value) return
+  const requestId = ++requestSequence
+  if (silent) refreshing.value = true
+  else loading.value = true
+  walletError.value = ''
+  transactionError.value = ''
   try {
-    const res = await getMyWallet()
-    if (res.code === 200) wallet.value = res.data || {}
-  } catch (e) {
-    appStore.addToast(e?.message || '钱包加载失败', 'error')
+    const [walletResult, transactionResult] = await Promise.allSettled([getMyWallet(), getMyTransactions()])
+    if (requestId !== requestSequence) return
+    if (walletResult.status === 'fulfilled' && walletResult.value?.code === 200) {
+      wallet.value = walletResult.value.data || {}
+    } else {
+      walletError.value = walletResult.status === 'fulfilled'
+        ? (walletResult.value?.message || '钱包加载失败')
+        : errorMessage(walletResult.reason, '钱包加载失败')
+    }
+    if (transactionResult.status === 'fulfilled' && transactionResult.value?.code === 200) {
+      transactions.value = Array.isArray(transactionResult.value.data) ? transactionResult.value.data : []
+    } else {
+      transactionError.value = transactionResult.status === 'fulfilled'
+        ? (transactionResult.value?.message || '交易记录加载失败')
+        : errorMessage(transactionResult.reason, '交易记录加载失败')
+    }
+  } finally {
+    if (requestId === requestSequence) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
-async function loadTxns() {
+async function loadWalletOnly() {
+  walletError.value = ''
   try {
-    const res = await getMyTransactions()
-    if (res.code === 200) txns.value = Array.isArray(res.data) ? res.data : []
-  } catch (e) {
-    appStore.addToast(e?.message || '交易记录加载失败', 'error')
+    const response = await getMyWallet()
+    if (response.code !== 200) throw new Error(response.message || '钱包加载失败')
+    wallet.value = response.data || {}
+  } catch (error) {
+    walletError.value = errorMessage(error, '钱包加载失败')
   }
 }
 
-onMounted(() => {
-  loadWallet()
-  loadTxns()
-})
+async function loadTransactionsOnly() {
+  transactionError.value = ''
+  try {
+    const response = await getMyTransactions()
+    if (response.code !== 200) throw new Error(response.message || '交易记录加载失败')
+    transactions.value = Array.isArray(response.data) ? response.data : []
+  } catch (error) {
+    transactionError.value = errorMessage(error, '交易记录加载失败')
+  }
+}
+
+onMounted(() => loadAll())
 </script>
 
 <style scoped>
-.wl-page {
-  width: 100%;
-  padding: 6px 0 72px;
-  background: var(--ref-canvas);
-  color: var(--ref-ink);
-}
+.wallet-page { width: 100%; }
+.balance-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.balance-card { display: grid; gap: var(--space-2); }
+.balance-card p { color: var(--ref-muted); font-size: var(--text-xs); font-weight: 600; }
+.balance-card strong { color: var(--ref-ink); font-size: var(--text-2xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.balance-card strong span { margin-right: var(--space-1); color: var(--ref-muted); font-size: var(--text-sm); }
+.balance-card small { color: var(--ref-muted); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
+.balance-card--primary { border-color: color-mix(in srgb, var(--ref-brand) 34%, var(--ref-line)); background: color-mix(in srgb, var(--ref-brand) 5%, var(--ref-surface)); }
+.balance-card--primary strong { color: var(--ref-brand-deep); }
+.section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
+.section-heading h2 { font-size: var(--text-lg); line-height: var(--leading-tight); }
+.section-heading p { margin-top: var(--space-1); color: var(--ref-muted); font-size: var(--text-sm); }
+.ledger-list { padding: 0; overflow: hidden; }
+.ledger-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); }
+.ledger-row + .ledger-row { border-top: 1px solid var(--ref-line); }
+.ledger-row__main { min-width: 0; }
+.ledger-row__main strong { font-size: var(--text-sm); }
+.ledger-row__main p, .ledger-row__amount p { margin-top: var(--space-1); color: var(--ref-muted); font-size: var(--text-xs); line-height: var(--leading-relaxed); overflow-wrap: anywhere; }
+.ledger-row__amount { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.ledger-row__amount strong { color: var(--ref-ink); font-size: var(--text-sm); }
+.ledger-row__amount strong.is-income { color: var(--ref-success); }
+.inline-alert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); color: var(--ref-danger); background: color-mix(in srgb, var(--ref-danger) 8%, var(--ref-surface)); border: 1px solid color-mix(in srgb, var(--ref-danger) 28%, var(--ref-line)); border-radius: var(--radius-control); }
 
-.wl-shell {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 0 24px;
+@media (max-width: 860px) {
+  .balance-grid { grid-template-columns: 1fr; }
 }
-
-/* Breadcrumb */
-.wl-crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 12.5px;
-  color: var(--ref-muted);
-}
-.wl-crumb-link { color: var(--ref-muted); text-decoration: none; }
-.wl-crumb-link:hover { color: var(--ref-ink); }
-.wl-crumb-sep { color: var(--ref-line); }
-.wl-crumb-here { color: var(--ref-ink-soft); }
-
-/* Eyebrow */
-.wl-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 9.5px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.wl-eyebrow-line { width: 32px; height: 1px; background: var(--ref-line); }
-.wl-idx { font-variant-numeric: tabular-nums; }
-.wl-line { width: 24px; height: 1px; background: var(--ref-line); }
-
-/* Hero */
-.wl-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px 24px;
-  padding: 40px 0 28px;
-}
-.wl-head-copy { min-width: 0; }
-.wl-title {
-  margin: 18px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: clamp(34px, 4.4vw, 52px);
-  line-height: 1.12;
-  letter-spacing: -0.01em;
-  font-weight: 500;
-  color: var(--ref-ink);
-  text-wrap: balance;
-}
-.wl-sub {
-  margin: 14px 0 0;
-  max-width: 620px;
-  font-size: 14px;
-  line-height: 1.75;
-  color: color-mix(in srgb, var(--ref-ink-soft) 82%, transparent);
-}
-.wl-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-
-/* CTA */
-.cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 18px;
-  border-radius: 11px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  border: 1px solid transparent;
-  text-decoration: none;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
-}
-.cta:hover { transform: translateY(-1px); }
-.cta:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.cta-primary { background: var(--ref-brand); color: #fff; }
-.cta-primary:hover:not(:disabled) { background: var(--ref-brand-deep); }
-.cta-outline { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-.cta-outline:hover { border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent); }
-
-/* Text link */
-.text-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ref-ink);
-  text-decoration: none;
-  transition: color 0.15s;
-}
-.text-link:hover { color: var(--ref-brand); }
-.tl-text {
-  border-bottom: 1px solid color-mix(in srgb, var(--ref-ink) 25%, transparent);
-  padding-bottom: 2px;
-}
-.text-link:hover .tl-text { border-color: var(--ref-brand); }
-.tl-arrow { transition: transform 0.15s; }
-.text-link:hover .tl-arrow { transform: translateX(4px); }
-
-/* Balance panel */
-.wl-balance {
-  margin-top: 8px;
-  overflow: hidden;
-  border: 1px solid var(--ref-line);
-  border-radius: 22px;
-  background: var(--ref-surface);
-}
-.wl-b-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 28px 32px;
-  padding: 30px 32px;
-  background: color-mix(in srgb, var(--ref-cream) 55%, var(--ref-surface));
-}
-.wl-b-copy { min-width: 0; }
-.wl-b-label {
-  margin: 0;
-  font-size: 10.5px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.wl-b-en { margin-left: 8px; letter-spacing: 0.16em; opacity: 0.7; }
-.wl-b-amount {
-  margin: 14px 0 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-family: var(--ref-font-display);
-  font-size: clamp(38px, 5vw, 54px);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.wl-b-yen { font-size: 16px; color: color-mix(in srgb, var(--ref-brand) 75%, transparent); }
-.wl-b-num { color: var(--ref-brand); }
-.wl-b-desc {
-  margin: 16px 0 0;
-  max-width: 460px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: color-mix(in srgb, var(--ref-ink-soft) 80%, transparent);
-}
-.wl-b-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-bottom: 2px; }
-.wl-b-sub {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 0;
-  border-top: 1px solid var(--ref-line);
-}
-.wl-b-item { padding: 18px 32px; }
-.wl-b-item + .wl-b-item { border-left: 1px solid var(--ref-line); }
-.wl-b-item dt {
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ref-muted);
-}
-.wl-b-item dd {
-  margin: 8px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: 22px;
-  font-weight: 400;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--ref-ink);
-}
-
-/* Section */
-.wl-section { margin-top: 56px; }
-.wl-sec-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.wl-sec-title {
-  margin: 10px 0 0;
-  font-family: var(--ref-font-display);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: var(--ref-ink);
-}
-.wl-sec-desc {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ref-ink-soft);
-  opacity: 0.8;
-}
-.wl-sec-action { padding-bottom: 4px; flex-shrink: 0; }
-
-/* Ledger */
-.wl-ledger {
-  margin-top: 20px;
-  overflow: hidden;
-  border: 1px solid var(--ref-line);
-  border-radius: 16px;
-  background: var(--ref-surface);
-}
-.wl-list { margin: 0; padding: 0; list-style: none; }
-.wl-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--ref-line);
-  transition: background 0.15s;
-}
-.wl-row:last-child { border-bottom: 0; }
-.wl-row:hover { background: color-mix(in srgb, var(--ref-cream) 50%, transparent); }
-.lr-main { min-width: 0; }
-.lr-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--ref-ink);
-}
-.lr-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 5px 0 0;
-  font-size: 11px;
-  color: var(--ref-muted);
-}
-.lr-trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
-.lr-sep { color: var(--ref-line); }
-.lr-side { flex-shrink: 0; text-align: right; }
-.lr-amount { margin: 0; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.lr-in { color: var(--ref-brand); }
-.lr-out { color: var(--ref-ink); }
-.lr-balance { margin: 4px 0 0; font-size: 11px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
-
-/* Empty */
-.wl-empty {
-  margin-top: 20px;
-  padding: 56px 24px;
-  border: 1px dashed var(--ref-line);
-  border-radius: 16px;
-  background: var(--ref-surface);
-  text-align: center;
-}
-.wl-empty-title {
-  margin: 0;
-  font-family: var(--ref-font-display);
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--ref-ink);
-}
-.wl-empty-desc { margin: 10px 0 0; font-size: 13px; color: var(--ref-muted); }
-.wl-empty-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 22px;
-}
-
-/* Frozen note */
-.wl-frozen-note {
-  margin: 16px 0 0;
-  padding: 14px 18px;
-  border: 1px solid var(--ref-line);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--ref-sand) 45%, var(--ref-surface));
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--ref-ink-soft);
-}
-
-/* Responsive */
-@media (max-width: 900px) {
-  .wl-b-main { flex-direction: column; align-items: stretch; }
-  .wl-b-actions { padding-bottom: 0; }
-}
-@media (max-width: 560px) {
-  .wl-shell { padding: 0 16px; }
-  .wl-head { padding: 30px 0 22px; }
-  .wl-sub { font-size: 13.5px; }
-  .wl-b-main { padding: 24px 20px; }
-  .wl-b-sub { grid-template-columns: 1fr; }
-  .wl-b-item { padding: 16px 20px; }
-  .wl-b-item + .wl-b-item { border-left: 0; border-top: 1px solid var(--ref-line); }
-  .wl-section { margin-top: 44px; }
-  .wl-row { padding: 13px 16px; }
+@media (max-width: 600px) {
+  .section-heading, .ledger-row { align-items: flex-start; flex-direction: column; }
+  .ledger-row__amount { text-align: left; }
 }
 </style>

@@ -108,59 +108,61 @@ async function handleClick() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   border: none;
   background: transparent;
-  color: var(--color-muted-foreground);
+  color: var(--ref-muted);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: color 0.2s, background-color 0.2s, border-color 0.2s, transform 0.2s;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
-/* 带文字：胶囊按钮，宽度随文案自适应 */
+/* 带文字：直角圆角按钮，宽度随文案自适应 */
 .favorite-toggle.has-text {
   height: var(--control-height);
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--ref-line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--ref-surface);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1;
 }
 
 .favorite-toggle.has-text:hover {
-  color: #f59e0b;
-  border-color: color-mix(in srgb, #f59e0b 55%, transparent);
-  background: color-mix(in srgb, #f59e0b 8%, var(--ref-surface));
+  color: var(--ref-brand-deep);
+  border-color: color-mix(in srgb, var(--ref-brand) 45%, var(--ref-line));
+  background: var(--ref-cream);
 }
 
-/* 纯图标：40×40 圆形按钮 */
+/* 纯图标：40×40 方形按钮 */
 .favorite-toggle.is-icon-only {
-  width: 40px;
-  height: 40px;
+  width: var(--control-height);
+  height: var(--control-height);
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
 }
 
 .favorite-toggle.is-icon-only:hover {
-  color: #f59e0b;
-  transform: scale(1.1);
+  color: var(--ref-brand-deep);
+  background: var(--ref-cream);
 }
 
 .favorite-toggle.is-favorited {
-  color: #f59e0b;
+  color: var(--ref-brand-deep);
 }
 
 .favorite-toggle.has-text.is-favorited {
-  border-color: color-mix(in srgb, #f59e0b 55%, transparent);
-  background: color-mix(in srgb, #f59e0b 10%, var(--ref-surface));
+  border-color: color-mix(in srgb, var(--ref-brand) 45%, var(--ref-line));
+  background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface));
 }
 
 .favorite-toggle.is-favorited .favorite-toggle-icon {
-  color: #f59e0b;
-  filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.5));
+  color: var(--ref-brand-deep);
 }
 
 .favorite-toggle.is-unfavorited {
@@ -170,7 +172,6 @@ async function handleClick() {
 .favorite-toggle:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  transform: none;
 }
 
 .favorite-toggle-icon {

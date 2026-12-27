@@ -3,11 +3,10 @@
     <template #header>
       <div class="order-modal__header">
         <div>
-          <p class="order-modal__eyebrow">预约服务</p>
-          <h2>创建订单</h2>
+          <h2>预约服务</h2>
           <p class="order-modal__subtitle">选择宠物和时间，确认后进入支付。看护人由商家自动分配。</p>
         </div>
-        <span class="order-modal__status">价格实时计算</span>
+        <span class="order-price-note">价格实时计算</span>
       </div>
     </template>
 
@@ -23,140 +22,136 @@
       </div>
     </div>
 
-    <div class="form-grid">
-      <!-- ========== 第一步：宠物与负责人 ========== -->
-      <div class="form-section-title form-grid__wide">
-        <span class="form-step">1</span>
-        <span>宠物与负责人</span>
-      </div>
+    <div class="booking-form">
+      <section class="booking-section">
+        <h3 class="booking-section__title">预约对象</h3>
+        <div class="booking-grid booking-grid--three">
+          <label>
+            宠物
+            <select v-model="form.pet_id_wsh" class="form-control">
+              <option value="">请选择宠物</option>
+              <option v-for="pet in pets" :key="pet.id_wsh" :value="pet.id_wsh">
+                {{ pet.name_wsh }} {{ pet.breed_wsh ? `(${pet.breed_wsh})` : '' }}
+              </option>
+            </select>
+          </label>
 
-      <label>
-        宠物
-        <select v-model="form.pet_id_wsh" class="form-control">
-          <option value="">请选择宠物</option>
-          <option v-for="pet in pets" :key="pet.id_wsh" :value="pet.id_wsh">
-            {{ pet.name_wsh }} {{ pet.breed_wsh ? `(${pet.breed_wsh})` : '' }}
-          </option>
-        </select>
-      </label>
+          <!-- 商家由当前服务指定，客户不可修改 -->
+          <div class="readonly-field">
+            <span class="readonly-label">商家</span>
+            <div class="readonly-value-row">
+              <span class="readonly-value">{{ merchantDisplayName }}</span>
+              <span class="readonly-badge">由当前服务指定</span>
+            </div>
+          </div>
 
-      <!-- 商家由当前服务指定，客户不可修改 -->
-      <div class="readonly-field">
-        <span class="readonly-label">商家</span>
-        <div class="readonly-value-row">
-          <span class="readonly-value">{{ merchantDisplayName }}</span>
-          <span class="readonly-badge">由当前服务指定</span>
+          <!-- 看护人不在这里指定：支付后由看护者抢单 / 商家指派 / 超时自动分配 -->
+          <div class="readonly-field">
+            <span class="readonly-label">看护人</span>
+            <div class="readonly-value-row">
+              <span class="readonly-value">由商家自动分配</span>
+              <span class="readonly-badge">支付后 30 分钟内确定</span>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <!-- 看护人不在这里指定：支付后由看护者抢单 / 商家指派 / 超时自动分配 -->
-      <div class="readonly-field">
-        <span class="readonly-label">看护人</span>
-        <div class="readonly-value-row">
-          <span class="readonly-value">由商家自动分配</span>
-          <span class="readonly-badge">支付后 30 分钟内确定</span>
+      <section class="booking-section">
+        <h3 class="booking-section__title">预约时间</h3>
+        <div class="booking-grid">
+          <!-- 可约日期由服务端 availability 决定；min/max 只是浏览器软约束 -->
+          <label>
+            送达日期
+            <input v-model="form.delivery_date_wsh" type="date" class="form-control" :min="minDate()" :max="maxDate()" :disabled="availabilityLoading || bookableDates.length === 0" @change="onDeliveryDateChange">
+            <span class="field-hint">{{ availabilityHint }}</span>
+          </label>
+          <label>
+            {{ slotMode ? '开始时间' : '送达时间' }}
+            <select v-model="form.delivery_slot_wsh" class="form-control" :disabled="!form.delivery_date_wsh || deliverySlotOptions.length === 0" @change="onDeliverySlotChange">
+              <option value="">{{ deliverySlotPlaceholder }}</option>
+              <option v-for="slot in deliverySlotOptions" :key="slot" :value="slot">{{ displaySlot(slot) }}</option>
+            </select>
+          </label>
+
+          <!-- 按小时计费：数量 × 计费粒度 = 总时长 -->
+          <label v-if="isHourUnit">
+            {{ slotQuantityLabel }}
+            <input data-testid="quantity-input" v-model.number="slotQuantity" type="number" class="form-control" min="1" :max="slotMaxQuantity">
+            <span class="field-hint">{{ slotQuantityHint }}</span>
+          </label>
+          <!-- 按次/按场计费：固定 1 个单位 -->
+          <label v-if="slotMode && !isHourUnit">
+            服务数量
+            <input class="form-control" :value="1" disabled>
+            <span class="field-hint">每次服务一个连续时段</span>
+          </label>
+
+          <!-- 按夜寄养：用户选夜数，离店日由夜数推导 -->
+          <label v-if="isNightUnit">
+            预订夜数
+            <input data-testid="nights-input" v-model.number="form.nights_wsh" type="number" class="form-control" min="1" :max="MAX_NIGHTS">
+            <span class="field-hint">￥{{ price || '--' }} / {{ unitLabel(serviceUnit) }}；最终金额以服务端报价为准</span>
+          </label>
+          <label v-if="isNightUnit">
+            离店日期（自动推导）
+            <input class="form-control" :value="nightCheckoutDate || '--'" disabled data-testid="checkout-date">
+            <span class="field-hint">请在门店营业时间内送达和接走宠物，寄养按夜计费</span>
+          </label>
+
+          <!-- 非 slot 模式才需要单独选接回时间 -->
+          <label v-if="!slotMode">
+            接回时间
+            <select v-model="form.pickup_slot_wsh" class="form-control" :disabled="!form.pickup_date_wsh || pickupSlotOptions.length === 0">
+              <option value="">{{ pickupSlotPlaceholder }}</option>
+              <option v-for="slot in pickupSlotOptions" :key="slot" :value="slot">{{ displaySlot(slot) }}</option>
+            </select>
+          </label>
         </div>
-      </div>
+      </section>
 
-      <!-- ========== 第二步：预约时间 ========== -->
-      <div class="form-section-title form-grid__wide">
-        <span class="form-step">2</span>
-        <span>预约时间</span>
-      </div>
+      <section class="booking-section">
+        <h3 class="booking-section__title">到店交接</h3>
+        <!-- 地址固定为门店，值由 fillDeliveryFromMerchant() 写入，客户不可改 -->
+        <label>
+          <span>宠物送达地址</span>
+          <input
+            class="form-control"
+            type="text"
+            :value="form.delivery_address_wsh || '请先选择门店'"
+            readonly
+            data-testid="delivery-address"
+          >
+          <span class="field-hint">宠物统一送至门店，由您当面交给看护者并出示交接码</span>
+        </label>
+      </section>
 
-      <!-- 可约日期由服务端 availability 决定；min/max 只是浏览器软约束 -->
-      <label>
-        送达日期
-        <input v-model="form.delivery_date_wsh" type="date" class="form-control" :min="minDate()" :max="maxDate()" :disabled="availabilityLoading || bookableDates.length === 0" @change="onDeliveryDateChange">
-        <span class="field-hint">{{ availabilityHint }}</span>
-      </label>
-      <label>
-        {{ slotMode ? '开始时间' : '送达时间' }}
-        <select v-model="form.delivery_slot_wsh" class="form-control" :disabled="!form.delivery_date_wsh || deliverySlotOptions.length === 0" @change="onDeliverySlotChange">
-          <option value="">{{ deliverySlotPlaceholder }}</option>
-          <option v-for="slot in deliverySlotOptions" :key="slot" :value="slot">{{ displaySlot(slot) }}</option>
-        </select>
-      </label>
-
-      <!-- 按小时计费：数量 × 计费粒度 = 总时长 -->
-      <label v-if="isHourUnit">
-        {{ slotQuantityLabel }}
-        <input data-testid="quantity-input" v-model.number="slotQuantity" type="number" class="form-control" min="1" :max="slotMaxQuantity">
-        <span class="field-hint">{{ slotQuantityHint }}</span>
-      </label>
-      <!-- 按次/按场计费：固定 1 个单位 -->
-      <label v-if="slotMode && !isHourUnit">
-        服务数量
-        <input class="form-control" :value="1" disabled>
-        <span class="field-hint">每次服务一个连续时段</span>
-      </label>
-
-      <!-- 按夜寄养：用户选夜数，离店日由夜数推导 -->
-      <label v-if="isNightUnit">
-        预订夜数
-        <input data-testid="nights-input" v-model.number="form.nights_wsh" type="number" class="form-control" min="1" :max="MAX_NIGHTS">
-        <span class="field-hint">￥{{ price || '--' }} / {{ unitLabel(serviceUnit) }}；最终金额以服务端报价为准</span>
-      </label>
-      <label v-if="isNightUnit">
-        离店日期（自动推导）
-        <input class="form-control" :value="nightCheckoutDate || '--'" disabled data-testid="checkout-date">
-        <span class="field-hint">请在门店营业时间内送达和接走宠物，寄养按夜计费</span>
-      </label>
-
-      <!-- 非 slot 模式才需要单独选接回时间 -->
-      <label v-if="!slotMode">
-        接回时间
-        <select v-model="form.pickup_slot_wsh" class="form-control" :disabled="!form.pickup_date_wsh || pickupSlotOptions.length === 0">
-          <option value="">{{ pickupSlotPlaceholder }}</option>
-          <option v-for="slot in pickupSlotOptions" :key="slot" :value="slot">{{ displaySlot(slot) }}</option>
-        </select>
-      </label>
-
-      <!-- ========== 第三步：到店交接 ========== -->
-      <div class="form-section-title form-grid__wide">
-        <span class="form-step">3</span>
-        <span>到店交接</span>
-      </div>
-      <!-- 地址固定为门店，值由 fillDeliveryFromMerchant() 写入，客户不可改 -->
-      <label class="form-grid__wide">
-        <span>宠物送达地址</span>
-        <input
-          class="form-control"
-          type="text"
-          :value="form.delivery_address_wsh || '请先选择门店'"
-          readonly
-          data-testid="delivery-address"
-        >
-        <span class="field-hint">宠物统一送至门店，由您当面交给看护者并出示交接码</span>
-      </label>
-
-      <!-- ========== 第四步：联系信息与备注 ========== -->
-      <div class="form-section-title form-grid__wide">
-        <span class="form-step">4</span>
-        <span>联系信息与备注</span>
-      </div>
-      <label>
-        紧急联系人
-        <input v-model="form.emergency_contact_name_wsh" class="form-control" placeholder="联系人姓名">
-      </label>
-      <label>
-        紧急联系电话
-        <input v-model="form.emergency_contact_phone_wsh" class="form-control" placeholder="联系人手机号" type="tel">
-      </label>
-      <!-- 后端已按门槛过滤并排序，首张即最优；用户手动改过后不再自动覆盖 -->
-      <label class="form-grid__wide">
-        优惠券
-        <select v-model="form.user_coupon_id_wsh" class="form-control" :disabled="couponLoading || availableCoupons.length === 0" @change="onCouponChange">
-          <option value="">{{ couponLoading ? '正在加载优惠券...' : (availableCoupons.length === 0 ? '暂无优惠券' : '不使用优惠券') }}</option>
-          <option v-for="coupon in availableCoupons" :key="coupon.id_wsh" :value="coupon.id_wsh">
-            {{ coupon.name_wsh || `优惠券 #${coupon.id_wsh}` }} · {{ couponText(coupon) }}
-          </option>
-        </select>
-      </label>
-      <label class="form-grid__wide">
-        备注
-        <textarea v-model="form.remark_wsh" class="form-control" rows="3" placeholder="饮食、过敏、用药、性格等注意事项"></textarea>
-      </label>
+      <section class="booking-section">
+        <h3 class="booking-section__title">联系信息与备注</h3>
+        <div class="booking-grid">
+          <label>
+            紧急联系人
+            <input v-model="form.emergency_contact_name_wsh" class="form-control" placeholder="联系人姓名">
+          </label>
+          <label>
+            紧急联系电话
+            <input v-model="form.emergency_contact_phone_wsh" class="form-control" placeholder="联系人手机号" type="tel">
+          </label>
+          <!-- 后端已按门槛过滤并排序，首张即最优；用户手动改过后不再自动覆盖 -->
+          <label class="booking-grid__wide">
+            优惠券
+            <select v-model="form.user_coupon_id_wsh" class="form-control" :disabled="couponLoading || availableCoupons.length === 0" @change="onCouponChange">
+              <option value="">{{ couponLoading ? '正在加载优惠券...' : (availableCoupons.length === 0 ? '暂无优惠券' : '不使用优惠券') }}</option>
+              <option v-for="coupon in availableCoupons" :key="coupon.id_wsh" :value="coupon.id_wsh">
+                {{ coupon.name_wsh || `优惠券 #${coupon.id_wsh}` }} · {{ couponText(coupon) }}
+              </option>
+            </select>
+          </label>
+          <label class="booking-grid__wide">
+            备注
+            <textarea v-model="form.remark_wsh" class="form-control" rows="3" placeholder="饮食、过敏、用药、性格等注意事项"></textarea>
+          </label>
+        </div>
+      </section>
     </div>
 
     <!-- ========== 报价区（金额唯一来源：后端 preview） ========== -->
@@ -173,19 +168,19 @@
     <div class="estimate" v-else>
       <!-- total 为 0 视为「尚无有效报价」，而非真的 0 元订单 -->
       <template v-if="estimatedAmount.total && estimatedAmount.total !== '0.00'">
-        <div>本次应付：￥{{ estimatedAmount.final }}</div>
-        <div style="font-weight:400;font-size:13px;margin-top:4px">
+        <strong>本次应付：￥{{ estimatedAmount.final }}</strong>
+        <div class="estimate__detail">
           原价 ￥{{ estimatedAmount.total }}
-          <span v-if="Number(estimatedAmount.couponDiscount) > 0" style="color:var(--color-danger);margin-left:8px">券减 ￥{{ estimatedAmount.couponDiscount }}</span>
+          <span v-if="Number(estimatedAmount.couponDiscount) > 0">券减 ￥{{ estimatedAmount.couponDiscount }}</span>
         </div>
       </template>
       <template v-else>选择宠物与服务时间后显示价格</template>
     </div>
 
     <template #footer>
-      <button class="btn btn-secondary btn-sm" type="button" @click="handleClose">取消</button>
+      <button class="btn btn-outline" type="button" @click="handleClose">取消</button>
       <!-- 只按「加载/错误态」禁用；表单不完整时仍可点，由 submitBlockReason 给出具体提示 -->
-      <button class="btn btn-primary btn-sm" type="button" :disabled="Boolean(submitLoadingReason)"
+      <button class="btn btn-primary" type="button" :disabled="Boolean(submitLoadingReason)"
               @click="submitOrder">
 
         {{ submitting ? '提交中...' : '确认下单' }}
@@ -1135,110 +1130,209 @@ function buildServiceDates(deliveryTime, pickupTime) {
 </script>
 
 <style scoped>
-.order-modal__header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--ref-line); }
-.order-modal__header h2 { margin: 2px 0 6px; font-size: 24px; font-weight: 600; color: var(--ref-ink); }
-.order-modal__eyebrow { margin: 0; color: var(--ref-brand-deep); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
-.order-modal__subtitle { margin: 0; color: var(--ref-muted); font-size: 13px; line-height: 1.6; }
-.order-modal__status { flex: 0 0 auto; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--ref-brand) 28%, var(--ref-line)); border-radius: 999px; color: var(--ref-brand-deep); background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface)); font-size: 12px; white-space: nowrap; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 16px; }
-.form-grid label { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--ref-line); border-radius: var(--radius-sm); background: var(--ref-surface); font-size: 13px; color: var(--ref-ink-soft); }
-.form-grid__wide { grid-column: 1 / -1; }
-
-/* 分步标题：让流程一目了然，先选看护人再选时间 */
-.form-section-title {
+.order-modal__header {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 4px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--color-foreground);
-}
-.form-section-title::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--color-border);
-  margin-left: 4px;
-}
-.form-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-size: 12px;
-  font-weight: 700;
-  flex-shrink: 0;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
 }
 
-.field-hint { min-height: 18px; color: var(--color-muted-foreground); font-size: 12px; line-height: 1.5; }
+.order-modal__subtitle {
+  max-width: 56ch;
+  margin-top: var(--space-1);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.order-price-note {
+  flex: 0 0 auto;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.booking-form {
+  display: grid;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.booking-section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.booking-section + .booking-section {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--ref-line);
+}
+
+.booking-section__title {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.booking-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.booking-grid--three {
+  grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+}
+
+.booking-grid label,
+.booking-section > label {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+}
+
+.booking-grid__wide {
+  grid-column: 1 / -1;
+}
+
+.field-hint {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
 .estimate {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 16px;
-  padding: 16px 18px;
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, rgba(249, 115, 22, 0.1), rgba(251, 146, 60, 0.04));
-  border: 1px solid rgba(249, 115, 22, 0.28);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--color-primary);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  color: var(--ref-brand-deep);
+  background: color-mix(in srgb, var(--ref-brand) 6%, var(--ref-surface));
+  border: 1px solid color-mix(in srgb, var(--ref-brand) 24%, var(--ref-line));
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.estimate strong {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.estimate--error {
+  color: var(--ref-danger);
+  border-color: color-mix(in srgb, var(--ref-danger) 36%, var(--ref-line));
+}
+
+.estimate__detail {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.estimate__detail span {
+  margin-left: var(--space-2);
+  color: var(--ref-danger);
 }
 
 .service-info-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(180px, .8fr);
-  gap: 12px 24px;
-  margin-top: 0;
-  padding: 14px 16px;
-  background: color-mix(in srgb, var(--ref-sand) 72%, var(--ref-surface));
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-md);
-  border-left: 3px solid var(--ref-brand);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--ref-line);
 }
 
-.service-info-row { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.8; }
-.service-info-label { color: var(--color-muted-foreground); min-width: 40px; font-size: 13px; }
-.service-info-value { color: var(--color-foreground); font-weight: 600; }
+.service-info-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.service-info-label {
+  flex: 0 0 auto;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.service-info-value {
+  color: var(--ref-ink);
+  font-weight: 600;
+}
 
 .readonly-field {
   display: grid;
   align-content: start;
-  gap: 6px;
-  padding: 12px 14px;
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ref-sand) 46%, var(--ref-surface));
-  font-size: 13px;
-  color: var(--color-muted-foreground);
+  gap: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
 }
-.readonly-label { font-size: 13px; }
-/* 高度与 .form-control 对齐（全局 input/select 控件高度） */
-.readonly-value-row { display: flex; align-items: center; gap: 8px; min-height: var(--control-height); }
-.readonly-value { font-size: 14px; color: var(--color-foreground); font-weight: 500; }
+
+.readonly-value-row {
+  display: flex;
+  min-height: var(--control-height);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-1);
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.readonly-value {
+  min-width: 0;
+  color: var(--ref-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .readonly-badge {
-  font-size: 11px;
-  padding: 2px 8px;
-  background: var(--color-primary);
-  color: #fff;
-  border-radius: var(--radius-inline);
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
   white-space: nowrap;
 }
 
-:deep(.order-create-dialog .app-dialog__body) { padding-top: 4px; }
-:deep(.order-create-dialog .app-dialog__footer) { position: sticky; bottom: 0; z-index: 2; margin-top: 16px; padding-top: 14px; background: var(--ref-surface); border-top: 1px solid var(--ref-line); }
+:deep(.order-create-dialog) {
+  display: flex;
+  max-height: min(90vh, 860px);
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:deep(.order-create-dialog .app-dialog__header) {
+  flex: 0 0 auto;
+}
+
+:deep(.order-create-dialog .app-dialog__body) {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-right: var(--space-2);
+}
+
+:deep(.order-create-dialog .app-dialog__footer) {
+  flex: 0 0 auto;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  background: var(--ref-surface);
+  border-top: 1px solid var(--ref-line);
+}
 
 @media (max-width: 700px) {
-  .order-modal__header { align-items: flex-start; }
-  .order-modal__status { display: none; }
-  .form-grid, .service-info-card { grid-template-columns: 1fr; }
-  .form-grid__wide { grid-column: auto; }
+  .booking-grid,
+  .booking-grid--three,
+  .service-info-card {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-grid__wide { grid-column: auto; }
 }
 </style>

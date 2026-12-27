@@ -17,7 +17,7 @@
       <button class="btn btn-sm btn-primary" type="button" @click="applyFilter">筛选</button>
       <button class="btn btn-sm" type="button" @click="resetFilters">重置</button>
     </div>
-    <DataTable :columns="columns" :data="complaints">
+    <DataTable :columns="columns" :data="complaints" :loading="loading">
       <template #default="{ row }">
         <div class="row-actions">
           <button
@@ -63,17 +63,15 @@
       </template>
     </DataTable>
 
-    <div class="pager-bar">
-      <div class="pager-size">
-        <span>每页</span>
-        <select v-model.number="size" :disabled="loading" @change="changeSize">
-          <option v-for="n in pageSizes" :key="n" :value="n">{{ n }} 条</option>
-        </select>
-      </div>
-      <span class="pager-info">共 {{ total }} 条 · 第 {{ page }} / {{ pages || 1 }} 页</span>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || page <= 1" @click="goPage(page - 1)">上一页</button>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading || pages === 0 || page >= pages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <PaginationBar
+      v-model:page="page"
+      v-model:page-size="size"
+      :total="total"
+      :page-sizes="[20, 50, 100]"
+      :loading="loading"
+      label="投诉列表分页"
+      @update:page="loadComplaints"
+    />
 
     <AppDialog
       :visible="!!pendingReview"
@@ -205,6 +203,7 @@ import {
 import { ComplaintStatus, enrichWithStatus } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 
 const appStore = useAppStore()
 const route = useRoute()
@@ -214,8 +213,7 @@ const complaints = ref([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const pages = ref(0)
-const pageSizes = [20, 50, 100]
+const loading = ref(false)
 // 筛选条件、证据弹窗、待处理的投诉，页面状态就这几块
 const filters = reactive({ status_wsh: '', keyword: '', merchant_id_wsh: null })
 const evidenceVisible = ref(false)
@@ -275,7 +273,6 @@ async function loadComplaints() {
       const data = response.data || {}
       complaints.value = (data.list || []).map(enrichComplaint)
       total.value = data.total || 0
-      pages.value = data.pages || 0
       if (data.page) page.value = data.page
     }
   } catch {
@@ -288,18 +285,6 @@ async function loadComplaints() {
 // 筛选条件变化回到第一页
 function applyFilter() {
   page.value = 1
-  loadComplaints()
-}
-
-function changeSize() {
-  page.value = 1
-  loadComplaints()
-}
-
-function goPage(target) {
-  if (target < 1 || target === page.value) return
-  if (pages.value && target > pages.value) return
-  page.value = target
   loadComplaints()
 }
 
@@ -407,26 +392,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.pager-bar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
-.pager-size {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-}
-.pager-size select {
-  width: auto;
-  min-width: 84px;
-}
 .admin-complaints-page {
   display: grid;
   gap: 16px;

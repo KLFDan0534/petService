@@ -1,24 +1,24 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { createUiTools } from './uiTools'
+import { isAbortSpeech, isConfirmSpeech, isRejectSpeech } from './policy'
+import { redactDigits } from './dom'
+import { createVoiceTrace } from './voiceTrace'
 import { VoiceAudio } from './audio'
 
 /**
- * 语音操作助手的连接与调度：
+ * 语音操作助手的连接与调度（通用，不认识任何业务）。
+ *
  * - 点「开始对话」：连后端 /api/voice/ws（JWT 走 query）→ 后端连 Deepgram → 收到 ready 后开麦上传 16k PCM；
- * - 也可以在浮窗输入框直接打字（sendText）：文字通过 {type:'user_text'} 发给后端，由后端用 Deepgram 的
- *   InjectUserMessage 注入对话，Deepgram 会像听到这句话一样走完 识别→思考→调用函数→播报 全流程；
- * - 语音会话开着时打字：直接发在当前连接上（不打断会话，Deepgram 会先触发 user_speaking 停掉当前播报再处理）；
- * - 还没开始会话时打字：自动发起一个不开麦克风的纯文字会话（mode='text'），ready 后把文字发出去；
- * - 收到二进制帧就播放（24k 播报）；收到 ui_command 就在当前页面执行界面函数并回 ui_result。
+ * - 也可以在浮窗输入框打字：{type:'user_text'} 经 Deepgram InjectUserMessage 注入同一条对话；
+ * - 收到二进制帧就播放（24k 播报）；收到 ui_command 就在当前页面执行通用界面原语并回 ui_result；
+ * - 语义快照 + 用户手动操作事件持续同步给模型，模型基于快照自行规划连贯操作。
  *
  * 生命周期要点：
- * - 每次 start/stop 都递增 sessionSeq，旧连接的消息、旧指令链、旧麦克风回调一律作废（防"停止后立刻重开"串台）；
- * - 所有 socket 回调先判断自己还是不是当前连接（socket !== ws 就忽略）；
- * - uiChain 串行执行 ui_command，且尾部 catch，任何一条指令抛错都不会让后续指令永久卡死。
+ * - 每次 start/stop 都递增 sessionSeq，旧连接的消息、旧指令链、旧麦克风回调一律作废；
+ * - turn 记录话轮，taskEpoch 记录任务代数：只有明确打断或上游取消才推进 taskEpoch 作废在跑任务；
+ * - uiChain 串行执行界面指令且尾部 catch，任何一条抛错都不会让后续指令永久卡死。
  */
-/** 判定"确实收到人声"的峰值阈值：正常说话远高于它，底噪低于它。 */
 const SOUND_PEAK_THRESHOLD = 0.02
-/** 开麦后多久没收到任何声音就提示一次（毫秒）。 */
 const SILENCE_WARN_MS = 8000
 
 export function useVoiceAgent(router) {
@@ -27,96 +27,93 @@ export function useVoiceAgent(router) {
   const mode = ref('voice')
   const lines = ref([])
   const error = ref('')
-  /** 当前麦克风信息（设备名 / 原生采样率），用于"戴耳机没识别到"的排障展示。 */
   const micInfo = ref({ label: '', sampleRate: 0 })
-  /** 这次会话是否已经收到过声音（用于静音告警与界面提示）。 */
   const micHeard = ref(false)
+  const latency = ref(null)
 
   const tools = createUiTools(router)
   let ws = null
+  const trace = createVoiceTrace(() => ws)
+  let notice = null
   let audio = null
   let sessionSeq = 0
-  /** 最后一次收到声音的时间戳与定时器（判断"完全没采到声音"）。 */
   let lastSoundAt = 0
   let levelWatchdog = 0
   let restartingCapture = false
-  /** 是否已经提示过"没收到声音"，收到声音后要把它撤掉。 */
   let silenceWarned = false
-  /** 本次会话是否开麦克风（「开始对话」= true；打字自动发起的会话 = false）。 */
   let withMic = true
-  /** 连接还没就绪时先记下要发的文字，ready 后立刻发；连接失败/停止会清空。 */
-  let pendingText = ''
-  /** 界面指令串行执行，避免两帧同时点击。 */
+  let pendingText = []
   let uiChain = Promise.resolve()
-  /** 最近一次已推送给后端的界面上下文（文本与结构摘要），用于去重。 */
+  let turn = 0
+  /** 任务代数：与话轮 turn 正交，只有明确打断才推进，作废在跑任务。 */
+  let taskEpoch = 0
+  let guard = {}
+  /** 用户真实操作事件队列，作为 <ui_event> 注入模型上下文。 */
+  let userEvents = []
   let lastContextText = ''
-  let lastContextDigest = ''
-  let lastContextPushAt = 0
   let contextTimer = 0
   let settleTimer = 0
   let observerTimer = 0
   let observer = null
   let removeRouteHook = null
 
-  /**
-   * 把当前界面上下文（路径/标题/弹窗/页面文字）同步给后端，后端用 Deepgram 的 UpdateThink
-   * 替换 Think 提示词，模型下一轮回答就能"看到"当前页面与弹窗。
-   * - force=true：文本有变化就推，忽略频率限制（ready / 路由切换 / 动作执行后的补推都用它，避免被限频吞掉）；
-   * - digestOnly=true：只有路径/标题/弹窗变化才推（MutationObserver 触发时用，页面文字流式变化不触发）。
-   */
-  function pushContext({ force = false, digestOnly = false } = {}) {
+  /** 把语义快照与用户动作事件推给后端（去重）。 */
+  function pushContext() {
     const socket = ws
     if (!socket || socket.readyState !== 1 || status.value === 'connecting') return
-    let ctx
+    let text
     try {
-      ctx = tools.context()
+      text = tools.snapshot.context(userEvents)
     } catch {
       return
     }
-    const digestChanged = ctx.digest !== lastContextDigest
-    const textChanged = ctx.text !== lastContextText
-    if (digestOnly && !digestChanged) return
-    // 文本完全没变就绝不重发：一次 UpdateThink 后端要重建约 12KB 的提示词+函数清单，
-    // Deepgram 回 ThinkUpdated 要 1 秒以上，还和麦克风音频共用同一条上行，重复发就是卡顿。
-    if (!textChanged) return
-    // 未强制且只是文字摘要变化（结构没变）：至少间隔 1 秒，避免频繁 UpdateThink
-    if (!force && !digestChanged && Date.now() - lastContextPushAt < 1000) return
-    lastContextText = ctx.text
-    lastContextDigest = ctx.digest
-    lastContextPushAt = Date.now()
-    socket.send(JSON.stringify({ type: 'context', text: ctx.text }))
+    userEvents = []
+    if (text === lastContextText) return
+    lastContextText = text
+    socket.send(JSON.stringify({ type: 'context', text }))
   }
 
-  function scheduleContext(delay = 300, options = { digestOnly: true }) {
+  function scheduleContext(delay) {
     clearTimeout(contextTimer)
-    contextTimer = setTimeout(() => pushContext(options), delay)
+    contextTimer = setTimeout(pushContext, delay)
   }
 
-  /** 清除所有上下文推送定时器（停止/重连/卸载时调用，防止旧定时器把上下文推给新会话）。 */
+  /** 记录用户真实操作（isTrusted），不含用户输入内容。 */
+  function observeUserAction(event) {
+    if (ws?.readyState !== 1 || !event?.isTrusted) return
+    const target = event.target
+    if (!target || target.closest?.('[data-ai-ignore]')) return
+    const label = redactDigits((target.getAttribute?.('aria-label') || target.getAttribute?.('placeholder') || target.tagName || '').slice(0, 40))
+    userEvents.push({ name: event.type, payload: label })
+    if (userEvents.length > 8) userEvents.shift()
+  }
+
+  function observeChange(event) {
+    if (ws?.readyState !== 1 || observerTimer || event?.target?.closest?.('[data-ai-ignore]')) return
+    observerTimer = setTimeout(() => {
+      observerTimer = 0
+      pushContext()
+    }, 120)
+  }
+
   function clearContextTimers() {
     clearTimeout(contextTimer)
     clearTimeout(settleTimer)
     clearTimeout(observerTimer)
+    observerTimer = 0
   }
 
-  /** 记录当前麦克风名称与原生采样率（戴耳机排障时要确认是否切到了耳机麦克风）。 */
   function refreshMicInfo() {
     const info = audio?.captureInfo
     if (!info) return
     micInfo.value = { label: info.label || '', sampleRate: info.sampleRate || 0 }
   }
 
-  /** 停止静音看门狗。 */
   function stopMicWatchdog() {
     clearTimeout(levelWatchdog)
     levelWatchdog = 0
   }
 
-  /**
-   * 静音看门狗：开麦后 SILENCE_WARN_MS 内一帧超过底噪的声音都没收到，就明确告诉用户"没采到声音"，
-   * 而不是静默地一直等（戴耳机最常见的原因就是输入设备静音或切到了蓝牙 HFP 麦克风）。
-   * 一旦 onLevel 收到真实声音会自动停掉，并撤掉提示。
-   */
   function startMicWatchdog() {
     stopMicWatchdog()
     silenceWarned = false
@@ -135,9 +132,53 @@ export function useVoiceAgent(router) {
     if (lines.value.length > 40) lines.value.shift()
   }
 
+  function stopNotice() {
+    if (notice) window.speechSynthesis?.cancel()
+    notice = null
+  }
+
+  function speakNotice(text) {
+    if (!withMic || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return
+    try {
+      const item = new SpeechSynthesisUtterance(text)
+      item.lang = 'zh-CN'
+      item.onend = item.onerror = () => { if (notice === item) notice = null }
+      notice = item
+      window.speechSynthesis.speak(item)
+    } catch { notice = null }
+  }
+
+  function beginTurn(speaking = false) {
+    stopNotice()
+    turn += 1
+    guard = { speaking, soundAt: guard.soundAt }
+    trace.record(turn, 'turn')
+    latency.value = null
+  }
+
+  /** 用户新转写到达：判定通用打断词、通用确认闸门，其余交给模型规划。 */
+  function onUserTranscript(text) {
+    beginTurn(true)
+    guard.speaking = false
+    guard.transcribedAt = performance.now()
+    trace.record(turn, 'transcript', '', guard.soundAt == null ? 0 : guard.transcribedAt - guard.soundAt)
+    pushLine('user', text)
+    const trimmed = text.trim()
+    if (isAbortSpeech(trimmed)) {
+      taskEpoch += 1
+      tools.clearPending()
+      trace.record(turn, 'interrupted')
+      return
+    }
+    if (tools.hasPending()) {
+      runUi({ name: 'ui_confirm', arguments: { speech: trimmed } }, { confirm: true })
+    }
+  }
+
   /** 在当前连接上把文字发给后端，由后端注入 Deepgram 对话。 */
   function sendUserText(socket, text) {
     if (!socket || socket.readyState !== 1) return false
+    beginTurn()
     socket.send(JSON.stringify({ type: 'user_text', text }))
     return true
   }
@@ -152,7 +193,6 @@ export function useVoiceAgent(router) {
             ?.startCapture()
             .then(() => {
               if (socket !== ws) return
-              // 记下实际用的麦克风和原生采样率（戴耳机排障的关键信息），并启动静音看门狗
               refreshMicInfo()
               startMicWatchdog()
             })
@@ -162,75 +202,110 @@ export function useVoiceAgent(router) {
               stop()
             })
         }
-        // 顺序很重要：先把当前界面上下文推给模型，再发用户的话（否则第一轮回答用的是旧上下文）
-        pushContext({ force: true })
-        if (pendingText) {
-          const text = pendingText
-          pendingText = ''
-          sendUserText(socket, text)
-        }
-        // 页面数据可能稍后才加载完：1.3 秒后强制补推一次（文本有变化才真正发送）
-        scheduleContext(1300, { force: true })
+        pushContext()
+        for (const text of pendingText.splice(0)) sendUserText(socket, text)
+        scheduleContext(1300)
         break
       case 'user_speaking':
-        // 用户插话（或打了字）：立刻停播，转回聆听
+        // 用户开口只停播；不作废在跑任务，让它把真实结果回给模型。
         audio?.bargeIn()
+        guard.speaking = true
         status.value = 'listening'
         break
       case 'transcript':
-        if (msg.content) pushLine(msg.role === 'user' ? 'user' : 'assistant', msg.content)
+        if (msg.role === 'user' && msg.content) onUserTranscript(msg.content)
+        else if (msg.content) pushLine('assistant', msg.content)
         break
       case 'agent_thinking':
-        status.value = 'thinking'
+        trace.record(turn, 'interpreting')
+        if (status.value !== 'acting') status.value = 'thinking'
         break
       case 'agent_audio_done':
-        // 这一句的音频已经全部到达：让播放器把不足起播阈值的尾巴也放完
+        if (guard.transcribedAt != null && !guard.started && !guard.noAction) {
+          guard.noAction = true
+          trace.record(turn, 'no_action', '', performance.now() - guard.transcribedAt)
+        }
         audio?.markStreamEnd()
-        status.value = 'listening'
+        if (status.value !== 'acting') status.value = 'listening'
         break
       case 'ui_command':
         runUi(msg)
         break
+      case 'ui_cancel':
+        trace.record(turn, 'interrupted')
+        if (msg.id) (guard.cancelledIds ??= new Set()).add(msg.id)
+        else guard.cancelAll = true
+        break
       case 'error':
+        trace.record(turn, 'error')
         error.value = msg.message || '语音服务出错'
         break
     }
   }
 
-  function runUi(msg) {
+  function runUi(msg, local = null) {
     const seq = sessionSeq
+    const commandEpoch = taskEpoch
+    const commandGuard = guard
+    const queuedAt = performance.now()
+    const expires = queuedAt + 9000
+    const interrupted = commandGuard.speaking && !['ui_snapshot', 'ui_find', 'ui_navigate_pages'].includes(msg.name)
+    const active = () => !interrupted && !commandGuard.cancelledIds?.has(msg.id) && !commandGuard.cancelAll
+      && seq === sessionSeq && commandEpoch === taskEpoch && ws?.readyState === 1 && performance.now() < expires
     uiChain = uiChain.then(async () => {
-      if (seq !== sessionSeq) return // 会话已重启/停止：丢弃旧指令
+      if (seq !== sessionSeq) return
       status.value = 'acting'
       let content
+      const startedAt = performance.now()
+      commandGuard.started = true
+      const record = (event, count = 0) => {
+        if (seq === sessionSeq) trace.record(turn, event, msg.name, performance.now() - startedAt, count)
+      }
+      commandGuard.trace = record
+      trace.record(turn, local ? 'local_start' : 'model_start', msg.name, startedAt - queuedAt)
+      const measure = active() && !latency.value && !['ui_snapshot', 'ui_find', 'ui_navigate_pages'].includes(msg.name)
+      if (measure) {
+        const sound = commandGuard.soundAt
+        latency.value = {
+          start: sound == null ? null : Math.round(startedAt - sound),
+          transcript: commandGuard.transcribedAt == null ? null : Math.round(startedAt - commandGuard.transcribedAt),
+          queue: Math.round(startedAt - queuedAt), duration: null,
+        }
+      }
       try {
-        content = await tools.execute(msg.name, msg.arguments)
+        content = active()
+          ? await tools.execute(msg.name, msg.arguments, active, commandGuard)
+          : '已取消过期指令，未执行。'
       } catch (e) {
+        if (msg.name === 'ui_type') commandGuard.failedWrite = true
         content = '界面操作执行失败：' + (e?.message || '未知错误')
       }
       if (seq !== sessionSeq) return
-      pushLine('ui', content)
-      // 顺序很重要：先把动作后的新界面上下文推给模型，再回执 ui_result，
-      // 这样后端按 FIFO 入链时 UpdateThink 先于 FunctionCallResponse 到达 Deepgram，模型下一轮就用新上下文
-      pushContext({ force: true })
-      if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'ui_result', id: msg.id, content }))
+      if (!active()) record('interrupted')
+      else if (/^(不能|没有|无法|操作已取消|控件被遮挡|控件状态已变化|涉及资金|已暂停)/.test(content)) record('blocked')
+      else if (/失败|执行出错/.test(content)) record('error')
+      else record('returned')
+      if (measure && guard === commandGuard && latency.value) latency.value.duration = Math.round(performance.now() - startedAt)
+      commandGuard.feedback = content.split('\n')[0].slice(0, 150)
+      if (local?.confirm && (isConfirmSpeech(msg.arguments?.speech) || isRejectSpeech(msg.arguments?.speech))) {
+        pushLine('ui', content.split('\n')[0])
+        if (active()) speakNotice(content.split('\n')[0])
+      }
+      if (!local && ws?.readyState === 1) ws.send(JSON.stringify({ type: 'ui_result', id: msg.id, content }))
+      pushContext()
       if (status.value === 'acting') status.value = 'listening'
-      // 界面动作可能改变了页面/弹窗：等页面稳定后强制补推一次（异步加载的数据/表单值变化）
-      scheduleContext(800, { force: true })
+      scheduleContext(800)
     }).catch(() => {
-      // 理论上不会到这里（execute 内部已兜住），兜一层防止链永久变 rejected
+      // 兜一层防止链永久变 rejected
     })
   }
 
-  /**
-   * 开始会话。
-   * @param {{ mic?: boolean }} options mic=false 表示纯文字会话（不申请麦克风）
-   */
+  /** 开始会话。mic=false 表示纯文字会话（不申请麦克风）。 */
   function start(options) {
-    // 连接中/已连接不重复建连；已关闭的旧连接允许重连
     if (ws && (ws.readyState === 0 || ws.readyState === 1)) return
     const token = localStorage.getItem('token')
     if (!token) {
+      pendingText = []
       error.value = '请先登录后再使用语音操作'
       return
     }
@@ -239,14 +314,18 @@ export function useVoiceAgent(router) {
     status.value = 'connecting'
     clearContextTimers()
     lastContextText = ''
-    lastContextDigest = ''
-    lastContextPushAt = 0
+    userEvents = []
+    uiChain = Promise.resolve()
+    guard = {}
+    tools.clearPending()
+    latency.value = null
     withMic = !options || options.mic !== false
     mode.value = withMic ? 'voice' : 'text'
     micHeard.value = false
     micInfo.value = { label: '', sampleRate: 0 }
     lastSoundAt = 0
     sessionSeq += 1
+    taskEpoch += 1
     const seq = sessionSeq
 
     audio = new VoiceAudio({
@@ -254,18 +333,16 @@ export function useVoiceAgent(router) {
         if (withMic && ws?.readyState === 1) ws.send(pcm)
       },
       onLevel: (peak) => {
-        // 只有超过底噪阈值才算"真的收到了声音"，用来判断耳机麦克风是否在出静音
         if (typeof peak !== 'number' || peak < SOUND_PEAK_THRESHOLD) return
         lastSoundAt = Date.now()
+        if (guard.speaking) guard.soundAt = performance.now()
         micHeard.value = true
         stopMicWatchdog()
-        // 之前提示过"没采到声音"，现在采到了：把提示撤掉，避免误导用户
         if (silenceWarned) {
           silenceWarned = false
           error.value = ''
         }
       },
-      // 耳机插拔会切换系统默认输入设备：必须重开采集，否则还在读已经拔掉的那个设备（等于静音）
       onDeviceChange: () => {
         if (!withMic || restartingCapture) return
         restartingCapture = true
@@ -275,12 +352,8 @@ export function useVoiceAgent(router) {
             refreshMicInfo()
             startMicWatchdog()
           })
-          .catch(() => {
-            // 重开失败不清空旧提示，由 watchdog 继续提示用户手动换设备
-          })
-          .finally(() => {
-            restartingCapture = false
-          })
+          .catch(() => {})
+          .finally(() => { restartingCapture = false })
       },
     })
     audio.initPlayback()
@@ -296,40 +369,33 @@ export function useVoiceAgent(router) {
         return
       }
       let msg
-      try {
-        msg = JSON.parse(event.data)
-      } catch {
-        return
-      }
+      try { msg = JSON.parse(event.data) } catch { return }
       handle(socket, msg)
     }
     socket.onerror = () => {
       if (socket !== ws || seq !== sessionSeq) return
-      pendingText = ''
+      pendingText = []
       error.value = '语音连接失败，请确认后端已启动并配置了 Deepgram Key'
       status.value = 'error'
-      try {
-        socket.close()
-      } catch {
-        // 已断开
-      }
+      try { socket.close() } catch { /* 已断开 */ }
     }
     socket.onclose = () => {
       if (socket !== ws) return
+      stopNotice()
+      sessionSeq += 1
+      taskEpoch += 1
+      audio?.stop()
+      audio = null
       ws = null
-      pendingText = ''
+      pendingText = []
+      tools.clearPending()
       clearContextTimers()
       stopMicWatchdog()
-      // 出错态保留，让用户看到错误提示；正常关闭回到未开始
       if (status.value !== 'error') status.value = 'idle'
     }
   }
 
-  /**
-   * 打字发送：会话已连接就直接注入当前对话；连接中则等 ready 后发；
-   * 还没开始会话则自动开一个不开麦克风的文字会话再发。
-   * @returns {boolean} 文字非空并已发送/排队时为 true
-   */
+  /** 打字发送：会话已连接就直接注入；否则排队并在 ready 后发。 */
   function sendText(raw) {
     const text = String(raw ?? '').trim()
     if (!text) return false
@@ -338,54 +404,60 @@ export function useVoiceAgent(router) {
     if (socket && socket.readyState === 1 && status.value !== 'connecting') {
       return sendUserText(socket, text)
     }
-    pendingText = text
+    pendingText.push(text)
     if (socket && socket.readyState === 0) return true
     start({ mic: false })
     return true
   }
 
   function stop() {
+    stopNotice()
     sessionSeq += 1
+    taskEpoch += 1
     const socket = ws
     ws = null
-    pendingText = ''
+    pendingText = []
+    tools.clearPending()
     clearContextTimers()
     stopMicWatchdog()
-    try {
-      socket?.close()
-    } catch {
-      // 已断开
-    }
+    try { socket?.close() } catch { /* 已断开 */ }
     audio?.stop()
     audio = null
     status.value = 'idle'
   }
 
-  // 调试/自动化测试入口（仅开发模式）：不经过语音也能直接执行界面函数
   onMounted(() => {
     if (import.meta.env.DEV) window.__uiAgent = tools
-    // 用户手动切换页面/弹窗时也要更新模型看到的上下文：
-    // 路由变化 → 250ms 后按结构变化推送，1.3s 后再强制补一次（等接口数据渲染完）
     if (typeof router?.afterEach === 'function') {
       removeRouteHook = router.afterEach(() => {
         if (!ws || ws.readyState !== 1) return
-        scheduleContext(250, { digestOnly: true })
+        scheduleContext(250)
         clearTimeout(settleTimer)
-        settleTimer = setTimeout(() => pushContext({ force: true }), 1300)
+        settleTimer = setTimeout(pushContext, 1300)
       })
     }
-    // 弹窗打开/关闭、页面局部重渲染：独立防抖定时器（不挤掉路由/就绪的推送），只按"结构摘要"变化推送
+    document.addEventListener('click', observeUserAction, true)
+    document.addEventListener('change', observeUserAction, true)
+    document.addEventListener('input', observeUserAction, true)
+    document.addEventListener('change', observeChange, true)
+    document.addEventListener('input', observeChange, true)
     if (typeof MutationObserver !== 'undefined' && document.body) {
-      observer = new MutationObserver(() => {
-        if (!ws || ws.readyState !== 1) return
-        clearTimeout(observerTimer)
-        observerTimer = setTimeout(() => pushContext({ digestOnly: true }), 500)
+      observer = new MutationObserver(records => {
+        if (records.some(record => !(record.target.parentElement?.closest('[data-ai-ignore]') || record.target.closest?.('[data-ai-ignore]')))) observeChange()
       })
-      observer.observe(document.body, { childList: true, subtree: true })
+      observer.observe(document.body, {
+        childList: true, subtree: true, characterData: true,
+        attributeFilter: ['disabled', 'readonly', 'required', 'aria-disabled', 'aria-busy', 'aria-hidden', 'hidden', 'value', 'href'],
+      })
     }
   })
   onBeforeUnmount(() => {
     stop()
+    document.removeEventListener('click', observeUserAction, true)
+    document.removeEventListener('change', observeUserAction, true)
+    document.removeEventListener('input', observeUserAction, true)
+    document.removeEventListener('change', observeChange, true)
+    document.removeEventListener('input', observeChange, true)
     clearContextTimers()
     if (observer) observer.disconnect()
     if (removeRouteHook) removeRouteHook()
@@ -394,5 +466,5 @@ export function useVoiceAgent(router) {
     if (window.__uiAgent === tools) delete window.__uiAgent
   })
 
-  return { status, mode, lines, error, micInfo, micHeard, start, stop, sendText }
+  return { status, mode, lines, error, micInfo, micHeard, latency, start, stop, sendText, downloadTrace: trace.download, clearTrace: trace.clear }
 }
