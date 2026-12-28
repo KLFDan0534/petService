@@ -304,13 +304,14 @@ watch(
   gap: var(--space-2);
   justify-self: start;
   color: var(--ref-ink);
-  font-size: var(--text-base);
-  font-weight: 700;
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
   white-space: nowrap;
 }
 
 .user-logo:hover {
-  color: var(--ref-brand-deep);
+  color: var(--ref-ink);
 }
 
 .logo-mark {
@@ -320,8 +321,8 @@ watch(
   place-items: center;
   color: var(--ref-ink);
   background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-control);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
   font-family: var(--ref-font-display);
   font-size: var(--text-sm);
 }
@@ -335,6 +336,7 @@ watch(
   gap: var(--space-1);
 }
 
+/* 界面9 NavLink：44 高、wobble-sm、选中 sun 色块 + 墨色描边 + 粗体 + 深字 */
 .user-nav a {
   display: inline-flex;
   min-height: var(--control-height);
@@ -342,35 +344,39 @@ watch(
   gap: var(--space-1);
   padding: 0 var(--space-3);
   color: var(--ref-ink-soft);
-  border-radius: var(--radius-control);
-  font-size: var(--text-sm);
-  font-weight: 600;
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-body);
+  font-weight: 700;
   white-space: nowrap;
   transition:
     color var(--transition-fast),
-    background-color var(--transition-fast);
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .user-nav a:hover {
-  color: var(--ref-brand-deep);
-  background: var(--ref-cream);
+  color: var(--ref-ink);
+  background: var(--ref-sand);
 }
 
 .user-nav a.router-link-active:not(.nav-role-action) {
-  color: var(--ref-brand-deep);
-  background: var(--ref-cream);
+  color: var(--on-tint);
+  background: var(--tint-sun);
+  border-color: var(--ink-outline);
+  font-weight: 700;
 }
 
 .user-nav a.nav-role-action {
   color: var(--ref-brand-deep);
-  border: 1px solid var(--ref-line);
+  border-color: var(--ink-outline);
 }
 
 .user-nav a.nav-role-action:hover,
 .user-nav a.nav-role-action.router-link-active {
   color: var(--ref-on-brand);
   background: var(--ref-brand);
-  border-color: var(--ref-brand);
+  border-color: var(--ink-outline);
 }
 
 .nav-unread-badge {

@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="支付记录" description="查看平台支付流水，跟踪每笔订单的支付状态。" />
     <div class="admin-filters">
       <input
         v-model="filters.keyword"
@@ -43,6 +44,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getAdminPayments } from '@/api/payment'
 import { PaymentStatus, enrichWithStatus } from '@/constants/statusMaps'
 

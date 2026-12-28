@@ -171,9 +171,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   color: var(--ref-ink);
   background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-lg);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
+  box-shadow: var(--shadow-float);
   outline: none;
   animation: app-dialog-in var(--transition-normal);
 }
@@ -192,8 +192,9 @@ onBeforeUnmount(() => {
 
 .app-dialog__header h2 {
   color: var(--ref-ink);
-  font-size: var(--text-lg);
-  font-weight: 700;
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
   line-height: var(--leading-tight);
 }
 
@@ -212,8 +213,8 @@ onBeforeUnmount(() => {
   place-items: center;
   color: var(--ref-muted);
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
   transition:
     color var(--transition-fast),
     background-color var(--transition-fast);

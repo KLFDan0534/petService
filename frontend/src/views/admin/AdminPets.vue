@@ -1,6 +1,8 @@
 <template>
-  <div>
-    <button class="btn btn-primary" style="margin-bottom:16px" @click="addPet()">+ 添加宠物</button>
+  <div class="page-shell">
+    <PageHeader title="宠物档案" description="查看全平台宠物档案，支持编辑与删除。">
+      <button class="btn btn-primary" type="button" @click="addPet()">+ 添加宠物</button>
+    </PageHeader>
     <DataTable :columns="[{label:'编号',key:'id_wsh'},{label:'宠物名',key:'name_wsh'},{label:'类型',key:'type_wsh'},{label:'品种',key:'breed_wsh'},{label:'主人',key:'owner_name_wsh'},]" :data="pets" :loading="loading">
       <template #default="{ row }">
         <button class="btn btn-sm btn-outline" @click="viewDetail(row)">查看</button>
@@ -85,6 +87,7 @@ import { getAdminPetsPage, createPet, updatePet, deletePet as apiDeletePet } fro
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 const appStore = useAppStore()
 // detailPet 有值就弹详情，editingPet 有值就说明是改而不是加
 const pets = ref([])

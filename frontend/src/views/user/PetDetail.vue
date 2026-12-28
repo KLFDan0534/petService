@@ -36,6 +36,7 @@
             :alt="`${pet.name_wsh} 的照片`"
             class="media-image"
             placeholder="还没有照片"
+            :fallback-src="petPhoto"
             loading="eager"
           />
           <label
@@ -222,6 +223,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { usePetDetail } from '@/composables/usePetDetail'
+import { KEEPER_AVATARS } from '@/data/localPhotos'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -258,6 +260,12 @@ const avatarUploading = ref(false)
 const detailDescription = computed(() => {
   if (!pet.value) return loading.value ? '正在同步宠物档案…' : '查看照护要点、健康报告与服务记录。'
   return `${petTypeLabel(pet.value.type_wsh)} · ${pet.value.breed_wsh || '未知品种'}`
+})
+
+// 没上传头像或头像加载失败时，用本地宠物特写顶上
+const petPhoto = computed(() => {
+  const seed = Math.abs(Number(pet.value?.id_wsh || 0))
+  return KEEPER_AVATARS[seed % KEEPER_AVATARS.length]
 })
 
 function petTypeLabel(type) {

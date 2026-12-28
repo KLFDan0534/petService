@@ -95,7 +95,7 @@
 
       <div v-else-if="visible.length" class="kp-grid">
         <article
-          v-for="keeper in visible"
+          v-for="(keeper, index) in visible"
           :key="keeper.id_wsh"
           class="card card--quiet kp-card"
           role="button"
@@ -111,6 +111,7 @@
               :src="keeper.avatar_wsh"
               :alt="`${keeper.name_wsh || '照护师'}的照片`"
               :placeholder="keeper.name_wsh"
+              :fallback-src="KEEPER_AVATARS[index % KEEPER_AVATARS.length]"
             />
             <div class="kp-body">
               <div class="kp-headline">
@@ -182,6 +183,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Close, Search } from '@element-plus/icons-vue'
 import { getKeepers } from '@/api/keeper'
+import { KEEPER_AVATARS } from '@/data/localPhotos'
 import { formatMoney } from '@/utils/format'
 import AppIcon from '@/components/common/AppIcon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'

@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="文件资源" description="查看平台上传的文件资源，可按文件名搜索。" />
     <div class="admin-filters">
       <input
         v-model="filters.keyword"
@@ -41,6 +42,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getAdminFiles } from '@/api/file'
 
 const files = ref([])

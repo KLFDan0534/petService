@@ -1,12 +1,8 @@
 <template>
-  <div>
-    <section class="toolbar-card">
-      <div>
-        <h2>交易记录</h2>
-        <p>查看全平台资金流水，可按类型筛选充值记录、余额调整记录。</p>
-      </div>
-      <button class="btn btn-outline btn-sm" type="button" :disabled="loading" @click="load">刷新</button>
-    </section>
+  <div class="page-shell">
+    <PageHeader title="交易记录" description="查看全平台资金流水，可按类型筛选充值记录、余额调整记录。">
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="load">{{ loading ? '刷新中…' : '刷新' }}</button>
+    </PageHeader>
 
     <section class="filter-bar">
       <button
@@ -42,6 +38,7 @@ import { ref, onMounted } from 'vue'
 import { getTransactionsPage } from '@/api/wallet'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { TransactionStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 const transactions = ref([])
@@ -121,19 +118,6 @@ async function load() {
 </script>
 
 <style scoped>
-.toolbar-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-card);
-}
-.toolbar-card h2 { margin: 0 0 4px; font-size: 20px; }
-.toolbar-card p { margin: 0; color: var(--color-muted-foreground); font-size: 13px; }
 .filter-bar {
   display: flex;
   gap: 8px;

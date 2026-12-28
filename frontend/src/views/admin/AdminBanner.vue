@@ -1,6 +1,8 @@
 <template>
-  <div>
-    <button class="btn btn-primary" style="margin-bottom:16px" @click="addBanner()">+ 投放广告</button>
+  <div class="page-shell">
+    <PageHeader title="轮播广告" description="管理首页轮播广告的展示内容、排序与上下架。">
+      <button class="btn btn-primary" type="button" :disabled="uploading" @click="addBanner()">+ 投放广告</button>
+    </PageHeader>
     <DataTable :columns="[{label:'ID',key:'id_wsh'},{label:'标题',key:'title_wsh'},{label:'图片',key:'image_url_wsh'},{label:'链接',key:'link_url_wsh'},{label:'排序',key:'sort_order_wsh'},{label:'状态',key:'status_label_wsh'},]" :data="banners">
       <template #default="{ row }">
         <button class="btn btn-sm btn-success" @click="toggleBanner(row)" v-if="row.status_wsh === 0">上架</button>
@@ -38,6 +40,7 @@ import { uploadFileToDirectory } from '@/api/file'
 import { BannerStatus, enrichWithStatus } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 const appStore = useAppStore()
 const banners = ref([])
 

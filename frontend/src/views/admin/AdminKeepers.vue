@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="照护师管理" description="审核照护师资质，维护其服务状态。" />
     <div style="display:flex;gap:8px;margin-bottom:16px">
       <button v-for="t in tabs" :key="t.key" :class="['btn', activeTab === t.key ? 'btn-primary' : 'btn-outline', 'btn-sm']"
         @click="activeTab = t.key; loadKeepers()">{{ t.label }}</button>
@@ -31,6 +32,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { getKeepers, approveKeeper, rejectKeeper, updateKeeper } from '@/api/keeper'
 import DataTable from '@/components/common/DataTable.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 const keepers = ref([])

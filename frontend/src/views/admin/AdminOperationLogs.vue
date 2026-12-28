@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="操作日志" description="记录后台管理操作，便于审计与排查问题。" />
     <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center">
       <select v-model="filter.module" class="input" style="width:140px">
         <option value="">全部模块</option>
@@ -60,7 +61,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { getOperationLogs } from '@/api/admin'
 import PaginationBar from '@/components/common/PaginationBar.vue'
-
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const logs = ref([])
 const page = ref(1)

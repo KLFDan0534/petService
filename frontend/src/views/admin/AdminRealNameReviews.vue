@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="实名认证审核" description="审核用户实名认证资料，保障交易安全。" />
     <div style="display:flex;gap:8px;margin-bottom:16px">
       <button v-for="t in tabs" :key="t.key" :class="['btn', activeTab === t.key ? 'btn-primary' : 'btn-outline', 'btn-sm']"
         type="button" @click="changeTab(t.key)">{{ t.label }}</button>
@@ -64,6 +65,7 @@ import { RealNameStatus, enrichWithStatus } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 // 当前 tab、页码、搜索词都在这，切换 tab 会重新拉一次

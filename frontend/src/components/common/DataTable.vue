@@ -32,13 +32,17 @@
 
       <tbody v-else>
         <tr v-for="(row, index) in data" :key="resolveRowKey(row, index)">
-          <td v-for="(col, columnIndex) in columns" :key="columnKey(col, columnIndex)">
+          <td
+            v-for="(col, columnIndex) in columns"
+            :key="columnKey(col, columnIndex)"
+            :data-label="col.label || col.key || col"
+          >
             <span v-if="isBadgeCell(cellValue(row, col))" :class="['badge', cellValue(row, col).badge]">
               {{ cellValue(row, col).label }}
             </span>
             <span v-else class="cell-text">{{ formatCell(cellValue(row, col)) }}</span>
           </td>
-          <td v-if="$slots.default"><slot :row="row" :index="index" /></td>
+          <td v-if="$slots.default" data-label="操作" class="cell-actions"><slot :row="row" :index="index" /></td>
         </tr>
 
         <tr v-if="data.length === 0">
@@ -167,6 +171,81 @@ function retry() {
 @keyframes table-skeleton {
   to {
     background-position: -200% 0;
+  }
+}
+
+/* 界面9 DataTable：桌面为表格（上下 2px 墨线、sunken 表头）；手机每行变「列名：内容」分段 */
+@media (max-width: 720px) {
+  .table-wrap {
+    overflow-x: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .table-wrap table {
+    min-width: 0;
+    display: block;
+  }
+
+  .table-wrap thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .table-wrap tbody {
+    display: block;
+  }
+
+  .table-wrap tbody tr {
+    display: block;
+    padding: var(--space-3);
+    margin-bottom: var(--space-3);
+    background: var(--ref-surface);
+    border: 2px solid var(--ink-outline);
+    border-radius: var(--radius-wobble);
+  }
+
+  .table-wrap tbody td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-1) 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+
+  .table-wrap tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--ref-ink-soft);
+    font-size: var(--text-note);
+    text-align: left;
+  }
+
+  .table-wrap tbody td.cell-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+  }
+
+  .table-wrap tbody td.cell-actions::before {
+    content: none;
+  }
+
+  .table-wrap tbody td.table-state {
+    display: block;
+    text-align: center;
+  }
+
+  .table-wrap tbody td.table-state::before {
+    content: none;
   }
 }
 </style>

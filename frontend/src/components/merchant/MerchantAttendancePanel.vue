@@ -85,78 +85,101 @@ function formatMeters(value) {
 <style scoped>
 .merchant-attendance {
   display: grid;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: var(--space-3);
 }
+
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
+
 .panel-header h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 600;
-  color: #1f2329;
+  margin: 0 0 var(--space-1);
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
+  line-height: 1.33;
 }
+
 .panel-header p {
   margin: 0;
-  font-size: 13px;
-  color: #8f959e;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
+
 .summary-item {
   display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid #dee0e3;
-  border-radius: var(--radius-inline);
-  background: #fff;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
+
 .summary-item span {
-  font-size: 12px;
-  color: #8f959e;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
+
 .summary-item strong {
-  font-size: 20px;
-  color: #1f2329;
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-price);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
+
 .table-wrap {
   overflow-x: auto;
-  border: 1px solid #dee0e3;
-  border-radius: var(--radius-inline);
-  background: #fff;
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
+
 table {
   width: 100%;
-  border-collapse: collapse;
   min-width: 560px;
+  border-collapse: collapse;
 }
+
 th,
 td {
-  padding: 10px 12px;
-  border-bottom: 1px solid #eff0f2;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid var(--ref-line);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-note);
 }
+
 th {
-  color: #646a73;
-  background: #fafafa;
-  font-weight: 600;
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+  border-bottom: 2px solid var(--ink-outline);
+  font-weight: 700;
 }
+
 .empty-cell {
-  color: #8f959e;
+  color: var(--ref-ink-soft);
   text-align: center;
 }
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 @media (max-width: 900px) {
   .summary-grid {
     grid-template-columns: 1fr;
   }
+
   .panel-header {
     align-items: flex-start;
     flex-direction: column;

@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="看护出勤" description="查看寄养员的签到签退记录，可按日期与状态筛选。" />
     <div class="admin-filters">
       <button class="btn btn-sm btn-primary" type="button" @click="applyFilters">筛选</button>
       <button class="btn btn-sm" type="button" @click="resetFilters">重置</button>
@@ -34,6 +35,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getAdminAttendance } from '@/api/attendance'
 
 const attendance = ref([])

@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => state.router,
+  useRoute: () => ({ fullPath: '/dashboard', query: {} }),
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -31,6 +32,15 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ get isLoggedIn() { return state.auth.isLoggedIn } }),
+}))
+
+// 首页要拿一级分类做色块入口，这里给一份最小分类表，免得真去调接口
+vi.mock('@/stores/category', () => ({
+  useCategoryStore: () => ({
+    categories: [{ id_wsh: 1, name_wsh: '寄养服务', code_wsh: 'BOARDING', sort_order_wsh: 1 }],
+    loadCategories: vi.fn(),
+    getCategoryName: () => '寄养服务',
+  }),
 }))
 
 vi.mock('@/api/keeper', () => ({
@@ -73,7 +83,7 @@ describe('Dashboard booking CTA (F-NAV-002)', () => {
     await flushPromises()
     await flushPromises()
 
-    const cta = wrapper.find('.cta-primary')
+    const cta = wrapper.find('.db-card__book')
     expect(cta.exists()).toBe(true)
     await cta.trigger('click')
 

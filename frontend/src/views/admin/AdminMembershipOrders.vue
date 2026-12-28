@@ -1,21 +1,18 @@
 <template>
-  <div class="membership-order-page">
-    <div class="membership-order-toolbar">
-      <h2>会员订单管理</h2>
-      <div class="toolbar-actions">
-        <select v-model="statusFilter" class="filter-select" @change="loadOrders">
-          <option value="">全部状态</option>
-          <option value="pending">待支付</option>
-          <option value="paid">已支付</option>
-          <option value="cancelled">已取消</option>
-          <option value="refunded">已退款</option>
-        </select>
-        <button class="btn btn-outline btn-sm icon-btn" type="button" :disabled="loading" @click="loadOrders">
-          <AppIcon><Refresh /></AppIcon>
-          <span>刷新</span>
-        </button>
-      </div>
-    </div>
+  <div class="page-shell membership-order-page">
+    <PageHeader title="会员订单" description="查看会员套餐订单，确认支付状态。">
+      <select v-model="statusFilter" class="filter-select" @change="loadOrders">
+        <option value="">全部状态</option>
+        <option value="pending">待支付</option>
+        <option value="paid">已支付</option>
+        <option value="cancelled">已取消</option>
+        <option value="refunded">已退款</option>
+      </select>
+      <button class="btn btn-outline icon-btn" type="button" :disabled="loading" @click="loadOrders">
+        <AppIcon><Refresh /></AppIcon>
+        <span>{{ loading ? '刷新中…' : '刷新' }}</span>
+      </button>
+    </PageHeader>
 
     <div v-if="loading" class="loading">加载中...</div>
     <div v-else class="table-wrap">
@@ -81,6 +78,7 @@ import { onMounted, ref } from 'vue'
 import { CreditCard, Refresh } from '@element-plus/icons-vue'
 import { confirmMembershipOrderPaid, getAdminMembershipOrders } from '@/api/membership'
 import { useAppStore } from '@/stores/app'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 // 列表数据、顶部状态筛选（空串代表全部），外加一个记着「哪一单正在确认」的变量

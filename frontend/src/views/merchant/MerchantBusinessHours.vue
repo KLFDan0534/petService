@@ -1,63 +1,45 @@
 <template>
   <div class="business-hours-page">
-    <div class="page-head">
-      <div>
-        <h2>营业时间</h2>
-        <p>设置店铺营业模式和每周营业时间，自动模式会按这里的时间判断营业状态。</p>
-      </div>
-    </div>
+    <PageHeader title="营业时间" description="停业期间不会派新单，已经接的订单照常进行。" />
 
-    <div v-if="loading" class="loading">加载中...</div>
+    <LoadingSpinner v-if="loading" text="正在取数据..." />
 
-    <div v-else-if="!merchant" class="empty-state">
-      当前账号尚未绑定商家资料，暂不能设置营业时间。
-    </div>
+    <EmptyState
+      v-else-if="!merchant"
+      icon="店"
+      title="还没有门店资料"
+      description="当前账号尚未绑定商家资料，暂不能设置营业时间。"
+    />
 
     <div v-else class="settings-grid">
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h3>营业模式</h3>
-            <p>自动模式按每周营业时间判断；手动开店/关店会直接覆盖当前状态。</p>
-          </div>
-          <span :class="['badge', storeStatusBadge]">{{ storeStatusLabel }}</span>
+      <section class="mode-panel" aria-label="营业方式">
+        <h2 class="block-title">营业方式</h2>
+        <div
+          v-for="mode in storeModes"
+          :key="mode.value"
+          class="mode-row"
+          :class="{ 'is-active': merchant.store_mode_wsh === mode.value }"
+        >
+          <label class="mode-option">
+            <input
+              type="radio"
+              name="store-mode"
+              :checked="merchant.store_mode_wsh === mode.value"
+              :disabled="modeSaving"
+              @change="changeStoreMode(mode.value)"
+            >
+            <span class="mode-label">{{ mode.label }}</span>
+          </label>
+          <p class="mode-note">{{ mode.note }}</p>
         </div>
-
-        <div class="mode-actions">
-          <button
-            class="btn btn-outline btn-sm"
-            :class="merchant.store_mode_wsh === 0 ? 'btn-primary' : ''"
-            :disabled="modeSaving"
-            @click="changeStoreMode(0)"
-          >
-            自动
-          </button>
-          <button
-            class="btn btn-outline btn-sm"
-            :class="merchant.store_mode_wsh === 1 ? 'btn-primary' : ''"
-            :disabled="modeSaving"
-            @click="changeStoreMode(1)"
-          >
-            开店
-          </button>
-          <button
-            class="btn btn-outline btn-sm"
-            :class="merchant.store_mode_wsh === 2 ? 'btn-primary' : ''"
-            :disabled="modeSaving"
-            @click="changeStoreMode(2)"
-          >
-            关店
-          </button>
-        </div>
+        <p class="store-status">
+          当前：<span :class="['badge', storeStatusBadge]">{{ storeStatusLabel }}</span>
+        </p>
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h3>每周营业时间</h3>
-            <p>勾选休息后，该日不会参与自动营业判断。</p>
-          </div>
-        </div>
+      <section class="hours-panel" aria-label="每周营业时间">
+        <h2 class="block-title">每周营业时间</h2>
+        <p class="hours-note">勾选休息后，该日不会参与自动营业判断。</p>
 
         <div class="hours-list">
           <div v-for="row in scheduleRows" :key="row.day" class="hour-row">
@@ -70,6 +52,7 @@
               v-model="row.form.open_time_wsh"
               class="time-input"
               type="time"
+              aria-label="开门时间"
               :disabled="Number(row.form.is_closed_wsh) === 1"
             >
             <span class="dash">-</span>
@@ -77,10 +60,12 @@
               v-model="row.form.close_time_wsh"
               class="time-input"
               type="time"
+              aria-label="关门时间"
               :disabled="Number(row.form.is_closed_wsh) === 1"
             >
             <button
               class="btn btn-primary btn-sm"
+              type="button"
               :disabled="savingDay === row.day"
               @click="saveDay(row.day)"
             >
@@ -89,6 +74,7 @@
             <button
               v-if="row.form.id_wsh"
               class="btn btn-outline btn-sm"
+              type="button"
               :disabled="deletingDay === row.day"
               @click="deleteDay(row.day)"
             >
@@ -104,7 +90,11 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { getMy, updateStoreMode, getBusinessHours, upsertBusinessHours, deleteBusinessHour } from '@/services/merchantService'
+import { MerchantStoreStatus, getStatusLabel, getStatusBadge } from '@/constants/statusMaps'
 
 const appStore = useAppStore()
 const loading = ref(true)
@@ -125,12 +115,17 @@ const dayLabels = {
   7: '周日',
 }
 
+const storeModes = [
+  { value: 0, label: '自动', note: '按右边的时间表开门和关门。' },
+  { value: 1, label: '开店', note: '一直营业，不看时间表。' },
+  { value: 2, label: '关店', note: '一直停业，直到你改回来。' },
+]
+
 // 七天的设置都挂在这张表里，key 是星期几，值是那天的营业情况
 const scheduleMap = reactive({})
 
-// 营业中还是休息中，无非是把 store_status_wsh 翻成人话再配个颜色
-const storeStatusLabel = computed(() => Number(merchant.value?.store_status_wsh) === 1 ? '营业中' : '休息中')
-const storeStatusBadge = computed(() => Number(merchant.value?.store_status_wsh) === 1 ? 'badge-success' : 'badge-secondary')
+const storeStatusLabel = computed(() => getStatusLabel(MerchantStoreStatus, merchant.value?.store_status_wsh))
+const storeStatusBadge = computed(() => getStatusBadge(MerchantStoreStatus, merchant.value?.store_status_wsh))
 
 // 这天还没存过记录时用这套默认值顶上，营业时间默认朝九晚六
 function createDefaultDay(day) {
@@ -278,82 +273,112 @@ onMounted(loadPage)
 .business-hours-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-.page-head,
-.panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.page-head h2,
-.panel h3 {
-  margin: 0;
-}
-
-.page-head p,
-.panel-head p {
-  margin: 6px 0 0;
-  color: var(--color-muted-foreground);
-  line-height: 1.6;
-}
-
-.loading,
-.empty-state {
-  padding: 28px;
-  text-align: center;
-  color: var(--color-muted-foreground);
 }
 
 .settings-grid {
   display: grid;
-  gap: 20px;
+  gap: var(--space-10);
+  align-items: start;
 }
 
-.panel {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-card);
-  padding: 20px;
+@media (min-width: 1024px) {
+  .settings-grid {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
 }
 
-.mode-actions {
+.block-title {
+  margin-bottom: var(--space-3);
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
+  line-height: 1.33;
+}
+
+.mode-row {
+  padding: var(--space-2) 0;
+  border-top: 2px solid var(--ref-line);
+}
+
+.mode-row:last-of-type {
+  border-bottom: 2px solid var(--ref-line);
+}
+
+.mode-option {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 16px;
+  min-height: var(--control-height);
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.mode-option input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ref-brand);
+}
+
+.mode-label {
+  color: var(--ref-ink);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.mode-row.is-active .mode-label {
+  color: var(--ref-brand-deep);
+}
+
+.mode-note {
+  padding-left: calc(20px + var(--space-3));
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
+}
+
+.store-status {
+  margin-top: var(--space-4);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
+}
+
+.hours-note {
+  margin-bottom: var(--space-3);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .hours-list {
   display: grid;
-  gap: 10px;
-  margin-top: 16px;
+  gap: var(--space-2);
 }
 
 .hour-row {
   display: grid;
-  grid-template-columns: 70px 80px 140px 12px 140px min-content min-content;
+  grid-template-columns: 64px 76px 132px 12px 132px min-content min-content;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
 }
 
 .hour-day {
-  font-weight: 600;
+  color: var(--ref-ink);
+  font-weight: 700;
 }
 
 .closed-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--color-muted-foreground);
+  gap: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
+  white-space: nowrap;
+}
+
+.closed-toggle input {
+  width: 18px;
+  height: 18px;
 }
 
 .time-input {
@@ -362,7 +387,7 @@ onMounted(loadPage)
 }
 
 .dash {
-  color: var(--color-muted-foreground);
+  color: var(--ref-ink-soft);
   text-align: center;
 }
 
@@ -370,6 +395,10 @@ onMounted(loadPage)
   .hour-row {
     grid-template-columns: 1fr;
     align-items: stretch;
+  }
+
+  .dash {
+    display: none;
   }
 }
 </style>

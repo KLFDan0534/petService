@@ -1,35 +1,41 @@
 <template>
   <div class="merchant-services-page">
-    <div class="page-head">
-      <div>
-        <h2>服务管理</h2>
-        <p>发布、编辑和上下架商家可提供的宠物服务。</p>
-      </div>
-      <button class="btn btn-primary btn-sm" :disabled="!merchant || categories.length === 0" @click="openCreate">
-        新增服务
-      </button>
-    </div>
+    <PageHeader title="服务" description="上架的服务，主人才能看到和预约。" />
 
-    <div v-if="loading" class="loading">加载中...</div>
+    <LoadingSpinner v-if="loading" text="正在取数据..." />
 
-    <div v-else-if="!merchant" class="empty-state">
-      当前账号尚未绑定商家资料，暂不能发布服务。
-    </div>
+    <EmptyState
+      v-else-if="!merchant"
+      icon="店"
+      title="还没有门店资料"
+      description="当前账号尚未绑定商家资料，暂不能发布服务。"
+    />
 
-    <div v-else-if="categories.length === 0" class="empty-state">
-      暂无可用服务分类，请联系管理员先配置服务分类。
-    </div>
+    <EmptyState
+      v-else-if="categories.length === 0"
+      icon="类"
+      title="还没有服务分类"
+      description="暂无可用服务分类，请联系管理员先配置服务分类。"
+    />
 
-    <div v-else>
-      <div class="filter-bar">
-        <button
-          v-for="cat in filterCategories"
-          :key="cat.id_wsh"
-          :class="['btn btn-sm', selectedCategoryId === cat.id_wsh ? 'btn-primary' : 'btn-outline']"
-          @click="selectedCategoryId = cat.id_wsh"
-        >
-          {{ cat.name_wsh }}
-          <span v-if="cat.count != null" class="filter-count">{{ cat.count }}</span>
+    <template v-else>
+      <div class="services-toolbar">
+        <div class="filter-bar" role="group" aria-label="服务分类">
+          <button
+            v-for="cat in filterCategories"
+            :key="cat.id_wsh"
+            type="button"
+            class="filter-chip"
+            :class="{ 'is-active': selectedCategoryId === cat.id_wsh }"
+            :aria-pressed="selectedCategoryId === cat.id_wsh"
+            @click="selectedCategoryId = cat.id_wsh"
+          >
+            {{ cat.name_wsh }}
+            <span v-if="cat.count != null" class="filter-count">{{ cat.count }}</span>
+          </button>
+        </div>
+        <button class="btn btn-primary" :disabled="!merchant || categories.length === 0" @click="openCreate">
+          新建服务
         </button>
       </div>
 
@@ -43,7 +49,7 @@
         </div>
 
         <div v-if="filteredServices.length === 0" class="empty-row">
-          {{ selectedCategoryId ? '该分类下暂无服务' : '暂无服务，点击"新增服务"开始发布。' }}
+          {{ selectedCategoryId ? '该分类下暂无服务' : '暂无服务，点“新建服务”开始发布。' }}
         </div>
 
         <div v-for="service in filteredServices" :key="service.id_wsh" class="table-row">
@@ -68,7 +74,7 @@
           </div>
         </div>
       </div>
-    </div>
+    </template>
 
     <AppDialog
       :visible="showForm"
@@ -227,6 +233,9 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { getMy } from '@/services/merchantService'
 import {
   createService,
@@ -771,60 +780,52 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 .merchant-services-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
-.page-head {
+.services-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
   flex-wrap: wrap;
-}
-
-.page-head h2 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.page-head p {
-  margin: 6px 0 0;
-  color: var(--color-muted-foreground);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .loading,
 .empty-state,
 .empty-row {
-  padding: 28px;
-  color: var(--color-muted-foreground);
+  padding: var(--space-8) var(--space-4);
+  color: var(--ref-muted);
   text-align: center;
 }
 
+/* 界面9 卡片：wobble 圆角 + 2px 墨色描边 */
 .service-table {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
   overflow: hidden;
-  background: var(--color-card);
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
 
 .table-head,
 .table-row {
   display: grid;
   grid-template-columns: minmax(220px, 1.6fr) minmax(130px, .9fr) minmax(120px, .8fr) 90px minmax(220px, 1fr);
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
 }
 
 .table-head {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  background: var(--color-muted);
-  border-bottom: 1px solid var(--color-border);
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+  border-bottom: 2px solid var(--ink-outline);
+  font-size: var(--text-note);
+  font-weight: 700;
 }
 
 .table-row {
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 2px solid var(--ref-line);
 }
 
 .table-row:last-child {
@@ -834,18 +835,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 .service-summary {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .service-summary img {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-inline);
-  object-fit: cover;
-  border: 1px solid var(--color-border);
-  background: var(--color-muted);
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
+  object-fit: cover;
+  background: var(--ref-sand);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
 }
 
 .table-row strong {
@@ -853,9 +854,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 }
 
 .table-row p {
-  margin: 4px 0 0;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
+  margin: var(--space-1) 0 0;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
   line-height: 1.5;
 }
 
@@ -867,22 +868,22 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 }
 
 .detail-loading {
-  margin: 0 0 12px;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
+  margin: 0 0 var(--space-3);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .image-uploader {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .hidden-input {
@@ -890,24 +891,24 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 }
 
 .upload-hint {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .image-preview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 10px;
-  margin-top: 12px;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .image-preview {
   position: relative;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
   overflow: hidden;
-  background: var(--color-muted);
   aspect-ratio: 1;
+  background: var(--ref-sand);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
 }
 
 .image-preview img {
@@ -917,16 +918,17 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
   display: block;
 }
 
+/* 界面9 状态块：彩色块配深字，不用亮色文字 */
 .cover-badge {
   position: absolute;
   left: 6px;
   top: 6px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-full);
   padding: 2px 8px;
-  background: rgba(24, 144, 255, .92);
-  color: #fff;
-  font-size: 12px;
+  background: var(--tint-sky);
+  color: var(--on-tint);
+  font-size: var(--text-note);
   line-height: 18px;
 }
 
@@ -939,10 +941,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: rgba(220, 38, 38, .92);
-  color: #fff;
-  font-size: 15px;
+  border-radius: var(--radius-full);
+  background: var(--tint-blush);
+  color: var(--on-tint);
+  font-size: var(--text-sm);
   line-height: 1;
   cursor: pointer;
   opacity: 0;
@@ -959,8 +961,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 }
 
 .image-preview.is-drop-target {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 40%, transparent);
+  border-color: var(--ref-brand);
 }
 
 .image-preview img {
@@ -969,7 +970,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 
 .remove-hint {
   margin: 0;
-  color: var(--color-muted-foreground);
+  color: var(--ref-ink-soft);
 }
 
 .category-picker {
@@ -980,40 +981,40 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-inline);
-  background: var(--color-card);
-  color: var(--color-foreground);
-  font-size: 13.5px;
+  padding: var(--space-2) var(--space-2);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
+  background: var(--ref-surface);
+  color: var(--ref-ink);
+  font-size: var(--text-body);
   text-align: left;
   cursor: pointer;
 }
 
 .category-trigger.is-placeholder {
-  color: var(--color-muted-foreground);
+  color: var(--ref-ink-soft);
 }
 
 .category-caret {
   flex: none;
-  color: var(--color-muted-foreground);
-  font-size: 11px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .category-panel {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-dropdown);
   left: 0;
   right: 0;
-  top: calc(100% + 6px);
+  top: calc(100% + var(--space-1));
   display: grid;
   grid-template-columns: 132px minmax(0, 1fr);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-card);
-  box-shadow: var(--shadow-lift);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
+  background: var(--ref-surface);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 
@@ -1022,32 +1023,32 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px;
+  padding: var(--space-1);
   max-height: 240px;
   overflow-y: auto;
-  border-right: 1px solid var(--color-border);
-  background: var(--color-muted);
+  border-right: 2px solid var(--ink-outline);
+  background: var(--ref-sand);
 }
 
 .category-root {
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
   background: transparent;
-  color: var(--color-foreground);
-  font-size: 13px;
+  color: var(--ref-ink);
+  font-size: var(--text-note);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .category-root.active {
-  background: var(--color-card);
+  background: var(--ref-surface);
 }
 
 .category-root.selected {
-  color: var(--color-primary);
-  font-weight: 600;
+  color: var(--ref-brand-deep);
+  font-weight: 700;
 }
 
 /* 二级：横排自动换行，超高时自己滚，避免分类多把面板拉太长 */
@@ -1055,20 +1056,20 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   max-height: 240px;
   overflow-y: auto;
 }
 
 .category-chip {
   max-width: 100%;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-card);
-  color: var(--color-foreground);
-  font-size: 12.5px;
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  background: var(--ref-surface);
+  color: var(--ref-ink);
+  font-size: var(--text-note);
   line-height: 1.4;
   text-align: left;
   white-space: normal;
@@ -1077,19 +1078,20 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMoused
 }
 
 .category-chip:hover {
-  border-color: var(--color-primary);
+  background: var(--ref-sand);
 }
 
 .category-chip.selected {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  border-color: var(--ink-outline);
+  background: var(--tint-sun);
+  color: var(--on-tint);
+  font-weight: 700;
 }
 
 .category-empty {
   margin: 0;
-  color: var(--color-muted-foreground);
-  font-size: 12px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 textarea {
@@ -1099,24 +1101,54 @@ textarea {
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: var(--space-2);
+}
+
+/* 界面9 ChoiceChips：主要筛选，选中 sun 色块 + 墨色描边 */
+.filter-chip {
+  display: inline-flex;
+  height: var(--control-height);
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-body);
+  white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.filter-chip:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+.filter-chip.is-active {
+  color: var(--on-tint);
+  background: var(--tint-sun);
+  border-color: var(--ink-outline);
+  font-weight: 700;
 }
 
 .field-hint {
   display: block;
   min-height: 18px;
-  color: var(--color-muted-foreground);
-  font-size: 12px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
   line-height: 1.5;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .field-error {
   display: block;
   min-height: 18px;
-  color: var(--color-danger, #e5484d);
-  font-size: 12px;
+  color: var(--ref-danger);
+  font-size: var(--text-note);
+  font-weight: 700;
   line-height: 1.5;
   margin-top: 4px;
 }
@@ -1128,14 +1160,14 @@ textarea {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   font-size: 11px;
   line-height: 18px;
   background: rgba(0, 0, 0, 0.08);
 }
 
-.btn-primary .filter-count {
-  background: rgba(255, 255, 255, 0.22);
+.filter-chip.is-active .filter-count {
+  background: rgba(36, 28, 20, 0.14);
 }
 
 @media (max-width: 980px) {

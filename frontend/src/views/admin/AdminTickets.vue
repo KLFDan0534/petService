@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="工单管理" description="受理用户工单，跟进问题处理进度。" />
     <div class="ticket-filters">
       <select v-model="filters.status_wsh" class="form-control" @change="applyFilters">
         <option value="">全部状态</option>
@@ -98,6 +99,7 @@ import { useAuthStore } from '@/stores/auth'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getTickets, assignTicket as apiAssignTicket, resolveTicket, closeTicket } from '@/api/ticket'
 import { TicketStatus, TicketCategory, TicketPriority, enrichWithStatus } from '@/constants/statusMaps'
 

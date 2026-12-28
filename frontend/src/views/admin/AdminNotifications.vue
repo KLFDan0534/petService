@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="通知记录" description="查看系统下发的用户通知与已读情况。" />
     <div class="admin-filters">
       <select v-model="filters.type_wsh" class="form-control" @change="applyFilters">
         <option value="">全部类型</option>
@@ -47,6 +48,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getAdminNotifications } from '@/api/notification'
 import { NotificationTypeMap, ReadStatus, enrichWithStatus } from '@/constants/statusMaps'
 

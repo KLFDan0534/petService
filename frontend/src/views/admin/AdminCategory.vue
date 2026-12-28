@@ -1,6 +1,8 @@
 <template>
-  <div>
-    <button class="btn btn-primary" style="margin-bottom:16px" @click="addCategory()">+ 新增分类</button>
+  <div class="page-shell">
+    <PageHeader title="宠物分类" description="维护宠物分类层级，分类会用于宠物信息与订单流程。">
+      <button class="btn btn-primary" type="button" @click="addCategory()">+ 新增分类</button>
+    </PageHeader>
     <DataTable :columns="[{label:'ID',key:'id_wsh'},{label:'分类名称',key:'name_wsh'},{label:'父分类ID',key:'parent_id_wsh'},{label:'排序',key:'sort_order_wsh'}]" :data="categories">
       <template #default="{ row }">
         <button class="btn btn-sm btn-outline" @click="editCategory(row)">编辑</button>
@@ -34,6 +36,7 @@ import { useAppStore } from '@/stores/app'
 import { getCategories, createCategory, updateCategory, deleteCategory as apiDeleteCategory } from '@/api/category'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 const appStore = useAppStore()
 const categories = ref([])
 const showForm = ref(false)

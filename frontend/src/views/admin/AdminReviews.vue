@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="内容审核" description="审核用户提交的评价，维护平台内容质量。" />
     <DataTable :columns="[{key:'id_wsh',label:'ID'},{key:'target_type_wsh',label:'内容类型'},{key:'reporter_id_wsh',label:'提交者'},{key:'status_label_wsh',label:'状态'}]" :data="reviews" :loading="loading">
       <template #default="{ row }">
         <div style="display:flex;gap:8px">
@@ -26,6 +27,7 @@ import { ref, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getReviews, approveReview, rejectReview } from '@/api/rating'
 import { ReviewStatus, enrichWithStatus } from '@/constants/statusMaps'
 

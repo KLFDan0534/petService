@@ -192,6 +192,7 @@
                 :src="parseImages(service.images_wsh)[0]"
                 :alt="service.name_wsh"
                 :placeholder="service.name_wsh || '服'"
+                :fallback-src="localFallbackForService(service)"
               />
               <div class="service-copy">
                 <strong>{{ service.name_wsh }}</strong>
@@ -260,6 +261,7 @@ import {
 } from '@/constants/statusMaps'
 import { unitLabel } from '@/domain/BookingUnit'
 import { normalizeMediaUrl, parseImages } from '@/utils/media'
+import { localFallbackForService } from '@/data/localPhotos'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'

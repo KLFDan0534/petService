@@ -1,25 +1,22 @@
 <template>
-  <div class="membership-user-page">
-    <div class="membership-user-toolbar">
-      <h2>会员用户管理</h2>
-      <div class="toolbar-actions">
-        <select v-model="statusFilter" class="filter-select" @change="loadAll">
-          <option value="">全部状态</option>
-          <option value="active">生效中</option>
-          <option value="inactive">未开通</option>
-          <option value="expired">已过期</option>
-          <option value="cancelled">已取消</option>
-        </select>
-        <button class="btn btn-outline btn-sm icon-btn" type="button" :disabled="loading" @click="expireNow">
-          <AppIcon><Clock /></AppIcon>
-          <span>刷新过期</span>
-        </button>
-        <button class="btn btn-outline btn-sm icon-btn" type="button" :disabled="loading" @click="loadAll">
-          <AppIcon><Refresh /></AppIcon>
-          <span>刷新</span>
-        </button>
-      </div>
-    </div>
+  <div class="page-shell membership-user-page">
+    <PageHeader title="会员用户" description="查看会员开通情况与有效期，可刷新过期状态。">
+      <select v-model="statusFilter" class="filter-select" @change="loadAll">
+        <option value="">全部状态</option>
+        <option value="active">生效中</option>
+        <option value="inactive">未开通</option>
+        <option value="expired">已过期</option>
+        <option value="cancelled">已取消</option>
+      </select>
+      <button class="btn btn-outline icon-btn" type="button" :disabled="loading" @click="expireNow">
+        <AppIcon><Clock /></AppIcon>
+        <span>刷新过期</span>
+      </button>
+      <button class="btn btn-outline icon-btn" type="button" :disabled="loading" @click="loadAll">
+        <AppIcon><Refresh /></AppIcon>
+        <span>{{ loading ? '刷新中…' : '刷新' }}</span>
+      </button>
+    </PageHeader>
 
     <section>
       <div class="section-title">
@@ -73,6 +70,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { Clock, Refresh } from '@element-plus/icons-vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import {
   expireMembershipsForAdmin,
   getAdminMembershipUsers,

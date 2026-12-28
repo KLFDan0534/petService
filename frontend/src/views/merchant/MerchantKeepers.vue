@@ -1,59 +1,74 @@
 <template>
-  <div class="review-container">
-    <div class="page-header">
-      <h1 class="page-title">寄养员管理</h1>
-      <p class="page-subtitle">入驻审核与今日考勤</p>
-    </div>
+  <div class="merchant-keepers-page">
+    <PageHeader title="照护师" description="通过审核的照护师，接单时才能指派。" />
 
     <MerchantAttendancePanel />
 
-    <div class="review-card">
-      <div v-if="loading" class="loading-state">
-        <div class="loading-icon"></div>
-        <span>数据加载中...</span>
-      </div>
+    <section class="review-section" aria-label="待审核的照护师申请">
+      <h2 class="section-title">待审核的申请</h2>
 
-      <div v-else-if="keepers.length === 0" class="empty-state">
-        <p>暂无待审核的寄养员申请</p>
-      </div>
+      <LoadingSpinner v-if="loading" text="正在取数据..." />
 
-      <div v-else class="keeper-list">
-        <div v-for="k in keepers" :key="k.id_wsh" class="keeper-item">
-          <div class="keeper-header">
-            <div class="keeper-avatar">{{ (k.name_wsh || '?')[0] }}</div>
-            <div class="keeper-meta">
-              <div class="keeper-name">{{ k.name_wsh }}</div>
-              <div class="keeper-phone">{{ k.phone_wsh }}</div>
-            </div>
-          </div>
-          <div class="keeper-details">
-            <div class="detail-row">
-              <span class="detail-label">从业年限</span>
-              <span class="detail-value">{{ k.experience_years_wsh || 0 }} 年</span>
-            </div>
-            <div class="detail-row">
-              <span class="detail-label">最大接待</span>
-              <span class="detail-value">{{ k.max_pets_wsh || 0 }} 只</span>
-            </div>
-            <div v-if="k.bio_wsh" class="detail-row detail-row--full">
-              <span class="detail-label">简介</span>
-              <span class="detail-value">{{ k.bio_wsh }}</span>
-            </div>
-          </div>
-          <div v-if="operating === k.id_wsh" class="operating-hint">处理中...</div>
-          <div class="keeper-actions">
-            <button class="btn-approve" :disabled="operating === k.id_wsh" @click="approve(k.id_wsh)">审核通过</button>
-            <button class="btn-reject" :disabled="operating === k.id_wsh" @click="reject(k.id_wsh)">驳回</button>
-          </div>
+      <EmptyState
+        v-else-if="keepers.length === 0"
+        icon="师"
+        title="暂无待审核的照护师申请"
+        description="有新的申请时，会出现在这里。"
+      />
+
+      <template v-else>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>照护师</th>
+                <th>联系电话</th>
+                <th>从业年限</th>
+                <th>最大接待</th>
+                <th>简介</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="k in keepers" :key="k.id_wsh">
+                <td>
+                  <strong class="keeper-name">{{ k.name_wsh }}</strong>
+                </td>
+                <td>{{ k.phone_wsh || '—' }}</td>
+                <td>{{ k.experience_years_wsh || 0 }} 年</td>
+                <td>{{ k.max_pets_wsh || 0 }} 只</td>
+                <td class="keeper-bio">{{ k.bio_wsh || '—' }}</td>
+                <td>
+                  <div class="row-actions">
+                    <button
+                      class="btn btn-success btn-sm"
+                      type="button"
+                      :disabled="operating === k.id_wsh"
+                      @click="approve(k.id_wsh)"
+                    >审核通过</button>
+                    <button
+                      class="btn btn-danger btn-sm"
+                      type="button"
+                      :disabled="operating === k.id_wsh"
+                      @click="reject(k.id_wsh)"
+                    >驳回</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-    </div>
+      </template>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MerchantAttendancePanel from '@/components/merchant/MerchantAttendancePanel.vue'
 import {
   getMerchantPendingKeepers,
@@ -123,158 +138,45 @@ async function reject(id) {
 </script>
 
 <style scoped>
-.review-container {
-  max-width: 1080px;
-  margin: 0 auto;
-}
-.page-header {
-  margin-bottom: 24px;
-}
-.page-title {
-  font-size: 22px;
-  font-weight: 600;
-  color: #1f2329;
-  margin: 0 0 4px 0;
-}
-.page-subtitle {
-  font-size: 13px;
-  color: #8f959e;
-  margin: 0;
-}
-.review-card {
-  background: #ffffff;
-  border: 1px solid #dee0e3;
-  border-radius: var(--radius-inline);
-  padding: 24px 32px;
-}
-.loading-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 60px 0;
-  color: #646a73;
-  font-size: 14px;
-}
-.loading-icon {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #dee0e3;
-  border-left-color: #3f51b5;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-.empty-state {
-  text-align: center;
-  padding: 60px 0;
-  color: #8f959e;
-  font-size: 14px;
-}
-.keeper-list {
+.merchant-keepers-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-8);
 }
-.keeper-item {
-  border: 1px solid #dee0e3;
-  border-radius: var(--radius-inline);
-  padding: 16px;
+
+.section-title {
+  margin-bottom: var(--space-3);
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
+  line-height: 1.33;
 }
-.keeper-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
-.keeper-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #3f51b5;
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  font-weight: 600;
+
+.table-wrap table {
+  min-width: 760px;
 }
-.keeper-meta {
-  flex: 1;
-}
+
 .keeper-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #1f2329;
+  color: var(--ref-ink);
 }
-.keeper-phone {
-  font-size: 12px;
-  color: #8f959e;
-  margin-top: 2px;
+
+.keeper-bio {
+  max-width: 280px;
+  color: var(--ref-ink-soft);
 }
-.keeper-details {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.detail-row {
+
+.row-actions {
   display: flex;
-  gap: 6px;
-  font-size: 13px;
-}
-.detail-row--full {
-  grid-column: 1 / -1;
-}
-.detail-label {
-  color: #8f959e;
-  white-space: nowrap;
-}
-.detail-value {
-  color: #1f2329;
-}
-.operating-hint {
-  text-align: center;
-  color: #3f51b5;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-.keeper-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
-}
-.btn-approve {
-  height: 32px;
-  padding: 0 20px;
-  background: #3f51b5;
-  color: #ffffff;
-  border: none;
-  border-radius: 4px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-approve:hover:not(:disabled) {
-  background: #303f9f;
-}
-.btn-reject {
-  height: 32px;
-  padding: 0 20px;
-  background: #ffffff;
-  color: #e53935;
-  border: 1px solid #e53935;
-  border-radius: 4px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.btn-reject:hover:not(:disabled) {
-  background: #fff1f0;
-}
-.btn-approve:disabled,
-.btn-reject:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 </style>

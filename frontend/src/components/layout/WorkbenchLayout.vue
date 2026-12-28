@@ -1,7 +1,10 @@
 <template>
   <div class="app-layout workbench-layout">
-    <aside class="sidebar">
-      <div class="sidebar-logo">{{ title }}</div>
+    <aside class="sidebar" :class="{ 'sidebar--sunken': sidebarTone === 'sunken' }">
+      <div class="sidebar-logo">
+        <span>栖屿宠护</span>
+        <small v-if="title">{{ title }}</small>
+      </div>
       <div class="sidebar-user">
         <button class="sidebar-avatar" type="button" aria-label="打开个人中心" @click="emit('profile')">
           <img v-if="avatarUrl" :src="avatarUrl" alt="" @error="avatarFailed">
@@ -25,6 +28,15 @@
 
     <div class="main-content">
       <header class="top-bar">
+        <button
+          class="menu-button"
+          type="button"
+          aria-label="打开导航"
+          :aria-expanded="drawerOpen"
+          @click="drawerOpen = true"
+        >
+          <AppIcon aria-hidden="true"><Menu /></AppIcon>
+        </button>
         <div class="breadcrumb">{{ pageTitle || title }}</div>
         <div class="top-bar-right">
           <slot name="header-actions" />
@@ -45,11 +57,39 @@
         <slot />
       </main>
     </div>
+
+    <div v-if="drawerOpen" class="drawer-overlay" @mousedown.self="drawerOpen = false">
+      <aside class="drawer-panel" role="dialog" aria-modal="true" :aria-label="`${title}导航`">
+        <div class="drawer-head">
+          <span class="drawer-brand">栖屿宠护</span>
+          <button class="drawer-close" type="button" aria-label="关闭导航" @click="drawerOpen = false">
+            <AppIcon aria-hidden="true"><Close /></AppIcon>
+          </button>
+        </div>
+        <nav class="sidebar-nav" @click="drawerOpen = false">
+          <slot name="navigation" />
+        </nav>
+      </aside>
+    </div>
+
+    <nav v-if="tabs.length" class="bottom-tabs" aria-label="常用">
+      <router-link
+        v-for="tab in tabs"
+        :key="tab.to || tab.route"
+        :to="tab.to || tab.route"
+        active-class="is-active"
+      >
+        <AppIcon v-if="tab.icon" aria-hidden="true"><component :is="tab.icon" /></AppIcon>
+        <span>{{ tab.label }}</span>
+      </router-link>
+    </nav>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Close, Menu } from '@element-plus/icons-vue'
+import AppIcon from '@/components/common/AppIcon.vue'
 import { useAvatar } from '@/composables/useAvatar'
 
 const props = defineProps({
@@ -59,14 +99,36 @@ const props = defineProps({
   roleName: { type: String, default: '' },
   avatarUrl: { type: String, default: '' },
   showHeaderAvatar: { type: Boolean, default: true },
+  sidebarTone: { type: String, default: 'surface' },
+  tabs: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['logout', 'profile'])
 const { avatarUrl, avatarFailed } = useAvatar(() => props.avatarUrl)
 const initial = computed(() => (props.userName || '?').slice(0, 1).toUpperCase())
+const drawerOpen = ref(false)
+
+function onKeydown(event) {
+  if (event.key === 'Escape' && drawerOpen.value) drawerOpen.value = false
+}
+
+onMounted(() => document.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 </script>
 
 <style scoped>
+.sidebar--sunken {
+  background: var(--ref-sand);
+}
+
+.sidebar-logo small {
+  margin-left: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-note);
+  font-weight: 700;
+}
+
 .sidebar-avatar {
   display: grid;
   width: 36px;
@@ -76,8 +138,8 @@ const initial = computed(() => (props.userName || '?').slice(0, 1).toUpperCase()
   overflow: hidden;
   color: var(--ref-on-brand);
   background: var(--ref-brand);
-  border: 0;
-  border-radius: var(--radius-control);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   font-weight: 700;
 }
@@ -97,8 +159,8 @@ const initial = computed(() => (props.userName || '?').slice(0, 1).toUpperCase()
   overflow: hidden;
   color: var(--ref-on-brand);
   background: var(--ref-brand);
-  border: 1px solid var(--ref-brand);
-  border-radius: var(--radius-control);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   font-weight: 700;
 }
@@ -117,24 +179,152 @@ const initial = computed(() => (props.userName || '?').slice(0, 1).toUpperCase()
   display: grid;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid var(--ref-line);
 }
 
 .workbench-footer button,
 .workbench-footer a {
-  min-height: 32px;
-  padding: var(--space-1) var(--space-2);
-  color: rgba(255, 255, 255, 0.66);
+  min-height: var(--control-height-sm);
+  padding: var(--space-1) var(--space-3);
+  color: var(--ref-ink-soft);
   background: transparent;
-  border: 0;
-  border-radius: var(--radius-inline);
-  font-size: var(--text-xs);
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-note);
+  font-weight: 700;
   text-align: left;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
 }
 
 .workbench-footer button:hover,
 .workbench-footer a:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+/* 手机：侧栏收起，改为左侧抽屉 */
+.menu-button {
+  display: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--ref-ink);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+}
+
+.menu-button:hover {
+  background: var(--ref-sand);
+}
+
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(36, 28, 20, 0.56);
+}
+
+.drawer-panel {
+  display: flex;
+  width: min(320px, 86vw);
+  height: 100vh;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--ref-surface);
+  border-right: 2px solid var(--ink-outline);
+}
+
+.drawer-head {
+  display: flex;
+  min-height: var(--header-height);
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  border-bottom: 2px solid var(--ref-line);
+}
+
+.drawer-brand {
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+}
+
+.drawer-close {
+  display: grid;
+  width: var(--control-height);
+  height: var(--control-height);
+  place-items: center;
+  color: var(--ref-ink);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+}
+
+.drawer-close:hover {
+  background: var(--ref-sand);
+}
+
+.drawer-panel .sidebar-nav {
+  flex: 1;
+  padding: var(--space-3);
+}
+
+.bottom-tabs {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .sidebar {
+    display: none;
+  }
+
+  .menu-button {
+    display: grid;
+  }
+
+  .workbench-layout {
+    padding-bottom: 72px;
+  }
+
+  .content-area {
+    padding: var(--space-4);
+  }
+
+  .bottom-tabs {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    background: var(--ref-surface);
+    border-top: 2px solid var(--ink-outline);
+  }
+
+  .bottom-tabs a {
+    display: flex;
+    height: 64px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--ref-ink-soft);
+    font-size: var(--text-note);
+    white-space: nowrap;
+  }
+
+  .bottom-tabs a :deep(.el-icon) {
+    font-size: 22px;
+  }
+
+  .bottom-tabs a.is-active {
+    color: var(--on-tint);
+    background: var(--tint-sun);
+    font-weight: 700;
+  }
 }
 </style>

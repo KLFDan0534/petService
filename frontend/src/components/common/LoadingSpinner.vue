@@ -10,18 +10,34 @@ defineProps({ text: String })
 </script>
 
 <style scoped>
+/* 界面9 加载动效：爪印一步一步走，min-h 撑起区域，减少动画时关闭 */
 .spinner {
-  width: 24px;
-  height: 24px;
-  margin: 0 auto var(--space-2);
-  border: 2px solid var(--ref-line);
-  border-top-color: var(--ref-brand);
-  border-radius: var(--radius-full);
-  animation: spin 0.7s linear infinite;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto var(--space-3);
+  place-items: center;
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+
+.spinner::before,
+.spinner::after {
+  content: '🐾';
+  font-size: 28px;
+  animation: paw-step 1.2s var(--ease-out) infinite;
+}
+
+.spinner::after {
+  animation-delay: 0.3s;
+}
+
+@keyframes paw-step {
+  0%, 100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 0.5;
+    transform: translateX(10px);
   }
 }
 </style>

@@ -1,6 +1,8 @@
 <template>
-  <div>
-    <button class="btn btn-primary" style="margin-bottom: 16px" @click="addCategory()">+ 新增服务分类</button>
+  <div class="page-shell">
+    <PageHeader title="服务分类" description="维护服务分类树，支持一级与子分类。">
+      <button class="btn btn-primary" type="button" @click="addCategory()">+ 新增服务分类</button>
+    </PageHeader>
 
     <div v-if="loading" class="loading"><LoadingSpinner /></div>
     <div v-else-if="categories.length === 0" class="empty-state">暂无服务分类，请先创建一级分类。</div>
@@ -87,6 +89,7 @@ import { useAppStore } from '@/stores/app'
 import { useCategoryStore } from '@/stores/category'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import {
   getAdminServiceCategoryList,
   createServiceCategory,

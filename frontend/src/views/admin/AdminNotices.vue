@@ -1,6 +1,8 @@
 <template>
-  <div>
-    <button class="btn btn-primary" style="margin-bottom:16px" @click="showForm = true">+ 发布公告</button>
+  <div class="page-shell">
+    <PageHeader title="公告管理" description="发布平台公告，可按渠道推送给用户。">
+      <button class="btn btn-primary" type="button" @click="showForm = true">+ 发布公告</button>
+    </PageHeader>
     <div v-for="n in notices" :key="n.id_wsh" class="card" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <strong>{{ n.title_wsh }}</strong>
@@ -45,6 +47,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { getNotices, createNotice as apiCreateNotice, updateNotice as apiUpdateNotice, deleteNotice as apiDeleteNotice } from '@/api/notice'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 // 可选的发送方式，存库时是这些 value 用逗号拼起来的一串

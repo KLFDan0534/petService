@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="退款审核" description="审核用户退款申请，可一键完成退款。" />
     <DataTable :columns="[{ label: 'ID', key: 'id_wsh' }, { label: '金额', key: 'amount_wsh' }, { label: '原因', key: 'reason_wsh' }, { label: '状态', key: 'status_label_wsh' }]" :data="refunds" :loading="loading">
       <template #default="{ row }">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
@@ -87,6 +88,7 @@ import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getRefundsPage, approveRefund, rejectRefund, completeRefund as apiCompleteRefund } from '@/api/refund'
 import { RefundStatus, enrichWithStatus } from '@/constants/statusMaps'
 import { formatMoney } from '@/utils/format'

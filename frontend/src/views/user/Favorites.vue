@@ -88,11 +88,14 @@
               :aria-label="item.title_wsh || '查看详情'"
               @click="openDetail(item)"
             >
-              <img
+              <MediaWithFallback
                 v-if="item.image_url_wsh"
-                :src="normalizeMediaUrl(item.image_url_wsh)"
+                class="favorite-cover"
+                :src="item.image_url_wsh"
                 :alt="item.title_wsh || '收藏内容'"
-              >
+                :placeholder="getTypeInitial(item.target_type_wsh)"
+                :fallback-src="HERO_IMAGE"
+              />
               <span v-else class="favorite-media__fallback">{{ getTypeInitial(item.target_type_wsh) }}</span>
             </button>
 
@@ -156,7 +159,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { normalizeMediaUrl } from '@/utils/media'
+import { HERO_IMAGE } from '@/data/localPhotos'
+import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { useAppStore } from '@/stores/app'
 import { getPage, getTypes, toggle } from '@/services/favoriteService'
 import { formatLocalDate, formatMoney } from '@/utils/format'

@@ -146,8 +146,8 @@ watch(
   justify-content: space-between;
   gap: var(--space-4);
   padding: var(--space-3) 0 0;
-  color: var(--ref-muted);
-  font-size: var(--text-xs);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .pagination-bar__summary,
@@ -167,20 +167,22 @@ watch(
   width: auto;
   min-height: var(--control-height-xs);
   padding: 4px var(--space-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-note);
 }
 
+/* 界面9 Pagination：单元格 wobble-sm + 2px 描边，当前页 sun 色块 + 深字 */
 .pagination-bar__button {
   display: inline-grid;
-  min-width: var(--control-height-xs);
-  height: var(--control-height-xs);
+  min-width: var(--control-height);
+  height: var(--control-height);
   padding: 0 var(--space-2);
   place-items: center;
   color: var(--ref-ink-soft);
   background: var(--ref-surface);
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-control);
-  font-size: var(--text-xs);
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-note);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   transition:
     color var(--transition-fast),
@@ -189,20 +191,19 @@ watch(
 }
 
 .pagination-bar__button:hover:not(:disabled) {
-  color: var(--ref-brand-deep);
-  background: var(--ref-cream);
-  border-color: color-mix(in srgb, var(--ref-brand) 42%, var(--ref-line));
+  color: var(--ref-ink);
+  background: var(--ref-sand);
 }
 
 .pagination-bar__button.is-active {
-  color: var(--ref-on-brand);
-  background: var(--ref-brand);
-  border-color: var(--ref-brand);
+  color: var(--on-tint);
+  background: var(--tint-sun);
+  border-color: var(--ink-outline);
 }
 
 .pagination-bar__button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: 0.35;
 }
 
 .pagination-bar__ellipsis {

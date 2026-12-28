@@ -1,114 +1,210 @@
 <template>
   <div class="merchant-profile-page">
-    <LoadingSpinner v-if="loading" text="加载商家资料..." />
+    <PageHeader
+      :title="merchant ? '门店资料' : '申请开店'"
+      :description="merchant ? '主人在找门店和下单时会看到这些。' : '填好交给平台审核，通过后主人才能搜到你的店。'"
+    />
+
+    <LoadingSpinner v-if="loading" text="正在取数据..." />
 
     <EmptyState
-      v-else-if="!merchant"
-      title="暂无商家资料"
-      description="当前账号还没有绑定商家信息。"
+      v-else-if="loadError"
+      tone="error"
+      icon="!"
+      title="门店资料没有加载出来"
+      :description="loadError"
     >
-      <button class="btn btn-primary" @click="goBack">返回控制台</button>
+      <button class="btn btn-primary" type="button" @click="loadProfile">重新加载</button>
     </EmptyState>
 
-    <section v-else class="panel">
-      <div class="panel-head">
-        <div>
-          <h2>{{ merchant.name_wsh }}</h2>
-          <div class="badge-row">
-            <span :class="['badge', statusBadge]">{{ statusLabel }}</span>
-            <span :class="['badge', modeBadge]">{{ modeLabel }}</span>
-            <span :class="['badge', storeStatusBadge]">{{ storeStatusLabel }}</span>
-          </div>
-        </div>
-        <button class="btn btn-outline btn-sm" @click="goBusinessHours">
-          管理营业时间
-        </button>
-      </div>
+    <EmptyState
+      v-else-if="applied"
+      icon="店"
+      title="申请交上去了"
+      description="平台审核通过后，这里会变成你的门店资料。"
+    />
 
-      <dl class="info-grid">
-        <div>
-          <dt>联系电话</dt>
-          <dd>{{ merchant.phone_wsh || '-' }}</dd>
+    <div v-else class="profile-grid">
+      <form class="profile-form" @submit.prevent="submit">
+        <div class="form-group">
+          <label for="merchant-name">店名</label>
+          <input
+            id="merchant-name"
+            v-model.trim="form.name_wsh"
+            required
+            maxlength="60"
+            placeholder="例如：栖屿宠养小院"
+          >
         </div>
-        <div>
-          <dt>地址</dt>
-          <dd>{{ merchant.address_wsh || '-' }}</dd>
+        <div class="form-group">
+          <label for="merchant-phone">联系电话</label>
+          <input
+            id="merchant-phone"
+            v-model.trim="form.phone_wsh"
+            type="tel"
+            required
+            maxlength="20"
+            placeholder="门店对外联系电话"
+          >
         </div>
-        <div>
+        <div class="form-group">
+          <label for="merchant-address">地址</label>
+          <textarea
+            id="merchant-address"
+            v-model.trim="form.address_wsh"
+            rows="3"
+            required
+            placeholder="写到门牌号，方便主人送宠物过来"
+          />
+        </div>
+        <div class="form-group">
+          <label for="merchant-description">门店介绍<span class="optional">选填</span></label>
+          <textarea
+            id="merchant-description"
+            v-model.trim="form.description_wsh"
+            rows="3"
+            placeholder="介绍门店环境、照护特色"
+          />
+        </div>
+
+        <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" :disabled="saving">
+            {{ saving ? '保存中...' : (merchant ? '保存资料' : '提交申请') }}
+          </button>
+          <button v-if="merchant" class="btn btn-outline" type="button" @click="goBusinessHours">
+            管理营业时间
+          </button>
+        </div>
+      </form>
+
+      <dl v-if="merchant" class="info-list">
+        <div class="info-row">
+          <dt>入驻审核</dt>
+          <dd><span :class="['badge', statusBadge]">{{ statusLabel }}</span></dd>
+        </div>
+        <div class="info-row">
+          <dt>营业方式</dt>
+          <dd><span :class="['badge', modeBadge]">{{ modeLabel }}</span></dd>
+        </div>
+        <div class="info-row">
+          <dt>营业状态</dt>
+          <dd><span :class="['badge', storeStatusBadge]">{{ storeStatusLabel }}</span></dd>
+        </div>
+        <div class="info-row">
           <dt>评分</dt>
           <dd>{{ merchant.rating_wsh ?? '-' }}</dd>
         </div>
-        <div v-if="merchant.created_at_wsh">
+        <div class="info-row">
+          <dt>门店编号</dt>
+          <dd>{{ merchant.id_wsh }}</dd>
+        </div>
+        <div v-if="merchant.created_at_wsh" class="info-row">
           <dt>入驻时间</dt>
           <dd>{{ formatDate(merchant.created_at_wsh) }}</dd>
         </div>
       </dl>
-
-      <div v-if="merchant.description_wsh" class="desc-block">
-        <h3>商家简介</h3>
-        <p>{{ merchant.description_wsh }}</p>
-      </div>
-    </section>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { getMy } from '@/services/merchantService'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import { getMy, update as updateMerchant } from '@/services/merchantService'
+import { createMerchant } from '@/api/merchant'
+import { MerchantStatus, MerchantStoreMode, MerchantStoreStatus, getStatusLabel, getStatusBadge } from '@/constants/statusMaps'
 import { formatDate } from '@/utils/format'
+import { useAppStore } from '@/stores/app'
 
 const router = useRouter()
+const appStore = useAppStore()
+
 const loading = ref(true)
+const loadError = ref('')
+const saving = ref(false)
+const formError = ref('')
 const merchant = ref(null)
+const applied = ref(false)
 
-// 审核状态对照表，页面顶上那个小标签就是从这儿取的
-const statusMap = {
-  0: { label: '待审核', badge: 'badge-warning' },
-  1: { label: '已通过', badge: 'badge-success' },
-  2: { label: '已拒绝', badge: 'badge-danger' },
+const form = reactive({
+  name_wsh: '',
+  phone_wsh: '',
+  address_wsh: '',
+  description_wsh: '',
+})
+
+const statusLabel = computed(() => getStatusLabel(MerchantStatus, merchant.value?.status_wsh))
+const statusBadge = computed(() => getStatusBadge(MerchantStatus, merchant.value?.status_wsh))
+const modeLabel = computed(() => getStatusLabel(MerchantStoreMode, merchant.value?.store_mode_wsh))
+const modeBadge = computed(() => getStatusBadge(MerchantStoreMode, merchant.value?.store_mode_wsh))
+const storeStatusLabel = computed(() => getStatusLabel(MerchantStoreStatus, merchant.value?.store_status_wsh))
+const storeStatusBadge = computed(() => getStatusBadge(MerchantStoreStatus, merchant.value?.store_status_wsh))
+
+function fillForm(source) {
+  form.name_wsh = source?.name_wsh || ''
+  form.phone_wsh = source?.phone_wsh || ''
+  form.address_wsh = source?.address_wsh || ''
+  form.description_wsh = source?.description_wsh || ''
 }
 
-// 营业模式：自动、手动开、手动关
-const modeMap = {
-  0: { label: '自动营业', badge: 'badge-info' },
-  1: { label: '手动开店', badge: 'badge-success' },
-  2: { label: '手动关店', badge: 'badge-secondary' },
-}
-
-// 模式说的是"打算怎么营业"，状态说的是"现在到底开没开"，两回事，所以分开两个标签
-const storeStatusMap = {
-  0: { label: '休息中', badge: 'badge-secondary' },
-  1: { label: '营业中', badge: 'badge-success' },
-}
-
-const statusLabel = computed(() => statusMap[merchant.value?.status_wsh]?.label || '-')
-const statusBadge = computed(() => statusMap[merchant.value?.status_wsh]?.badge || 'badge-info')
-const modeLabel = computed(() => modeMap[merchant.value?.store_mode_wsh]?.label || '-')
-const modeBadge = computed(() => modeMap[merchant.value?.store_mode_wsh]?.badge || 'badge-info')
-const storeStatusLabel = computed(() => storeStatusMap[merchant.value?.store_status_wsh]?.label || '-')
-const storeStatusBadge = computed(() => storeStatusMap[merchant.value?.store_status_wsh]?.badge || 'badge-info')
-
-// 拿当前账号绑定的商家资料，拿不到就当没绑定，走下面的空状态
 async function loadProfile() {
   loading.value = true
+  loadError.value = ''
   try {
-    merchant.value = await getMy()
+    // 后端对未开店用户返回 Result.success(null)，经 unwrapResult 后拿到的是信封对象；
+    // 只有真正带商家 id 的数据才算有门店资料
+    const data = await getMy()
+    merchant.value = data?.id_wsh ? data : null
+    fillForm(merchant.value)
   } catch (error) {
-    merchant.value = null
+    if (error?.response?.status === 404 || error?.code === 404) {
+      // 没有门店资料 = 还没开店，展示申请表单
+      merchant.value = null
+      fillForm(null)
+    } else {
+      loadError.value = error?.message || '网络不可用，请稍后重试。'
+    }
   } finally {
     loading.value = false
   }
 }
 
-// 没资料时给个回控制台的出口，别让人卡在空白页
-function goBack() {
-  router.push('/merchant/dashboard')
+async function submit() {
+  if (saving.value) return
+  if (!form.name_wsh || !form.phone_wsh || !form.address_wsh) {
+    formError.value = '店名、联系电话和地址都需要填写。'
+    return
+  }
+  formError.value = ''
+  saving.value = true
+  try {
+    const payload = {
+      name_wsh: form.name_wsh,
+      phone_wsh: form.phone_wsh,
+      address_wsh: form.address_wsh,
+      description_wsh: form.description_wsh,
+    }
+    if (merchant.value?.id_wsh) {
+      await updateMerchant(merchant.value.id_wsh, payload)
+      appStore.addToast('门店资料已保存', 'success')
+      await loadProfile()
+    } else {
+      const res = await createMerchant(payload)
+      if (res.code !== 200) throw new Error(res.message || '提交失败')
+      applied.value = true
+    }
+  } catch (error) {
+    formError.value = error?.response?.data?.message || error?.message || '保存失败，请稍后重试。'
+  } finally {
+    saving.value = false
+  }
 }
 
-// 营业时间单独一页，跳过去改
 function goBusinessHours() {
   router.push('/merchant/business-hours')
 }
@@ -120,60 +216,85 @@ onMounted(loadProfile)
 .merchant-profile-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
 }
 
-.panel {
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-card);
-  padding: 20px;
-}
-
-.panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-
-.panel h2,
-.panel h3 {
-  margin: 0;
-}
-
-.badge-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.info-grid {
+.profile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  gap: var(--space-10);
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 560px) minmax(0, 280px);
+  }
+}
+
+.profile-form {
+  max-width: 560px;
+}
+
+.form-group {
+  margin-bottom: var(--space-4);
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--ref-ink);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.optional {
+  margin-left: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
+  font-weight: 400;
+}
+
+.form-error {
+  margin-bottom: var(--space-3);
+  color: var(--ref-danger);
+  font-size: var(--text-note);
+  font-weight: 700;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* 界面9 资料卡：上下 2px 墨线 + 行分隔 */
+.info-list {
+  border-top: 2px solid var(--ink-outline);
+  border-bottom: 2px solid var(--ink-outline);
+}
+
+.info-row {
+  display: flex;
+  min-height: var(--control-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0 var(--space-2);
+}
+
+.info-row + .info-row {
+  border-top: 2px solid var(--ref-line);
+}
+
+.info-row dt {
+  color: var(--ref-ink-soft);
+  font-size: var(--text-body);
+}
+
+.info-row dd {
   margin: 0;
-}
-
-.info-grid dt {
-  font-size: 12px;
-  color: var(--color-muted-foreground);
-}
-
-.info-grid dd {
-  margin: 4px 0 0;
-}
-
-.desc-block {
-  margin-top: 18px;
-}
-
-.desc-block p {
-  margin: 6px 0 0;
-  color: var(--color-muted-foreground);
-  line-height: 1.6;
+  color: var(--ref-ink);
+  font-size: var(--text-body);
+  text-align: right;
 }
 </style>

@@ -125,7 +125,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Close, Search } from '@element-plus/icons-vue'
 import { getActiveNotices } from '@/api/notice'
 import { getPublicServices } from '@/api/service'
@@ -148,6 +149,7 @@ const SORT_OPTIONS = [
 
 const appStore = useAppStore()
 const categoryStore = useCategoryStore()
+const route = useRoute()
 const { attachDistances, locateUser } = useServiceDistance()
 
 const services = ref([])
@@ -323,12 +325,41 @@ async function loadBanners() {
   }
 }
 
+function queryValue(value) {
+  const raw = Array.isArray(value) ? value[0] : value
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+// 首页的分类色块与搜索框会带 ?category= / ?keyword= 跳进来，这里把查询参数落成筛选状态
+function applyRouteQuery(query) {
+  const keyword = queryValue(query?.keyword)
+  const rawCategory = queryValue(query?.category)
+  const parsedCategory = rawCategory === '' ? NaN : Number(rawCategory)
+  const nextCategory = Number.isFinite(parsedCategory) ? parsedCategory : null
+  const nextSort = queryValue(query?.sort) === 'nearby' ? 'nearby' : 'default'
+  const changed = keyword !== searchQuery.value
+    || nextCategory !== selectedCategoryId.value
+    || nextSort !== sortMode.value
+  searchQuery.value = keyword
+  selectedCategoryId.value = nextCategory
+  sortMode.value = nextSort
+  return changed
+}
+
 onMounted(() => {
+  applyRouteQuery(route.query)
   void Promise.all([
     categoryStore.loadCategories(),
     loadBanners(),
     loadServices(),
   ])
+})
+
+watch(() => route.query, (query) => {
+  if (searchTimer) window.clearTimeout(searchTimer)
+  if (!applyRouteQuery(query)) return
+  currentPage.value = 1
+  void loadServices()
 })
 
 onBeforeUnmount(() => {

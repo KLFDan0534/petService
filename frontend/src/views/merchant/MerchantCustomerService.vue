@@ -1,66 +1,77 @@
 <template>
   <div class="merchant-cs-page">
-    <section class="panel">
-      <div class="section-header">
-        <div>
-          <h1>客服管理</h1>
-          <p>审核用户的客服申请，客服通过后只服务当前商家的工单和投诉。</p>
-        </div>
-        <button class="btn btn-outline btn-sm" type="button" @click="loadData">刷新</button>
-      </div>
+    <PageHeader title="客服人员" description="审核用户的客服申请，客服通过后只服务当前商家的工单和投诉。">
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="loadData">
+        {{ loading ? '加载中...' : '刷新' }}
+      </button>
+    </PageHeader>
 
-      <DataTable :columns="pendingColumns" :data="pendingApplications">
-        <template #default="{ row }">
-          <div class="row-actions">
-            <button class="btn btn-success btn-sm" type="button" @click="openReview(row, 'approve')">通过</button>
-            <button class="btn btn-danger btn-sm" type="button" @click="openReview(row, 'reject')">拒绝</button>
-          </div>
-        </template>
-      </DataTable>
-    </section>
+    <LoadingSpinner v-if="loading" text="正在取数据..." />
 
-    <section class="panel">
-      <div class="section-header">
-        <div>
-          <h2>已通过客服</h2>
-          <p>这些客服可以处理当前商家的支持任务。</p>
-        </div>
-      </div>
+    <EmptyState
+      v-else-if="loadError"
+      tone="error"
+      icon="!"
+      title="客服人员没有加载出来"
+      :description="loadError"
+    >
+      <button class="btn btn-primary" type="button" @click="loadData">重新加载</button>
+    </EmptyState>
 
-      <DataTable :columns="staffColumns" :data="staffList" />
-    </section>
+    <template v-else>
+      <section class="cs-section" aria-label="待审核申请">
+        <h2 class="section-title">待审核申请</h2>
+        <DataTable :columns="pendingColumns" :data="pendingApplications" row-key="id_wsh" empty-text="暂无待审核的申请">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <button class="btn btn-success btn-sm" type="button" @click="openReview(row, 'approve')">通过</button>
+              <button class="btn btn-danger btn-sm" type="button" @click="openReview(row, 'reject')">拒绝</button>
+            </div>
+          </template>
+        </DataTable>
+      </section>
+
+      <section class="cs-section" aria-label="已通过客服">
+        <h2 class="section-title">已通过客服</h2>
+        <DataTable :columns="staffColumns" :data="staffList" row-key="id_wsh" empty-text="还没有通过审核的客服" />
+      </section>
+    </template>
 
     <!-- 通过和拒绝共用一个弹窗，标题和按钮文字跟着 action 变 -->
     <AppDialog
       :visible="!!pendingReview"
-      :width="500"
+      :width="440"
       :title="pendingReview?.action === 'approve' ? '通过客服申请' : '拒绝客服申请'"
       @close="cancelReview"
     >
-        <p class="review-target">{{ pendingReview?.name }}</p>
-        <div class="form-group">
-          <label>审核意见</label>
-          <textarea v-model="reviewNote" rows="4" placeholder="填写给申请人的审核意见" />
-        </div>
-        <template #footer>
-          <button class="btn btn-secondary btn-sm" type="button" @click="cancelReview">取消</button>
-          <button
-            :class="['btn', 'btn-sm', pendingReview?.action === 'approve' ? 'btn-success' : 'btn-danger']"
-            type="button"
-            @click="submitReview"
-          >
-            确认{{ pendingReview?.action === 'approve' ? '通过' : '拒绝' }}
-          </button>
-        </template>
+      <p class="review-target">{{ pendingReview?.name }}</p>
+      <div class="form-group">
+        <label for="cs-review-note">审核意见</label>
+        <textarea id="cs-review-note" v-model="reviewNote" rows="4" placeholder="填写给申请人的审核意见" />
+      </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="cancelReview">取消</button>
+        <button
+          :class="['btn', pendingReview?.action === 'approve' ? 'btn-success' : 'btn-danger']"
+          type="button"
+          :disabled="submitting"
+          @click="submitReview"
+        >
+          {{ submitting ? '提交中...' : `确认${pendingReview?.action === 'approve' ? '通过' : '拒绝'}` }}
+        </button>
+      </template>
     </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
+import PageHeader from '@/components/common/PageHeader.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import {
   approveCustomerServiceApplication,
   getMerchantCustomerServiceStaff,
@@ -69,6 +80,9 @@ import {
 } from '@/api/merchantCustomerService'
 
 const appStore = useAppStore()
+const loading = ref(true)
+const loadError = ref('')
+const submitting = ref(false)
 // 两份数据：还没审的申请，和已经通过、能干活儿的客服
 const pendingApplications = ref([])
 const staffList = ref([])
@@ -92,15 +106,23 @@ const staffColumns = [
 
 // 两个列表一起拉，省得来回跑两趟
 async function loadData() {
-  const [pendingResponse, staffResponse] = await Promise.all([
-    getPendingCustomerServiceApplications(),
-    getMerchantCustomerServiceStaff(),
-  ])
-  if (pendingResponse.code === 200) {
-    pendingApplications.value = (pendingResponse.data || []).map(enrichApplication)
-  }
-  if (staffResponse.code === 200) {
-    staffList.value = (staffResponse.data || []).map(enrichApplication)
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [pendingResponse, staffResponse] = await Promise.all([
+      getPendingCustomerServiceApplications(),
+      getMerchantCustomerServiceStaff(),
+    ])
+    if (pendingResponse.code === 200) {
+      pendingApplications.value = (pendingResponse.data || []).map(enrichApplication)
+    }
+    if (staffResponse.code === 200) {
+      staffList.value = (staffResponse.data || []).map(enrichApplication)
+    }
+  } catch (error) {
+    loadError.value = error?.message || '网络不可用，请稍后重试。'
+  } finally {
+    loading.value = false
   }
 }
 
@@ -133,7 +155,8 @@ function cancelReview() {
 // 审核结果就两条路：通过的人进下面客服名单，拒绝的人从待审表里彻底消失
 // 提交完关掉弹窗再重新拉两份列表，页面上的状态跟着一起变
 async function submitReview() {
-  if (!pendingReview.value) return
+  if (!pendingReview.value || submitting.value) return
+  submitting.value = true
   const action = pendingReview.value.action
   try {
     const response = action === 'approve'
@@ -146,6 +169,8 @@ async function submitReview() {
     }
   } catch {
     appStore.addToast('审核操作失败', 'error')
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -154,46 +179,34 @@ onMounted(loadData)
 
 <style scoped>
 .merchant-cs-page {
-  display: grid;
-  gap: 20px;
-}
-.panel {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 24px;
-  box-shadow: var(--shadow-sm);
-}
-.section-header {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 18px;
+  flex-direction: column;
+  gap: var(--space-8);
 }
-.section-header h1,
-.section-header h2 {
-  font-size: 20px;
-  line-height: 1.3;
-  margin: 0 0 4px;
+
+.section-title {
+  margin-bottom: var(--space-3);
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-section);
+  font-weight: 400;
+  line-height: 1.33;
 }
-.section-header p,
-.review-target {
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  margin: 0;
-}
+
 .row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
-@media (max-width: 700px) {
-  .section-header {
-    flex-direction: column;
-  }
-  .panel {
-    padding: 18px;
-  }
+
+.review-target {
+  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
+  font-weight: 700;
 }
 </style>

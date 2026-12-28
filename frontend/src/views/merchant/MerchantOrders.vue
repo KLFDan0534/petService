@@ -1,14 +1,10 @@
 <template>
   <div class="merchant-orders-page">
-    <div class="page-head">
-      <div>
-        <h2>订单管理</h2>
-        <p>查看当前商户收到的寄养服务订单，按状态跟进履约进度。</p>
-      </div>
-      <button class="btn btn-sm btn-outline" type="button" :disabled="loading" @click="loadOrders">
-        刷新
+    <PageHeader title="订单" description="付了款的先接单。到店核对交接码、开始和完成，由照护师来点。">
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="loadOrders">
+        {{ loading ? '加载中...' : '刷新' }}
       </button>
-    </div>
+    </PageHeader>
 
     <section class="summary-grid" aria-label="订单概览">
       <div class="summary-item">
@@ -29,12 +25,14 @@
       </div>
     </section>
 
-    <div class="tabs">
+    <div class="tabs" role="group" aria-label="订单状态">
       <button
         v-for="tab in tabs"
         :key="tab.key"
-        :class="['btn', 'btn-sm', activeTab === tab.key ? 'btn-primary' : 'btn-outline']"
         type="button"
+        class="tab-chip"
+        :class="{ 'is-active': activeTab === tab.key }"
+        :aria-pressed="activeTab === tab.key"
         @click="activeTab = tab.key"
       >
         <span>{{ tab.label }}</span>
@@ -51,15 +49,22 @@
       </label>
     </div>
 
-    <div v-if="loading" class="state-block">订单加载中...</div>
-    <div v-else-if="error" class="state-block state-block--error">
-      <strong>订单加载失败</strong>
-      <p>{{ error }}</p>
-      <button class="btn btn-sm btn-primary" type="button" @click="loadOrders">重新加载</button>
-    </div>
-    <div v-else-if="filteredOrders.length === 0" class="state-block">
-      当前筛选下暂无订单。
-    </div>
+    <LoadingSpinner v-if="loading" text="订单加载中..." />
+    <EmptyState
+      v-else-if="error"
+      tone="error"
+      icon="!"
+      title="订单加载失败"
+      :description="error"
+    >
+      <button class="btn btn-primary" type="button" @click="loadOrders">重新加载</button>
+    </EmptyState>
+    <EmptyState
+      v-else-if="filteredOrders.length === 0"
+      icon="单"
+      title="当前筛选下暂无订单"
+      description="换个状态看看，或者等一等新的预约。"
+    />
 
     <div v-else class="orders-list">
       <article v-for="order in filteredOrders" :key="order.id_wsh || order.order_no_wsh" class="order-card">
@@ -173,8 +178,11 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
+import PageHeader from '@/components/common/PageHeader.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { assignOrder, scrollMerchantOrders, getMerchantOrderStats } from '@/api/order'
 import { getKeepersByMerchant } from '@/api/keeper'
 import { OrderStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
@@ -188,6 +196,7 @@ import {
 } from '@/utils/orderPaymentTimeout'
 
 const router = useRouter()
+const route = useRoute()
 const appStore = useAppStore()
 
 // 订单列表，加上加载中、出错、正常三种页面状态
@@ -243,12 +252,22 @@ const activeCount = computed(() =>
 
 // 每秒把当前时间往前推一格，支付倒计时才会走字，顺便看看有没有订单超时要刷新
 onMounted(() => {
+  // 从统计页带 status 参数进来时，先映射到对应页签再拉列表，保证筛选和列表一致
+  applyRouteStatusFilter()
   countdownTimer = window.setInterval(() => {
     nowMs.value = Date.now()
     refreshExpiredPaymentOrders()
   }, 1000)
   loadOrders()
 })
+
+// 把 ?status=xxx 映射到页签；没有匹配的就留在全部页签
+function applyRouteStatusFilter() {
+  const status = String(route.query.status || '').trim().toLowerCase()
+  if (!status) return
+  const tab = tabs.find((item) => tabStatusMap[item.key]?.includes(status))
+  if (tab) activeTab.value = tab.key
+}
 
 onUnmounted(() => {
   if (countdownTimer) window.clearInterval(countdownTimer)
@@ -487,15 +506,15 @@ function goDetail(order) {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .page-size-row label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--color-text-secondary);
+  gap: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .page-size-row select {
@@ -508,150 +527,134 @@ function goDetail(order) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  padding: 12px 0 4px;
-  font-size: 13px;
-  color: var(--color-text-secondary);
+  padding: var(--space-3) 0 var(--space-1);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .merchant-orders-page {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
   max-width: 100%;
   min-width: 0;
   overflow-x: hidden;
-}
-
-.page-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-  min-width: 0;
-}
-
-.page-head > div {
-  min-width: 0;
-}
-
-.page-head h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.page-head p {
-  margin: 2px 0 0;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
 }
 
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .summary-item {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-inline);
-  background: var(--color-card);
-  padding: 8px 12px;
   min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
 
 .summary-item span {
   display: block;
-  color: var(--color-muted-foreground);
-  font-size: 11px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .summary-item strong {
   display: block;
-  margin-top: 2px;
-  font-size: 16px;
-  line-height: 1;
+  margin-top: var(--space-1);
+  color: var(--ref-ink);
+  font-family: var(--font-cute);
+  font-size: var(--text-price);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
+/* 界面9 ChoiceChips：可横滑状态筛选 */
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: hidden;
 }
 
-.tabs .btn {
+.tab-chip {
   display: inline-flex;
+  height: var(--control-height);
   align-items: center;
-  gap: 6px;
-  flex: 0 1 auto;
-  max-width: 100%;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-body);
   white-space: nowrap;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.tab-chip:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+.tab-chip.is-active {
+  color: var(--on-tint);
+  background: var(--tint-sun);
+  border-color: var(--ink-outline);
+  font-weight: 700;
 }
 
 .tab-count {
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   background: rgba(0, 0, 0, 0.08);
   font-size: 12px;
   line-height: 20px;
 }
 
-.btn-primary .tab-count {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.state-block {
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
-  padding: 30px;
-  text-align: center;
-  color: var(--color-muted-foreground);
-  background: var(--color-card);
-}
-
-.state-block--error {
-  color: var(--color-destructive);
-}
-
-.state-block--error p {
-  margin: 8px 0 14px;
+.tab-chip.is-active .tab-count {
+  background: rgba(36, 28, 20, 0.14);
 }
 
 .orders-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-3);
   width: 100%;
   max-width: 100%;
   min-width: 0;
 }
 
+/* 界面9 卡片：wobble 圆角 + 2px 墨线，无模糊阴影 */
 .order-card {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-inline);
-  background: var(--color-card);
-  padding: 12px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
+  padding: var(--space-4);
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble);
 }
 
 .order-card__head {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--color-border);
   min-width: 0;
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid var(--ref-line);
 }
 
 .order-title {
@@ -661,8 +664,9 @@ function goDetail(order) {
 }
 
 .order-title h3 {
-  margin: 2px 0 0;
-  font-size: 14px;
+  margin: var(--space-1) 0 0;
+  color: var(--ref-ink);
+  font-size: var(--text-body);
   line-height: 1.3;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -671,10 +675,10 @@ function goDetail(order) {
 
 .order-no {
   display: block;
-  color: var(--color-muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
   max-width: 100%;
+  color: var(--ref-ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -683,7 +687,7 @@ function goDetail(order) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 12px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   min-width: 0;
 }
 
@@ -695,8 +699,8 @@ function goDetail(order) {
 }
 
 .order-facts dt {
-  color: var(--color-muted-foreground);
-  font-size: 11px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
   flex-shrink: 0;
 }
 
@@ -704,41 +708,44 @@ function goDetail(order) {
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
-  font-size: 13px;
+  color: var(--ref-ink);
+  font-size: var(--text-note);
 }
 
 .money-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 6px 10px;
-  border-radius: var(--radius-inline);
-  background: var(--color-muted);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  background: var(--ref-sand);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
 }
 
 .money-row span,
 .money-row small {
-  color: var(--color-muted-foreground);
-  font-size: 12px;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .money-row strong {
-  color: var(--color-destructive);
-  font-size: 16px;
+  color: var(--ref-brand-deep);
+  font-family: var(--font-cute);
+  font-size: var(--text-item);
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .remark {
-  margin: 8px 0 0;
-  color: var(--color-muted-foreground);
+  margin: var(--space-2) 0 0;
+  color: var(--ref-ink-soft);
   white-space: pre-wrap;
-  font-size: 13px;
+  font-size: var(--text-note);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -748,29 +755,24 @@ function goDetail(order) {
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--color-border);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 2px solid var(--ref-line);
 }
 
 .assign-select {
   min-width: 150px;
   max-width: 220px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  /* 不写死背景色：跟随主题，避免暗色下浅字压白底 */
-  background: var(--color-card, transparent);
-  color: inherit;
-  font-size: 13px;
+  padding: var(--space-1) var(--space-2);
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border: 2px solid var(--ink-outline);
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-note);
 }
 
 @media (max-width: 760px) {
-  .page-head {
-    flex-direction: column;
-  }
-
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

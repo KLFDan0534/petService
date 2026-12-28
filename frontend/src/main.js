@@ -5,7 +5,6 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import App from './App.vue'
 import router, { addDynamicRoutes } from './router'
 import { useAppStore } from './stores/app'
-import permission from './directives/permission'
 import './assets/css/app.css'
 
 const app = createApp(App)
@@ -42,7 +41,6 @@ if (token) {
 
 app.use(router)
 app.component('AppIcon', AppIcon)
-app.directive('permission', permission)
 
 // 设计令牌单一来源为 design-tokens.css；运行时不再注入/覆盖 --color-* 与 --ref-*。
 const appStore = useAppStore()

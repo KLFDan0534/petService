@@ -50,6 +50,7 @@
             :src="currentKeeper.avatar_wsh"
             :alt="`${currentKeeper.name_wsh || '照护师'}的照片`"
             :placeholder="currentKeeper.name_wsh?.charAt(0) || '照'"
+            :fallback-src="keeperPhoto"
           />
           <div class="profile-heading__copy">
             <p>所属门店</p>
@@ -198,6 +199,7 @@ import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
 import { getStatusLabel, KeeperReviewStatus } from '@/constants/statusMaps'
 import { formatDate, formatMoney as money } from '@/utils/format'
 import { parseImages } from '@/utils/media'
+import { KEEPER_AVATARS } from '@/data/localPhotos'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FavoriteToggleButton from '@/components/common/FavoriteToggleButton.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -223,6 +225,11 @@ const {
 watch([id, () => props.mine], load, { immediate: true })
 
 const currentKeeper = computed(() => toValue(keeper) || null)
+// 后端没传头像（或图挂了）时，用本地宠物特写兜底，别让页面掉进占位块
+const keeperPhoto = computed(() => {
+  const seed = Math.abs(Number(currentKeeper.value?.id_wsh || 0))
+  return KEEPER_AVATARS[seed % KEEPER_AVATARS.length]
+})
 const ratingList = computed(() => {
   const value = toValue(ratings)
   return Array.isArray(value) ? value : []

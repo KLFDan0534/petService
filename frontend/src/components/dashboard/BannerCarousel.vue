@@ -24,6 +24,7 @@
           :src="currentBanner.image_url_wsh"
           :alt="currentBanner.title_wsh || '平台广告图片'"
           :placeholder="currentBanner.title_wsh || '平台广告'"
+          :fallback-src="HERO_IMAGE"
           loading="eager"
         />
         <span class="campaign-copy">
@@ -64,6 +65,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
+import { HERO_IMAGE } from '@/data/localPhotos'
 
 const props = defineProps({
   banners: { type: Array, default: () => [] },

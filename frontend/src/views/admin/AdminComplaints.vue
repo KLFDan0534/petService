@@ -1,5 +1,6 @@
 <template>
-  <div class="admin-complaints-page">
+  <div class="page-shell admin-complaints-page">
+    <PageHeader title="投诉管理" description="处理用户投诉，跟进订单纠纷与证据。" />
     <div class="complaint-filters">
       <select v-model="filters.status_wsh" class="form-control" @change="applyFilter">
         <option value="">全部状态</option>
@@ -204,6 +205,7 @@ import { ComplaintStatus, enrichWithStatus } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 const route = useRoute()

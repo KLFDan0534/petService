@@ -1,12 +1,8 @@
 <template>
-  <div>
-    <section class="toolbar-card">
-      <div>
-        <h2>钱包管理</h2>
-        <p>管理员可直接设置、增加或扣减用户余额，所有操作都会进入钱包流水。</p>
-      </div>
-      <button class="btn btn-outline btn-sm" type="button" :disabled="loading" @click="loadWallets">刷新</button>
-    </section>
+  <div class="page-shell">
+    <PageHeader title="钱包管理" description="管理员可直接设置、增加或扣减用户余额，所有操作都会进入钱包流水。">
+      <button class="btn btn-outline" type="button" :disabled="loading" @click="loadWallets">{{ loading ? '刷新中…' : '刷新' }}</button>
+    </PageHeader>
 
     <div class="table-wrap">
       <table>
@@ -96,6 +92,7 @@ import { useAppStore } from '@/stores/app'
 import { adjustWallet, getWallets } from '@/api/wallet'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 // 列表数据、分页和排序都放在这一组状态里
@@ -231,26 +228,6 @@ async function submitAdjust() {
 </script>
 
 <style scoped>
-.toolbar-card {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-card);
-}
-.toolbar-card h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-.toolbar-card p {
-  margin: 0;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-}
 .table-wrap {
   overflow-x: auto;
 }

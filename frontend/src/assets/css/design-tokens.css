@@ -1,28 +1,45 @@
 :root {
   color-scheme: light;
 
-  /* Warm product palette: the existing editorial identity is the source of truth. */
-  --ref-canvas: #FBF7F0;
-  --ref-surface: #FFFFFF;
-  --ref-sand: #F1E9DB;
-  --ref-cream: #F6EFE3;
-  --ref-line: #E9DFCD;
-  --ref-ink: #241C14;
-  --ref-ink-soft: #55463A;
-  --ref-muted: #756558;
-  --ref-brand: #B85425;
-  --ref-brand-deep: #8F3D19;
-  --ref-on-brand: #FFFFFF;
-  --ref-moss: #3F5347;
+  /* ════════════════════════════════════════════════════════════════════
+     界面9 设计体系（Magic Patterns「商家端」导出 theme.css 为唯一来源）
+     语义角色名保持 --ref-* 不变，仅值对齐界面9；新增界面9令牌见下方。
+     ════════════════════════════════════════════════════════════════════ */
+
+  /* ── 颜色：页面 / 表面 / 文字 / 线 ── */
+  --ref-canvas: #FBF7F0;      /* --page */
+  --ref-surface: #FFFFFF;     /* --surface */
+  --ref-sand: #F1E9DB;        /* --sunken 次级区域/表头/骨架 */
+  --ref-cream: #F6EFE3;       /* 悬停/次级底（保留兼容） */
+  --ref-line: #E9DFCD;        /* --line 分隔线 */
+  --ref-ink: #241C14;         /* --ink 主文字 */
+  --ref-ink-soft: #55463A;    /* --ink-2 次级文字 */
+  --ref-muted: #6F5F50;       /* --ink-3 辅助文字 */
+  --ref-brand: #B45325;       /* --action 主操作/当前选择 */
+  --ref-brand-deep: #9A411A;  /* --action-hover */
+  --ref-on-brand: #FFFFFF;    /* --on-action */
+  --ref-moss: #3F5347;        /* 成功类功能色（功能态，非品牌） */
   --ref-inverse-surface: #241C14;
   --ref-inverse-ink: #F6EFE3;
 
-  --ref-success: #2F6F55;
+  /* 功能态色（保持语义，非界面9装饰色） */
+  --ref-success: #3F6F55;
   --ref-warning: #946200;
-  --ref-danger: #B42318;
+  --ref-danger: #A8321F;      /* 对齐界面9 --danger */
   --ref-info: #285F9F;
 
-  /* Compatibility aliases. New code uses the semantic --ref-* roles. */
+  /* ── 界面9 新增：墨色描边 ── */
+  --ink-outline: #241C14;     /* 2px 描边色（浅） */
+
+  /* ── 界面9 状态色块（块上一律用深字） ── */
+  --tint-sun: #F6D27C;
+  --tint-blush: #F4C6B5;
+  --tint-leaf: #BFCEA4;
+  --tint-sky: #B8D4DB;
+  --tint-clay: #E2A27C;
+  --on-tint: #241C14;         /* 所有色块上的统一深字 */
+
+  /* ── 兼容别名：新代码用语义 --ref-*，--color-* 保留映射 ── */
   --color-primary: var(--ref-brand);
   --color-on-primary: var(--ref-on-brand);
   --color-secondary: var(--ref-brand-deep);
@@ -48,7 +65,7 @@
   --color-warning: var(--ref-warning);
   --color-info: var(--ref-info);
 
-  /* Short aliases retained for the existing editorial components. */
+  /* ── 短别名（Dashboard 反色等历史用法，值对齐界面9） ── */
   --paper: #17130F;
   --cream-fixed: #F5EFE7;
   --ink: var(--ref-ink);
@@ -58,7 +75,7 @@
   --cream: var(--ref-cream);
   --brand: var(--ref-brand);
 
-  /* 4px-based spacing scale. */
+  /* ── 间距：4px 基础阶（界面9 一致） ── */
   --space-0: 0;
   --space-1: 4px;
   --space-2: 8px;
@@ -79,16 +96,28 @@
   --space-xl: var(--space-8);
   --space-2xl: var(--space-48);
   --space-3xl: var(--space-64);
+  /* 界面9 段落大间隔 */
+  --section: 56px;
 
-  /* Fixed product type scale. */
-  --font-heading: 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --font-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
-  --ref-font-display: 'Fraunces', 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
-  --ref-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --ref-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
-  --text-xs: 12px;
-  --text-sm: 14px;
+  /* ── 字体（界面9：正文 Nunito，品牌标题 ZCOOL KuaiLe） ── */
+  --font-sans: 'Nunito', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-cute: 'ZCOOL KuaiLe', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  --font-heading: var(--font-sans);
+  --font-body: var(--font-sans);
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --ref-font-display: var(--font-cute);
+  --ref-font-sans: var(--font-sans);
+  --ref-font-mono: var(--font-mono);
+
+  /* ── 字号（对齐界面9：note 13 / body 15 / item 17 / section 24 / title 36） ── */
+  --text-note: 13px;
+  --text-body: 15px;
+  --text-item: 17px;
+  --text-price: 24px;
+  --text-section: 24px;
+  --text-title: 36px;
+  --text-xs: 13px;
+  --text-sm: 15px;
   --text-base: 16px;
   --text-lg: 20px;
   --text-xl: 24px;
@@ -99,39 +128,45 @@
   --leading-normal: 1.5;
   --leading-relaxed: 1.7;
 
-  /* Shape and control sizes. */
-  --radius-xs: 6px;
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-panel: 20px;
-  --radius-hero: 26px;
+  /* ── 形状：手绘 wobble 圆角（界面9 四角不同） ── */
+  --radius-wobble: 22px 30px 20px 32px / 30px 20px 32px 22px;   /* 大：卡片/弹窗/面板 */
+  --radius-wobble-sm: 12px 17px 11px 18px / 17px 11px 18px 12px; /* 小：按钮/输入/标签/导航项 */
+  --radius-xs: var(--radius-wobble-sm);
+  --radius-control: var(--radius-wobble-sm);
+  --radius-card: var(--radius-wobble);
+  --radius-panel: var(--radius-wobble);
+  --radius-hero: var(--radius-wobble);
+  --radius-inline: var(--radius-wobble-sm);
+  --radius-sm: var(--radius-wobble-sm);
+  --radius-md: var(--radius-wobble);
+  --radius-lg: var(--radius-wobble);
   --radius-full: 999px;
-  --radius-inline: var(--radius-xs);
-  --radius-sm: var(--radius-xs);
-  --radius-md: var(--radius-card);
-  --radius-lg: var(--radius-panel);
-  --radius-xl: var(--radius-hero);
   --radius-pill: var(--radius-full);
-  --control-height-xs: 32px;
-  --control-height-sm: 32px;
-  --control-height: 40px;
-  --control-height-lg: 48px;
 
-  /* Three elevation levels. Static content uses borders first. */
-  --shadow-sm: 0 1px 2px rgba(36, 28, 20, 0.05);
-  --shadow-md: 0 8px 24px rgba(36, 28, 20, 0.08);
-  --shadow-lg: 0 20px 48px rgba(36, 28, 20, 0.14);
-  --shadow-xl: var(--shadow-lg);
-  --shadow-inner: inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  --shadow-lift: var(--shadow-md);
-  --shadow-pop: var(--shadow-lg);
+  /* ── 控件高度（界面9：小 36 / 常规 44 / 主操作 52） ── */
+  --control-height-xs: 36px;
+  --control-height-sm: 36px;
+  --control-height: 44px;
+  --control-height-lg: 52px;
 
-  /* Layout and semantic layers. */
-  --layout-max: 1200px;
-  --layout-wide: 1440px;
-  --header-height: 72px;
-  --sidebar-width: 248px;
-  --content-gutter: var(--space-6);
+  /* ── 阴影：界面9 不用模糊阴影，浮动物下沿加厚 ── */
+  --shadow-float: 0 4px 0 var(--ink-outline);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-float);
+  --shadow-inner: none;
+  --shadow-lift: var(--shadow-float);
+  --shadow-pop: var(--shadow-float);
+
+  /* ── 布局（界面9：页面最大宽 1240，gutter 16→32） ── */
+  --layout-max: 1240px;
+  --layout-wide: 1240px;
+  --header-height: 64px;
+  --sidebar-width: 232px;
+  --content-gutter: var(--space-4);
+
+  /* ── 层级（弹窗用原生 dialog 永远在上） ── */
   --z-base: 1;
   --z-sticky: 100;
   --z-dropdown: 300;
@@ -140,47 +175,67 @@
   --z-toast: 900;
   --z-tooltip: 1000;
 
-  /* Motion communicates state, never gates visibility. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* ── 动效：状态反馈 150-200ms ease-out ── */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --transition-fast: 150ms var(--ease-out);
   --transition-normal: 200ms var(--ease-out);
   --transition-slow: 300ms var(--ease-out);
 
-  /* Legacy aliases used by existing member-card and media components. */
-  --clay-border: 1px solid var(--ref-line);
-  --clay-shadow: var(--shadow-sm);
-  --clay-radius: var(--radius-card);
+  /* 历史别名（membership/media 兼容，值已对齐） */
+  --clay-border: 2px solid var(--ink-outline);
+  --clay-shadow: var(--shadow-float);
+  --clay-radius: var(--radius-wobble);
 }
 
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --ref-canvas: #171310;
-  --ref-surface: #201B15;
-  --ref-sand: #2A241D;
+  --ref-canvas: #171310;      /* --page */
+  --ref-surface: #201B15;     /* --surface */
+  --ref-sand: #2A241D;        /* --sunken */
   --ref-cream: #2E2820;
-  --ref-line: #3A3128;
+  --ref-line: #393129;
   --ref-ink: #F2EBDD;
   --ref-ink-soft: #D8CEBB;
   --ref-muted: #B6A892;
-  --ref-brand: #E0823F;
-  --ref-brand-deep: #C4632A;
-  --ref-on-brand: #171310;
+  --ref-brand: #B45325;       /* 界面9 暗色 action 不变 */
+  --ref-brand-deep: #C4632A;  /* --action-hover 暗色 */
+  --ref-on-brand: #FFFFFF;
   --ref-moss: #8FB09A;
   --ref-inverse-surface: #0F0C09;
   --ref-inverse-ink: #F6EFE3;
 
   --ref-success: #7EC49B;
   --ref-warning: #F0BC62;
-  --ref-danger: #FF9388;
+  --ref-danger: #FF9E8A;
   --ref-info: #8BB8EF;
+
+  --ink-outline: #D8CEBB;
+
+  --tint-sun: #F6D27C;
+  --tint-blush: #F4C6B5;
+  --tint-leaf: #BFCEA4;
+  --tint-sky: #B8D4DB;
+  --tint-clay: #E2A27C;
+  --on-tint: #241C14;
 
   --color-on-secondary: #171310;
   --color-on-accent: #171310;
   --color-on-destructive: #171310;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
-  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.48);
-  --shadow-inner: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --paper: #2A241D;
+  --cream-fixed: #2E2820;
+
+  --shadow-float: 0 4px 0 var(--ink-outline);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: var(--shadow-float);
+  --shadow-inner: none;
+}
+
+/* 界面9 gutter：手机 16，平板（48rem）起 32 */
+@media (min-width: 48rem) {
+  :root {
+    --content-gutter: var(--space-8);
+  }
 }

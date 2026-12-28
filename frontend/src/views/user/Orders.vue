@@ -17,7 +17,7 @@
           :src="activeStayCover(activeStay)"
           :alt="`${activeStay.pet_name_wsh || '宠物'} 的寄养实拍`"
           :placeholder="''"
-          fallback-label="暂无实拍"
+          :fallback-src="HERO_IMAGE"
         />
       </div>
       <div class="active-stay__body">
@@ -185,6 +185,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Close, Refresh, Search } from '@element-plus/icons-vue'
 import { parseImages } from '@/utils/media'
+import { HERO_IMAGE } from '@/data/localPhotos'
 import { useAppStore } from '@/stores/app'
 import OrderCard from '@/components/order/OrderCard.vue'
 import ReviewDialog from '@/components/order/ReviewDialog.vue'

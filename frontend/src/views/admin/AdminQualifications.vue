@@ -1,5 +1,6 @@
 <template>
-  <div>
+  <div class="page-shell">
+    <PageHeader title="资质审核" description="审核服务人员提交的资质材料。" />
     <DataTable :columns="[
       { key: 'id_wsh', label: 'ID' },
       { key: 'title_wsh', label: '资质类型' },
@@ -43,6 +44,7 @@ import { ref, onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
+import PageHeader from '@/components/common/PageHeader.vue'
 import { getPendingQualifications, approveQualification, rejectQualification } from '@/api/qualification'
 
 const appStore = useAppStore()

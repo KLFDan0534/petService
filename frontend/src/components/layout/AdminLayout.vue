@@ -1,6 +1,7 @@
 <template>
   <WorkbenchLayout
-    title="管理后台"
+    title="管理"
+    sidebar-tone="sunken"
     :page-title="pageTitle"
     :user-name="userName"
     :role-name="roleName"
@@ -9,20 +10,19 @@
     @profile="goProfile"
   >
     <template #navigation>
-      <template v-for="group in navItems" :key="group.label">
+      <label class="nav-search">
+        <input
+          v-model.trim="menuQuery"
+          type="search"
+          aria-label="找菜单"
+          placeholder="找菜单"
+          autocomplete="off"
+        >
+      </label>
+      <template v-for="group in visibleNavItems" :key="group.label">
         <div v-if="group.items" class="nav-group">
-          <button
-            type="button"
-            class="nav-group-title"
-            :aria-expanded="expandedGroups[group.label]"
-            @click="toggleGroup(group.label)"
-          >
-            <span>{{ group.label }}</span>
-            <AppIcon class="nav-group-arrow" :class="{ expanded: expandedGroups[group.label] }" aria-hidden="true">
-              <ArrowRight />
-            </AppIcon>
-          </button>
-          <div v-show="expandedGroups[group.label]" class="nav-group-items">
+          <p class="nav-group-title">{{ group.label }}</p>
+          <div class="nav-group-items">
             <router-link
               v-for="item in group.items"
               :key="item.route"
@@ -38,6 +38,7 @@
           {{ group.label }}
         </router-link>
       </template>
+      <p v-if="!visibleNavItems.length" class="nav-empty">没有叫这个名字的菜单。</p>
     </template>
 
     <template #header-actions>
@@ -50,10 +51,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowRight } from '@element-plus/icons-vue'
-import AppIcon from '@/components/common/AppIcon.vue'
 import WorkbenchLayout from '@/components/layout/WorkbenchLayout.vue'
 import MessageIndicator from '@/components/common/MessageIndicator.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
@@ -145,19 +144,24 @@ const pageTitle = computed(() => (
 const userName = computed(() => authStore.user?.nickname_wsh || authStore.user?.username_wsh || '管理员')
 const roleName = computed(() => (isAdmin.value ? '管理员' : '客服'))
 
-const expandedGroups = reactive({})
-watch(
-  () => route.path,
-  (path) => {
-    const group = navGroups.find((item) => item.items?.some((navItem) => navItem.route === path))
-    if (group) expandedGroups[group.label] = true
-  },
-  { immediate: true },
-)
-
-function toggleGroup(label) {
-  expandedGroups[label] = !expandedGroups[label]
-}
+const menuQuery = ref('')
+const visibleNavItems = computed(() => {
+  const word = menuQuery.value.trim()
+  if (!word) return navItems.value
+  return navItems.value
+    .map((item) => {
+      if (item.items) {
+        return {
+          ...item,
+          items: item.label.includes(word)
+            ? item.items
+            : item.items.filter((navItem) => navItem.label.includes(word)),
+        }
+      }
+      return item.label.includes(word) ? item : null
+    })
+    .filter((item) => item && (!item.items || item.items.length > 0))
+})
 
 function goProfile() {
   router.push('/profile')
@@ -183,46 +187,43 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.nav-search {
+  display: block;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-1);
+}
+
+.nav-search input {
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border-width: 2px;
+  border-radius: var(--radius-wobble-sm);
+  font-size: var(--text-note);
+}
+
 .nav-group + .nav-group {
-  margin-top: var(--space-2);
+  margin-top: var(--space-5);
 }
 
 .nav-group-title {
-  display: flex;
-  width: 100%;
-  min-height: 32px;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-1) var(--space-3);
-  color: rgba(255, 255, 255, 0.52);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-inline);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-align: left;
-}
-
-.nav-group-title:hover {
-  color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.nav-group-arrow {
-  transition: transform var(--transition-fast);
-}
-
-.nav-group-arrow.expanded {
-  transform: rotate(90deg);
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
+  font-weight: 700;
 }
 
 .nav-group-items {
   display: grid;
   gap: var(--space-1);
-  padding-top: var(--space-1);
 }
 
 .nav-item {
-  padding-left: var(--space-5);
+  padding-left: var(--space-3);
+}
+
+.nav-empty {
+  padding: 0 var(--space-3);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 </style>

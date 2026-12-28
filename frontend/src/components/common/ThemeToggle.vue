@@ -25,22 +25,23 @@ const label = computed(() => appStore.isDarkTheme ? '切换到日间主题' : '�
 </script>
 
 <style scoped>
+/* 界面9 IconButton：44 圆钮，无描边，悬停 sunken 底 */
 .theme-toggle {
   display: grid;
   width: var(--control-height);
   height: var(--control-height);
   place-items: center;
-  color: var(--ref-ink-soft);
+  color: var(--ref-ink);
   background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
   transition:
     color var(--transition-fast),
     background-color var(--transition-fast);
 }
 
 .theme-toggle:hover {
-  color: var(--ref-brand-deep);
-  background: var(--ref-cream);
+  color: var(--ref-ink);
+  background: var(--ref-sand);
 }
 </style>
