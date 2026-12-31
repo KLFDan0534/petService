@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS `user_wsh` (
     `id_card_no_wsh` VARCHAR(32),
     `real_name_status_wsh` TINYINT DEFAULT 0 COMMENT '0-unverified 1-pending 2-verified 3-rejected',
     `reject_reason_wsh` VARCHAR(500),
-    `address_wsh` VARCHAR(255),
-    `latitude_wsh` DECIMAL(10, 6),
-    `longitude_wsh` DECIMAL(10, 6),
+    `address_wsh` VARCHAR(255) COMMENT '历史兼容，个人资料已停用',
+    `latitude_wsh` DECIMAL(10, 6) COMMENT '历史兼容，个人资料已停用',
+    `longitude_wsh` DECIMAL(10, 6) COMMENT '历史兼容，个人资料已停用',
     `status_wsh` TINYINT DEFAULT 1 COMMENT '0-disabled 1-enabled',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS `merchant_wsh` (
     `store_mode_wsh` TINYINT DEFAULT 0 COMMENT '0-auto 1-manual-open 2-manual-close',
     `store_status_wsh` TINYINT DEFAULT 0 COMMENT '0-closed 1-open',
     `future_booking_enabled_wsh` TINYINT NOT NULL DEFAULT 1 COMMENT '0-disabled 1-enabled future booking',
+    `attendance_required_wsh` TINYINT NOT NULL DEFAULT 1 COMMENT '0-disabled 1-enabled attendance required',
+    `default_max_pets_wsh` INT NOT NULL DEFAULT 10 COMMENT '新加入寄养员默认最大接待宠物数',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -105,9 +107,9 @@ CREATE TABLE IF NOT EXISTS `keeper_wsh` (
     `rating_wsh` DECIMAL(3, 2) DEFAULT 5.00,
     `completion_rate_wsh` DECIMAL(5, 2) DEFAULT 100.00,
     `complaint_rate_wsh` DECIMAL(5, 2) DEFAULT 0.00,
-    `max_pets_wsh` INT DEFAULT 5,
+    `max_pets_wsh` INT COMMENT '申请时取门店默认上限，之后由所属商家按人调整',
     `current_pets_wsh` INT DEFAULT 0,
-    `status_wsh` TINYINT DEFAULT 1 COMMENT '0-offline 1-online',
+    `status_wsh` TINYINT DEFAULT 0 COMMENT '0-待审核 1-可接单 2-已拒绝 3-离线 4-忙碌 5-已辞职 6-已解雇',
     `offline_source_wsh` TINYINT DEFAULT 0 COMMENT 'offline source: 0-store/system 1-keeper manual',
     `bio_wsh` TEXT COMMENT '简介',
     `deleted_wsh` TINYINT DEFAULT 0,
@@ -153,7 +155,7 @@ CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `order_no_wsh` VARCHAR(50) NOT NULL UNIQUE,
     `owner_id_wsh` BIGINT NOT NULL,
     `pet_id_wsh` BIGINT NOT NULL,
-    `keeper_id_wsh` BIGINT NULL COMMENT '负责人；NULL 表示待分配（抢单/指派/超时自动分配）',
+    `keeper_id_wsh` BIGINT NULL COMMENT '负责人；NULL 表示待分配（支付后系统自动派单）',
     `merchant_id_wsh` BIGINT NOT NULL,
     `service_id_wsh` BIGINT,
     `start_date_wsh` DATE NOT NULL,
@@ -174,20 +176,20 @@ CREATE TABLE IF NOT EXISTS `pet_order_wsh` (
     `handover_code_wsh` VARCHAR(4) COMMENT 'handover verification code',
     `pickup_code_wsh` VARCHAR(4) COMMENT '独立接走交接码，与送达码不同，字符串保留前导0',
     `checkout_confirmed_at_wsh` DATETIME NULL COMMENT '首次合法接走确认的服务端时间T，冻结后不修改',
-    `delivery_address_wsh` VARCHAR(500) COMMENT 'pet delivery/dropoff address',
+    `delivery_address_wsh` VARCHAR(500) COMMENT '宠物主送宠到店的门店地址快照',
     `delivery_latitude_wsh` DECIMAL(10, 7) COMMENT 'delivery latitude snapshot',
     `delivery_longitude_wsh` DECIMAL(10, 7) COMMENT 'delivery longitude snapshot',
     `delivery_location_source_wsh` VARCHAR(50) COMMENT 'delivery location source',
-    `delivery_time_wsh` DATETIME COMMENT 'scheduled pet delivery/dropoff time',
+    `delivery_time_wsh` DATETIME COMMENT '预约到店时间',
     `receiver_available_start_wsh` DATETIME COMMENT 'keeper/receiver available start time',
     `receiver_available_end_wsh` DATETIME COMMENT 'keeper/receiver available end time',
-    `emergency_contact_name_wsh` VARCHAR(50) COMMENT 'emergency contact name',
-    `emergency_contact_phone_wsh` VARCHAR(20) COMMENT 'emergency contact phone',
-    `pickup_address_wsh` VARCHAR(500) COMMENT 'pet pickup/return address',
+    `emergency_contact_name_wsh` VARCHAR(50) COMMENT '订单联系人',
+    `emergency_contact_phone_wsh` VARCHAR(20) COMMENT '订单联系电话',
+    `pickup_address_wsh` VARCHAR(500) COMMENT '宠物主到店接回的门店地址快照',
     `pickup_latitude_wsh` DECIMAL(10, 7) COMMENT 'pickup latitude snapshot',
     `pickup_longitude_wsh` DECIMAL(10, 7) COMMENT 'pickup longitude snapshot',
     `pickup_location_source_wsh` VARCHAR(50) COMMENT 'pickup location source',
-    `pickup_time_wsh` DATETIME COMMENT 'scheduled pet pickup/return time',
+    `pickup_time_wsh` DATETIME COMMENT '预约到店接回时间',
     `delivered_at_wsh` DATETIME COMMENT 'owner marked delivered at',
     `delivered_address_wsh` VARCHAR(500) COMMENT 'owner delivered address snapshot',
     `delivered_latitude_wsh` DECIMAL(10, 7) COMMENT 'owner delivered latitude snapshot',
@@ -298,7 +300,7 @@ CREATE TABLE IF NOT EXISTS `payment_wsh` (
     `order_no_wsh` VARCHAR(50) NOT NULL,
     `pay_no_wsh` VARCHAR(100),
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
-    `method_wsh` VARCHAR(20) DEFAULT 'wechat' COMMENT 'wechat/alipay/balance',
+    `method_wsh` VARCHAR(20) DEFAULT 'balance' COMMENT 'wechat/alipay/balance',
     `purpose_wsh` VARCHAR(32) NOT NULL DEFAULT 'order' COMMENT 'order=订单支付',
     `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/success/failed',
     `paid_at_wsh` DATETIME,
@@ -315,30 +317,12 @@ CREATE TABLE IF NOT EXISTS `refund_wsh` (
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
     `reason_wsh` TEXT,
     `reject_reason_wsh` VARCHAR(500),
+    `merchant_reason_wsh` VARCHAR(500),
     `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/approved/rejected/completed',
     `order_status_before_refund_wsh` VARCHAR(30),
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS `complaint_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `order_id_wsh` BIGINT,
-    `merchant_id_wsh` BIGINT,
-    `owner_id_wsh` BIGINT NOT NULL,
-    `target_id_wsh` BIGINT,
-    `target_type_wsh` VARCHAR(20) COMMENT 'merchant/keeper',
-    `title_wsh` VARCHAR(200),
-    `content_wsh` TEXT,
-    `images_wsh` TEXT,
-    `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/processing/resolved/rejected',
-    `result_wsh` TEXT,
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_complaint_owner_created` (`owner_id_wsh`, `created_at_wsh`),
-    INDEX `idx_complaint_merchant_created` (`merchant_id_wsh`, `created_at_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `chat_message_wsh` (
@@ -398,18 +382,18 @@ CREATE TABLE IF NOT EXISTS `ai_report_wsh` (
 CREATE TABLE IF NOT EXISTS `address_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `label_wsh` VARCHAR(50) DEFAULT '' COMMENT '标签(家/公司/学校)',
-    `name_wsh` VARCHAR(50) NOT NULL COMMENT '收货人姓名',
-    `phone_wsh` VARCHAR(20) NOT NULL COMMENT '收货人电话',
-    `address_wsh` VARCHAR(500) NOT NULL COMMENT '详细地址',
-    `detail_wsh` VARCHAR(500) DEFAULT '' COMMENT '门牌号等补充信息',
-    `latitude_wsh` DECIMAL(10, 7) COMMENT '纬度',
-    `longitude_wsh` DECIMAL(10, 7) COMMENT '经度',
+    `label_wsh` VARCHAR(50) DEFAULT '' COMMENT '历史标签，已停用',
+    `name_wsh` VARCHAR(50) NOT NULL COMMENT '联系人',
+    `phone_wsh` VARCHAR(20) NOT NULL COMMENT '联系电话',
+    `address_wsh` VARCHAR(500) NOT NULL COMMENT '保留历史地址，新增联系人写空串',
+    `detail_wsh` VARCHAR(500) DEFAULT '' COMMENT '历史地址补充信息，已停用',
+    `latitude_wsh` DECIMAL(10, 7) COMMENT '历史纬度，已停用',
+    `longitude_wsh` DECIMAL(10, 7) COMMENT '历史经度，已停用',
     `is_default_wsh` TINYINT DEFAULT 0 COMMENT '是否默认 0-否 1-是',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='预约联系人';
 
 CREATE TABLE IF NOT EXISTS `notice_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -439,6 +423,7 @@ CREATE TABLE IF NOT EXISTS `notice_read_wsh` (
 CREATE TABLE IF NOT EXISTS `notification_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL COMMENT '接收用户ID',
+    `sender_id_wsh` BIGINT COMMENT '通知触发者用户ID，系统通知可为空',
     `title_wsh` VARCHAR(200) NOT NULL COMMENT '通知标题',
     `content_wsh` TEXT COMMENT '通知内容',
     `type_wsh` VARCHAR(30) COMMENT '通知类型(order/payment/ticket/system/order_fulfillment)',
@@ -551,21 +536,26 @@ CREATE TABLE IF NOT EXISTS `ticket_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `merchant_id_wsh` BIGINT COMMENT 'Merchant ID',
     `order_id_wsh` BIGINT COMMENT 'Order ID',
-    `result_wsh` VARCHAR(2000) COMMENT 'Process result',
+    `result_wsh` TEXT COMMENT 'Process result',
     `user_id_wsh` BIGINT NOT NULL COMMENT '创建用户ID',
-    `title_wsh` VARCHAR(200) NOT NULL COMMENT '工单标题',
+    `title_wsh` VARCHAR(200) COMMENT '工单标题',
     `content_wsh` TEXT COMMENT '工单内容',
-    `category_wsh` VARCHAR(50) COMMENT '分类: complaint-投诉 question-咨询 suggestion-建议 other-其他',
+    `category_wsh` VARCHAR(50) COMMENT '工单分类: appeal-订单申诉 other-其他 question-咨询 suggestion-建议 complaint-历史投诉工单',
     `priority_wsh` VARCHAR(20) DEFAULT 'medium' COMMENT '优先级: low/medium/high/urgent',
-    `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT '状态: pending-待处理 processing-处理中 resolved-已解决 closed-已关闭',
+    `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT '状态: pending-待处理 processing-处理中 resolved-已解决 closed-已关闭 rejected-已驳回',
     `assignee_id_wsh` BIGINT COMMENT '处理人ID',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `kind_wsh` VARCHAR(16) NOT NULL DEFAULT 'ticket' COMMENT '处理流程: ticket-普通工单 complaint-正式投诉',
+    `legacy_complaint_id_wsh` BIGINT UNIQUE,
+    `target_id_wsh` BIGINT,
+    `target_type_wsh` VARCHAR(20),
+    `images_wsh` TEXT,
     INDEX `idx_ticket_user_created` (`user_id_wsh`, `created_at_wsh`),
     INDEX `idx_ticket_merchant_created` (`merchant_id_wsh`, `created_at_wsh`),
     INDEX `idx_ticket_assignee_status` (`assignee_id_wsh`, `status_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客服工单';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单与投诉';
 
 CREATE TABLE IF NOT EXISTS `merchant_customer_service_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -586,15 +576,17 @@ CREATE TABLE IF NOT EXISTS `merchant_customer_service_wsh` (
 
 CREATE TABLE IF NOT EXISTS `ticket_message_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `ticket_id_wsh` BIGINT NOT NULL COMMENT '工单ID',
-    `user_id_wsh` BIGINT NOT NULL COMMENT '发送人ID',
-    `content_wsh` TEXT NOT NULL COMMENT '消息内容',
+    `ticket_id_wsh` BIGINT NOT NULL COMMENT '工单或投诉的内部主键',
+    `user_id_wsh` BIGINT COMMENT '发送人ID',
+    `content_wsh` TEXT COMMENT '消息内容',
     `file_url_wsh` VARCHAR(500) COMMENT '图片附件URL',
-    `is_read_wsh` TINYINT COMMENT '是否已读 0-否 1-是',
+    `is_read_wsh` TINYINT DEFAULT 0 COMMENT '是否已读 0-否 1-是',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `legacy_complaint_message_id_wsh` BIGINT UNIQUE,
+    `to_user_id_wsh` BIGINT,
     INDEX `idx_ticket_msg_ticket` (`ticket_id_wsh`, `created_at_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单消息';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单与投诉留言';
 
 CREATE TABLE IF NOT EXISTS `content_review_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -639,7 +631,6 @@ CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     `started_at_wsh` DATETIME COMMENT '生效时间',
     `expires_at_wsh` DATETIME COMMENT '到期时间',
     `source_wsh` VARCHAR(30) DEFAULT 'purchase' COMMENT '来源',
-    `last_order_id_wsh` BIGINT COMMENT '最近会员订单ID',
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -647,30 +638,6 @@ CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     INDEX `idx_user_membership_status` (`status_wsh`, `expires_at_wsh`),
     INDEX `idx_user_membership_plan` (`plan_id_wsh`, `status_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户当前会员状态';
-
-CREATE TABLE IF NOT EXISTS `membership_order_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `order_no_wsh` VARCHAR(50) NOT NULL COMMENT '会员订单号',
-    `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
-    `plan_id_wsh` BIGINT NOT NULL COMMENT '套餐ID',
-    `plan_code_wsh` VARCHAR(50) COMMENT '套餐编码',
-    `amount_wsh` DECIMAL(10,2) NOT NULL COMMENT '支付金额',
-    `pay_method_wsh` VARCHAR(20) DEFAULT 'balance' COMMENT '支付方式',
-    `status_wsh` VARCHAR(20) DEFAULT 'pending' COMMENT 'pending/paid/cancelled/refunded',
-    `paid_at_wsh` DATETIME COMMENT '支付时间',
-    `membership_start_at_wsh` DATETIME COMMENT '本次生效时间',
-    `membership_end_at_wsh` DATETIME COMMENT '本次到期时间',
-    `request_id_wsh` VARCHAR(120) COMMENT '幂等请求ID',
-    `plan_snapshot_wsh` TEXT COMMENT '下单套餐快照JSON',
-    `remark_wsh` VARCHAR(500) COMMENT '备注',
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_membership_order_no` (`order_no_wsh`),
-    UNIQUE KEY `uk_membership_order_request` (`request_id_wsh`),
-    INDEX `idx_membership_order_user_status` (`user_id_wsh`, `status_wsh`),
-    INDEX `idx_membership_order_plan` (`plan_id_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员购买与续费订单';
 
 CREATE TABLE IF NOT EXISTS `keeper_attendance_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -711,25 +678,13 @@ CREATE TABLE IF NOT EXISTS `operation_log_wsh` (
     `response_body_wsh` TEXT COMMENT '响应体',
     `ip_address_wsh` VARCHAR(64) COMMENT 'IP地址',
     `duration_wsh` BIGINT COMMENT '耗时(ms)',
-    `status_wsh` INT COMMENT '状态',
-    `error_msg_wsh` VARCHAR(1000) COMMENT '错误信息',
+    `status_wsh` INT DEFAULT 1 COMMENT '状态',
+    `error_msg_wsh` VARCHAR(2000) COMMENT '错误信息',
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     INDEX `idx_oplog_user` (`user_id_wsh`),
+    INDEX `idx_module` (`module_wsh`),
     INDEX `idx_oplog_created` (`created_at_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志';
-
-CREATE TABLE IF NOT EXISTS `complaint_message_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `complaint_id_wsh` BIGINT NOT NULL COMMENT '投诉ID',
-    `from_user_id_wsh` BIGINT NOT NULL COMMENT '发送人ID',
-    `to_user_id_wsh` BIGINT COMMENT '接收人ID',
-    `content_wsh` TEXT COMMENT '消息内容',
-    `file_url_wsh` VARCHAR(500) COMMENT '图片附件URL',
-    `is_read_wsh` TINYINT DEFAULT 0 COMMENT '是否已读',
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_cm_complaint` (`complaint_id_wsh`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='投诉沟通消息';
 
 CREATE TABLE IF NOT EXISTS `business_hours_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -741,15 +696,15 @@ CREATE TABLE IF NOT EXISTS `business_hours_wsh` (
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX `idx_bh_merchant` (`merchant_id_wsh`)
+    UNIQUE KEY `uk_merchant_day` (`merchant_id_wsh`, `day_of_week_wsh`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商家营业时间';
 
 CREATE TABLE IF NOT EXISTS `ai_chat_history_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `user_id_wsh` BIGINT COMMENT '用户ID',
-    `session_id_wsh` VARCHAR(64) COMMENT '会话ID',
-    `role_wsh` VARCHAR(20) COMMENT '角色 user/assistant',
-    `content_wsh` TEXT COMMENT '消息内容',
+    `user_id_wsh` BIGINT NOT NULL COMMENT '用户ID',
+    `session_id_wsh` VARCHAR(64) NOT NULL COMMENT '会话ID',
+    `role_wsh` VARCHAR(20) NOT NULL COMMENT '角色 user/assistant',
+    `content_wsh` TEXT NOT NULL COMMENT '消息内容',
     `sources_wsh` VARCHAR(500) COMMENT '参考文档标题',
     `need_human_wsh` TINYINT DEFAULT 0 COMMENT '是否需要转人工',
     `deleted_wsh` TINYINT DEFAULT 0,

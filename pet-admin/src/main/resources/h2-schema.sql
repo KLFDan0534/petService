@@ -85,6 +85,8 @@ CREATE TABLE IF NOT EXISTS `merchant_wsh` (
     `store_mode_wsh` TINYINT DEFAULT 0,
     `store_status_wsh` TINYINT DEFAULT 0,
     `future_booking_enabled_wsh` TINYINT NOT NULL DEFAULT 1,
+    `attendance_required_wsh` TINYINT NOT NULL DEFAULT 1,
+    `default_max_pets_wsh` INT NOT NULL DEFAULT 10,
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -101,9 +103,9 @@ CREATE TABLE IF NOT EXISTS `keeper_wsh` (
     `rating_wsh` DECIMAL(3, 2) DEFAULT 5.00,
     `completion_rate_wsh` DECIMAL(5, 2) DEFAULT 100.00,
     `complaint_rate_wsh` DECIMAL(5, 2) DEFAULT 0.00,
-    `max_pets_wsh` INT DEFAULT 5,
+    `max_pets_wsh` INT,
     `current_pets_wsh` INT DEFAULT 0,
-    `status_wsh` TINYINT DEFAULT 1,
+    `status_wsh` TINYINT DEFAULT 0,
     `offline_source_wsh` TINYINT DEFAULT 0,
     `bio_wsh` TEXT,
     `deleted_wsh` TINYINT DEFAULT 0,
@@ -294,7 +296,7 @@ CREATE TABLE IF NOT EXISTS `payment_wsh` (
     `order_no_wsh` VARCHAR(50) NOT NULL,
     `pay_no_wsh` VARCHAR(100),
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
-    `method_wsh` VARCHAR(20) DEFAULT 'wechat',
+    `method_wsh` VARCHAR(20) DEFAULT 'balance',
     `purpose_wsh` VARCHAR(32) NOT NULL DEFAULT 'order',
     `status_wsh` VARCHAR(20) DEFAULT 'pending',
     `paid_at_wsh` DATETIME,
@@ -311,30 +313,12 @@ CREATE TABLE IF NOT EXISTS `refund_wsh` (
     `amount_wsh` DECIMAL(10, 2) NOT NULL,
     `reason_wsh` TEXT,
     `reject_reason_wsh` VARCHAR(500),
+    `merchant_reason_wsh` VARCHAR(500),
     `status_wsh` VARCHAR(20) DEFAULT 'pending',
     `order_status_before_refund_wsh` VARCHAR(30),
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS `complaint_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `order_id_wsh` BIGINT,
-    `merchant_id_wsh` BIGINT,
-    `owner_id_wsh` BIGINT NOT NULL,
-    `target_id_wsh` BIGINT,
-    `target_type_wsh` VARCHAR(20),
-    `title_wsh` VARCHAR(200),
-    `content_wsh` TEXT,
-    `images_wsh` TEXT,
-    `status_wsh` VARCHAR(20) DEFAULT 'pending',
-    `result_wsh` TEXT,
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_complaint_owner_created` (`owner_id_wsh`, `created_at_wsh`),
-    INDEX `idx_complaint_merchant_created` (`merchant_id_wsh`, `created_at_wsh`)
 );
 
 CREATE TABLE IF NOT EXISTS `chat_message_wsh` (
@@ -435,6 +419,7 @@ CREATE TABLE IF NOT EXISTS `notice_read_wsh` (
 CREATE TABLE IF NOT EXISTS `notification_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `user_id_wsh` BIGINT NOT NULL,
+    `sender_id_wsh` BIGINT,
     `title_wsh` VARCHAR(200) NOT NULL,
     `content_wsh` TEXT,
     `type_wsh` VARCHAR(30),
@@ -547,9 +532,9 @@ CREATE TABLE IF NOT EXISTS `ticket_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `merchant_id_wsh` BIGINT,
     `order_id_wsh` BIGINT,
-    `result_wsh` VARCHAR(2000),
+    `result_wsh` TEXT,
     `user_id_wsh` BIGINT NOT NULL,
-    `title_wsh` VARCHAR(200) NOT NULL,
+    `title_wsh` VARCHAR(200),
     `content_wsh` TEXT,
     `category_wsh` VARCHAR(50),
     `priority_wsh` VARCHAR(20) DEFAULT 'medium',
@@ -558,6 +543,11 @@ CREATE TABLE IF NOT EXISTS `ticket_wsh` (
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `kind_wsh` VARCHAR(16) NOT NULL DEFAULT 'ticket',
+    `legacy_complaint_id_wsh` BIGINT UNIQUE,
+    `target_id_wsh` BIGINT,
+    `target_type_wsh` VARCHAR(20),
+    `images_wsh` TEXT,
     INDEX `idx_ticket_user_created` (`user_id_wsh`, `created_at_wsh`),
     INDEX `idx_ticket_merchant_created` (`merchant_id_wsh`, `created_at_wsh`),
     INDEX `idx_ticket_assignee_status` (`assignee_id_wsh`, `status_wsh`)
@@ -583,12 +573,14 @@ CREATE TABLE IF NOT EXISTS `merchant_customer_service_wsh` (
 CREATE TABLE IF NOT EXISTS `ticket_message_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
     `ticket_id_wsh` BIGINT NOT NULL,
-    `user_id_wsh` BIGINT NOT NULL,
-    `content_wsh` TEXT NOT NULL,
+    `user_id_wsh` BIGINT,
+    `content_wsh` TEXT,
     `file_url_wsh` VARCHAR(500),
-    `is_read_wsh` TINYINT,
+    `is_read_wsh` TINYINT DEFAULT 0,
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `legacy_complaint_message_id_wsh` BIGINT UNIQUE,
+    `to_user_id_wsh` BIGINT,
     INDEX `idx_ticket_msg_ticket` (`ticket_id_wsh`, `created_at_wsh`)
 );
 
@@ -635,37 +627,12 @@ CREATE TABLE IF NOT EXISTS `user_membership_wsh` (
     `started_at_wsh` DATETIME,
     `expires_at_wsh` DATETIME,
     `source_wsh` VARCHAR(30) DEFAULT 'purchase',
-    `last_order_id_wsh` BIGINT,
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY `uk_user_membership_user` (`user_id_wsh`),
     INDEX `idx_user_membership_status` (`status_wsh`, `expires_at_wsh`),
     INDEX `idx_user_membership_plan` (`plan_id_wsh`, `status_wsh`)
-);
-
-CREATE TABLE IF NOT EXISTS `membership_order_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `order_no_wsh` VARCHAR(50) NOT NULL,
-    `user_id_wsh` BIGINT NOT NULL,
-    `plan_id_wsh` BIGINT NOT NULL,
-    `plan_code_wsh` VARCHAR(50),
-    `amount_wsh` DECIMAL(10,2) NOT NULL,
-    `pay_method_wsh` VARCHAR(20) DEFAULT 'balance',
-    `status_wsh` VARCHAR(20) DEFAULT 'pending',
-    `paid_at_wsh` DATETIME,
-    `membership_start_at_wsh` DATETIME,
-    `membership_end_at_wsh` DATETIME,
-    `request_id_wsh` VARCHAR(120),
-    `plan_snapshot_wsh` TEXT,
-    `remark_wsh` VARCHAR(500),
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `uk_membership_order_no` (`order_no_wsh`),
-    UNIQUE KEY `uk_membership_order_request` (`request_id_wsh`),
-    INDEX `idx_membership_order_user_status` (`user_id_wsh`, `status_wsh`),
-    INDEX `idx_membership_order_plan` (`plan_id_wsh`)
 );
 
 CREATE TABLE IF NOT EXISTS `keeper_attendance_wsh` (
@@ -707,24 +674,12 @@ CREATE TABLE IF NOT EXISTS `operation_log_wsh` (
     `response_body_wsh` TEXT,
     `ip_address_wsh` VARCHAR(64),
     `duration_wsh` BIGINT,
-    `status_wsh` INT,
-    `error_msg_wsh` VARCHAR(1000),
+    `status_wsh` INT DEFAULT 1,
+    `error_msg_wsh` VARCHAR(2000),
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX `idx_oplog_user` (`user_id_wsh`),
+    INDEX `idx_module` (`module_wsh`),
     INDEX `idx_oplog_created` (`created_at_wsh`)
-);
-
-CREATE TABLE IF NOT EXISTS `complaint_message_wsh` (
-    `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `complaint_id_wsh` BIGINT NOT NULL,
-    `from_user_id_wsh` BIGINT NOT NULL,
-    `to_user_id_wsh` BIGINT,
-    `content_wsh` TEXT,
-    `file_url_wsh` VARCHAR(500),
-    `is_read_wsh` TINYINT DEFAULT 0,
-    `deleted_wsh` TINYINT DEFAULT 0,
-    `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_cm_complaint` (`complaint_id_wsh`)
 );
 
 CREATE TABLE IF NOT EXISTS `business_hours_wsh` (
@@ -737,15 +692,15 @@ CREATE TABLE IF NOT EXISTS `business_hours_wsh` (
     `deleted_wsh` TINYINT DEFAULT 0,
     `created_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at_wsh` DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX `idx_bh_merchant` (`merchant_id_wsh`)
+    UNIQUE KEY `uk_merchant_day` (`merchant_id_wsh`, `day_of_week_wsh`)
 );
 
 CREATE TABLE IF NOT EXISTS `ai_chat_history_wsh` (
     `id_wsh` BIGINT AUTO_INCREMENT PRIMARY KEY,
-    `user_id_wsh` BIGINT,
-    `session_id_wsh` VARCHAR(64),
-    `role_wsh` VARCHAR(20),
-    `content_wsh` TEXT,
+    `user_id_wsh` BIGINT NOT NULL,
+    `session_id_wsh` VARCHAR(64) NOT NULL,
+    `role_wsh` VARCHAR(20) NOT NULL,
+    `content_wsh` TEXT NOT NULL,
     `sources_wsh` VARCHAR(500),
     `need_human_wsh` TINYINT DEFAULT 0,
     `deleted_wsh` TINYINT DEFAULT 0,
