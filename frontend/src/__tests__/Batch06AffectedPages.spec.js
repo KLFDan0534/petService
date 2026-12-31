@@ -178,6 +178,7 @@ describe('KeeperApply.vue', () => {
     expect(mocks.getMyKeeperApplication).toHaveBeenCalledTimes(1)
     expect(wrapper.get('#ka-name').element.value).toBe('小王')
     expect(wrapper.get('#ka-phone').element.value).toBe('13800000000')
+    expect(wrapper.findAll('input[type="number"]').map(input => input.element.id)).toEqual(['ka-years'])
   })
 
   it.each([[0, '待审核'], [3, '已通过'], [4, '已通过'], [5, '已离职'], [6, '已解雇']])('已有申请状态 %i 显示%s，不查询门店和账号', async (status, label) => {

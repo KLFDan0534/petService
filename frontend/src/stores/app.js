@@ -24,16 +24,8 @@ function getStoredTheme() {
   }
 }
 
-function getSystemTheme() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return 'light'
-  }
-
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 function getInitialTheme() {
-  return getStoredTheme() || getSystemTheme()
+  return getStoredTheme() || 'light'
 }
 
 export const useAppStore = defineStore('app', () => {

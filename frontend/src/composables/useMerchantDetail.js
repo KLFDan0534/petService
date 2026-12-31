@@ -21,11 +21,9 @@ export function useMerchantDetail(id) {
   const merchant = computed(() => data.value?.merchant ?? null)
   const services = computed(() => data.value?.services ?? [])
   const hours = computed(() => data.value?.hours ?? [])
-  const ratings = computed(() => data.value?.ratings ?? [])
   const qualifications = computed(() => data.value?.qualifications ?? [])
   const stats = computed(() => data.value?.stats ?? {})
   const dayLabels = computed(() => data.value?.dayLabels ?? {})
-  const avgScore = computed(() => stats.value.avgScore ?? '-')
 
   // 商家还没加载出来时先给个默认值，免得页面渲染时取到 undefined
   const statusLabel = computed(() => {
@@ -38,7 +36,7 @@ export function useMerchantDetail(id) {
     return m ? getStatusBadge(MerchantStatus, m.status_wsh) : 'badge-info'
   })
 
-  // 把商家信息和服务、营业时间、评价一起拿回来
+  // 把商家信息和服务、营业时间一起拿回来
   async function load() {
     const merchantId = toValue(id)
     const request = ++requestVersion
@@ -77,8 +75,8 @@ export function useMerchantDetail(id) {
 
   return {
     loading, error, notFound, data,
-    merchant, services, hours, ratings, qualifications,
-    stats, dayLabels, avgScore,
+    merchant, services, hours, qualifications,
+    stats, dayLabels,
     statusLabel, statusBadge,
     load, retry,
   }

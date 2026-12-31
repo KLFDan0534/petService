@@ -211,7 +211,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getOrder } from '@/api/order'
 import {
   createPayment as apiCreatePayment,
@@ -229,6 +229,7 @@ const PAGE_SIZE = 10
 
 const appStore = useAppStore()
 const route = useRoute()
+const router = useRouter()
 
 const payments = ref([])
 const loading = ref(true)
@@ -280,6 +281,7 @@ onMounted(async () => {
     if (response.code !== 200 || !order) throw new Error(response.message || '订单加载失败')
     if (order.status_wsh !== 'pending') {
       appStore.addToast('订单当前不可支付', 'info')
+      router.push({ name: 'OrderDetail', params: { id: order.id_wsh } })
       return
     }
     if (!checkout.value) {
@@ -380,7 +382,11 @@ async function submitPayment() {
     checkout.value = null
     orderPayment.value = null
     appStore.addToast('支付成功', 'success')
-    await loadPayments()
+    if (payment.order_id_wsh) {
+      router.push({ name: 'OrderDetail', params: { id: payment.order_id_wsh } })
+    } else {
+      await loadPayments()
+    }
   } catch (error) {
     paymentError.value = error?.response?.data?.message || error?.message || '支付失败'
   } finally {

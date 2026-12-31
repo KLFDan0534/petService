@@ -1,41 +1,33 @@
 import { test, expect } from '@playwright/test'
 
-const BASE = 'http://localhost:5173'
-
 async function login(page, username, password) {
-  await page.goto(`${BASE}/login`)
-  await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码').fill(password)
+  await page.goto('/login')
+  await page.locator('#login-username').fill(username)
+  await page.locator('#login-password').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.waitForURL(url => !url.pathname.includes('/login'))
 }
 
-// F-SUP 客服体系（智能客服 / 投诉选择对象）
-test.describe('客服体系浏览器契约', () => {
-  test('F-SUP-001: 智能客服输入“转人工”触发人工转接面板', async ({ page }) => {
-    await login(page, 'owner', 'pet123456')
-    await page.goto(`${BASE}/ai/chat`)
-    await page.locator('.ai-chat-page').waitFor()
+test.beforeEach(async ({ page }) => {
+  await login(page, 'owner', 'pet123456')
+})
 
-    await page.getByPlaceholder('请输入您的问题，例如：退款规则是什么？').fill('我要转人工')
-    await page.getByRole('button', { name: '发送', exact: true }).click()
+test('照护助手只提供对话，不提供工单转接', async ({ page }) => {
+  await page.goto('/ai/chat')
+  await expect(page.getByLabel('输入问题')).toBeVisible()
+  await expect(page.getByRole('button', { name: /转人工|提交工单/ })).toHaveCount(0)
+})
 
-    await expect(page.locator('.handoff-panel')).toBeVisible()
-    await expect(page.getByRole('button', { name: '转人工客服' })).toBeVisible()
-  })
-
-  test('F-SUP-002: 投诉表单用“选择对象”替代手填 ID', async ({ page }) => {
-    await login(page, 'owner', 'pet123456')
-    await page.goto(`${BASE}/complaints`)
-    await page.locator('.complaints-page, .page-container').first().waitFor()
-
-    await page.getByRole('button', { name: '+ 提交投诉' }).click()
-
-    // 表单通过下拉选择对象，而非手填 ID
-    await expect(page.getByText('投诉对象')).toBeVisible()
-    await expect(page.locator('.modal select').first()).toBeVisible()
-    // 页面任何位置都不应出现要求用户输入 ID 的输入框
-    await expect(page.locator('input[placeholder*="ID" i]')).toHaveCount(0)
-    await expect(page.getByText(/请输入.*ID/i)).toHaveCount(0)
-  })
+test('投诉入口按本人订单选择对象，缺少照片不能提交', async ({ page }) => {
+  await page.goto('/complaints')
+  await page.getByRole('button', { name: '发起投诉' }).click()
+  const form = page.getByRole('dialog')
+  await expect(form.getByText(/举报对象|提交问题|紧急程度|选择门店|订单申诉/)).toHaveCount(0)
+  const order = form.getByLabel('关联订单')
+  await expect(order).toBeEnabled()
+  await order.selectOption({ index: 1 })
+  await expect(form.getByLabel('投诉对象')).toHaveValue('service')
+  await form.getByLabel('投诉说明').fill('请平台核实本次服务')
+  await expect(form.getByLabel(/照片证据/)).toBeVisible()
+  await expect(form.getByRole('button', { name: '提交投诉' })).toBeDisabled()
 })

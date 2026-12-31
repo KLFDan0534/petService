@@ -6,6 +6,10 @@ import request from '@/utils/request'
  */
 export const getPublicServices = (params = {}) => request.get('/services/public', { params })
 export const getServiceDetail = (id) => request.get(`/services/${id}/detail`)
+export const getServiceComments = (id) => request.get(`/services/${id}/comments`)
+export const createServiceComment = (id, data) => request.post(`/services/${id}/comments`, data)
+export const isServiceCommentRated = (id, orderId) => request.get(`/services/${id}/comments/rated`, { params: { orderId } })
+export const getMyServiceComments = () => request.get('/services/comments/mine')
 export const getServicesByMerchant = (merchantId) => request.get(`/services/merchant/${merchantId}`)
 export const getMerchantServices = (merchantId) => request.get(`/services/merchant/${merchantId}/manage`)
 export const getServiceManageDetail = (id) => request.get(`/services/${id}/manage`)

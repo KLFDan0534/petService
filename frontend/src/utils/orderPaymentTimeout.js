@@ -20,11 +20,6 @@ export function isPaymentTimeoutExpired(order, now = Date.now()) {
   return remaining === 0
 }
 
-export function hasExpiredPaymentTimeout(orders, now = Date.now()) {
-  return Array.isArray(orders)
-    && orders.some(order => order?.status_wsh === 'pending' && isPaymentTimeoutExpired(order, now))
-}
-
 // 倒计时按分:秒显示，秒数向上取整，这样最后一秒还会显示 00:01 而不是提前归零
 export function formatPaymentTimeoutRemaining(ms) {
   if (ms == null) return '--:--'

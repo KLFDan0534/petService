@@ -2,7 +2,9 @@
   <div class="msg-dropdown-wrapper" @mouseenter="openDropdown" @mouseleave="scheduleClose">
     <button class="message-indicator" type="button" title="消息提醒" @click="goNotifications">
       <AppIcon><Message /></AppIcon>
-      <span v-if="unreadCount > 0" class="message-indicator-dot"></span>
+      <span v-if="unreadCount > 0" class="message-indicator-dot" :aria-label="`${unreadCount} 条未读`">
+        {{ unreadCount > 99 ? '99+' : unreadCount }}
+      </span>
     </button>
     <div v-if="dropdownOpen" class="msg-dropdown" @mouseenter="cancelClose" @mouseleave="scheduleClose">
       <div class="msg-dropdown-header">
@@ -14,13 +16,13 @@
         <router-link
           v-for="n in notifications.slice(0, 8)"
           :key="n.id_wsh"
-          to="/notifications"
+          :to="itemTarget(n)"
           class="msg-dropdown-item"
           @click="handleItemClick(n)"
         >
           <span class="msg-dropdown-item-top">
-            <span class="msg-dropdown-item-title" :class="{ unread: !n.is_read_wsh }">{{ n.title_wsh || '通知' }}</span>
-            <span v-if="!n.is_read_wsh" class="msg-dropdown-item-unread">未读</span>
+            <span class="msg-dropdown-item-title" :class="{ unread: n.group_unread_wsh > 0 }">{{ n.title_wsh || '通知' }}</span>
+            <span v-if="n.group_unread_wsh > 0" class="msg-dropdown-item-unread">{{ n.group_unread_wsh > 99 ? '99+' : n.group_unread_wsh }}</span>
           </span>
           <span v-if="n.content_wsh" class="msg-dropdown-item-content">{{ n.content_wsh }}</span>
           <span class="msg-dropdown-item-time">{{ formatTime(n.created_at_wsh) }}</span>
@@ -36,9 +38,12 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Message } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notification'
+import { resolveNotificationTarget } from '@/utils/notificationLink'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const notificationStore = useNotificationStore()
 // 红点只跟未读数走，列表要等鼠标移上来才去拉
 const unreadCount = computed(() => notificationStore.unreadCount)
@@ -82,10 +87,15 @@ function closeDropdown() {
 // 父组件点到别处时，可以顺手把这个下拉收起来
 defineExpose({ closeDropdown })
 
-// 点进去就当看过了，先把这条标成已读
+// 有明确业务页面的通知直接跳转，其余通知去通知列表看详情
+function itemTarget(n) {
+  return resolveNotificationTarget(n, authStore.user?.roles_wsh) || '/notifications'
+}
+
+// 点进去就当看过了，把这一组（同来源会话的全部未读）标成已读
 function handleItemClick(n) {
   dropdownOpen.value = false
-  if (!n.is_read_wsh) notificationStore.markAsRead(n.id_wsh)
+  notificationStore.markGroupAsRead(n)
 }
 
 // 一周之内说「几分钟前」「几小时前」，再久就直接给日期
@@ -263,11 +273,19 @@ onBeforeUnmount(() => {
 
 .message-indicator-dot {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  top: 2px;
+  right: 0;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
   background: var(--color-danger, #ef4444);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 </style>

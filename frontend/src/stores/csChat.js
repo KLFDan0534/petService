@@ -2,14 +2,11 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { useAuthStore } from './auth'
 
-// 全局客服实时消息中心
-// - 服务端 SSE 推送 chat-message / thread-message 时，实时触发【右上角弹窗 + 声音】
-// - 同时将消息事件转发给 CsChat 组件做会话列表实时更新
-// - 全局连接在 App.vue 建立，因此客服在任意页面都能收到消息提醒
+// App.vue 维护全局客服会话提醒，打开聊天页后同步更新会话列表。
 export const useCsChatStore = defineStore('csChat', () => {
   const unreadCount = ref(0)           // 会话内新收到的未读消息数
   const incomingNotice = ref(null)     // 最近一条新消息，用于右上角浮窗
-  const activeView = ref(null)         // 当前正在查看的会话 {type:'conv'|'thread', id}
+  const activeKey = ref(null)
   const listening = ref(false)
 
   let eventSource = null
@@ -17,7 +14,7 @@ export const useCsChatStore = defineStore('csChat', () => {
   let noticeTimer = null
   let reconnectTimer = null
   let reconnectAttempts = 0
-  const listeners = {}
+  const listeners = new Set()
 
   function playSound() {
     try {
@@ -43,21 +40,9 @@ export const useCsChatStore = defineStore('csChat', () => {
     } catch (e) { /* 忽略声音失败 */ }
   }
 
-  function emit(event, data) {
-    listeners[event]?.forEach(cb => {
-      try { cb(data) } catch (e) { /* 忽略订阅者错误 */ }
-    })
-  }
-
-  function on(event, callback) {
-    if (!listeners[event]) listeners[event] = []
-    listeners[event].push(callback)
-    return () => off(event, callback)
-  }
-
-  function off(event, callback) {
-    if (!listeners[event]) return
-    listeners[event] = listeners[event].filter(cb => cb !== callback)
+  function onMessage(callback) {
+    listeners.add(callback)
+    return () => listeners.delete(callback)
   }
 
   function triggerNotice(payload) {
@@ -68,49 +53,18 @@ export const useCsChatStore = defineStore('csChat', () => {
     noticeTimer = setTimeout(() => { incomingNotice.value = null }, 6000)
   }
 
-  // 统一判定并触发弹窗：仅提醒“他人”发来的新消息
-  function maybeNotify(fromUserId, preview, type, threadKey, fromUserName, orderId) {
-    if (fromUserId == null) return
-    const selfId = useAuthStore().user?.id_wsh
-    if (fromUserId === selfId) return
-    const key = threadKey || `${fromUserId}/${orderId || ''}`
-    if (activeView.value?.type === type && activeView.value.id === key) return
-    triggerNotice({
-      type,
-      threadKey,
-      orderId,
-      userId: fromUserId,
-      name: fromUserName || (fromUserId != null ? `用户#${fromUserId}` : '用户'),
-      preview: preview || '[图片]',
-    })
-  }
-
-  // SSE：chat-message 事件 → 转发给 CsChat 列表 + 实时弹窗提醒
   function handleChatMessage(msg) {
-    emit('chat-message', msg)
-    if (!msg) return
-    maybeNotify(
-      msg.from_user_id_wsh,
-      msg.file_url_wsh ? '[图片]' : msg.content_wsh,
-      'conv',
-      null,
-      msg.from_user_name_wsh,
-      msg.order_id_wsh,
-    )
-  }
-
-  // SSE：thread-message 事件 → 转发给 CsChat 列表 + 实时弹窗提醒
-  function handleThreadMessage(data) {
-    emit('thread-message', data)
-    if (!data) return
-    const tkey = `${data.type}-${data.biz_id_wsh}`
-    maybeNotify(
-      data.from_user_id_wsh,
-      data.file_url_wsh ? '[图片]' : data.content_wsh,
-      'thread',
-      tkey,
-      data.from_user_name_wsh,
-    )
+    const userId = msg?.from_user_id_wsh
+    const orderId = msg?.order_id_wsh
+    const selfId = useAuthStore().user?.id_wsh
+    if (userId == null || userId === selfId || msg.to_user_id_wsh !== selfId) return
+    listeners.forEach(callback => callback(msg))
+    if (activeKey.value === `${userId}/${orderId || ''}`) return
+    triggerNotice({
+      orderId, userId,
+      name: msg.from_user_name_wsh || `用户#${userId}`,
+      preview: msg.file_url_wsh ? '[图片]' : msg.content_wsh,
+    })
   }
 
   function connect(force = false) {
@@ -118,15 +72,12 @@ export const useCsChatStore = defineStore('csChat', () => {
     disconnect(false)
     const authStore = useAuthStore()
     const token = authStore.token
-    if (!token) return
+    if (!token || !authStore.isCs) return
     listening.value = true
     try {
       eventSource = new EventSource(`/api/chat-events/stream?token=${encodeURIComponent(token)}`)
       eventSource.addEventListener('chat-message', (event) => {
         try { handleChatMessage(JSON.parse(event.data)) } catch (e) { /* 忽略异常事件 */ }
-      })
-      eventSource.addEventListener('thread-message', (event) => {
-        try { handleThreadMessage(JSON.parse(event.data)) } catch (e) { /* 忽略异常事件 */ }
       })
       eventSource.onerror = () => {
         if (eventSource) { eventSource.close(); eventSource = null }
@@ -157,7 +108,12 @@ export const useCsChatStore = defineStore('csChat', () => {
     listening.value = false
     if (audioCtx && audioCtx.close) audioCtx.close().catch(() => {})
     audioCtx = null
-    if (clearListeners) { Object.keys(listeners).forEach(k => { listeners[k] = [] }) }
+    if (clearListeners) {
+      resetUnread()
+      clearActive()
+      reconnectAttempts = 0
+      listeners.clear()
+    }
   }
 
   function resetUnread() {
@@ -166,12 +122,12 @@ export const useCsChatStore = defineStore('csChat', () => {
     clearTimeout(noticeTimer)
   }
 
-  function setActive(type, id) { activeView.value = { type, id } }
-  function clearActive() { activeView.value = null }
+  function setActive(key) { activeKey.value = key }
+  function clearActive() { activeKey.value = null }
   function dismissNotice() { incomingNotice.value = null }
 
   return {
     unreadCount, incomingNotice, listening,
-    on, off, connect, disconnect, resetUnread, dismissNotice, setActive, clearActive,
+    onMessage, connect, disconnect, resetUnread, dismissNotice, setActive, clearActive,
   }
 })

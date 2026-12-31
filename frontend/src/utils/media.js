@@ -17,3 +17,8 @@ export function parseImages(value) {
 export function isImageUrl(value) {
   return /\.(jpe?g|png|gif|webp|bmp|svg|avif)([?#].*)?$/i.test(value || '')
 }
+
+export function attachment(value) {
+  const url = normalizeMediaUrl(value)
+  return /^(https?:\/\/|\/(?!\/))/i.test(url) ? url : ''
+}

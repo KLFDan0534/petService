@@ -1,6 +1,5 @@
 import request from '@/utils/request'
 
-export const getFavorites = (params = {}) => request.get('/favorites', { params })
 export const getFavoritePage = (params = {}) => request.get('/favorites/page', { params })
 export const getFavoriteTypes = () => request.get('/favorites/types')
 

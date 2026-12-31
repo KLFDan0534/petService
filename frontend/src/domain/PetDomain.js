@@ -5,7 +5,6 @@ import { getPetReports } from '@/api/ai'
 
 // 宠物这块的业务规则都放这儿：类型怎么显示、年龄怎么算、能不能出报告
 const TYPE_MAP = { dog: '狗', cat: '猫', rabbit: '兔子', bird: '鸟', fish: '鱼', hamster: '仓鼠', other: '其他' }
-const ICON_MAP = { dog: '犬', cat: '猫', rabbit: '兔', bird: '鸟', fish: '鱼', hamster: '鼠', other: '宠' }
 
 function normalizeType(type) {
   return String(type || 'other').toLowerCase()
@@ -13,10 +12,6 @@ function normalizeType(type) {
 
 export function petTypeLabel(type) {
   return TYPE_MAP[normalizeType(type)] || type || '其他'
-}
-
-export function petTypeIcon(type) {
-  return ICON_MAP[normalizeType(type)] || '宠'
 }
 
 export function genderLabel(g) {

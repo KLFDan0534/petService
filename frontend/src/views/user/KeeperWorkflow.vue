@@ -1,17 +1,62 @@
 <template>
-  <div class="keeper-page">
-    <div class="keeper-shell">
-      <nav class="keeper-crumb" aria-label="面包屑">
-        <router-link to="/dashboard">首页</router-link>
-        <span aria-hidden="true">›</span>
-        <router-link to="/profile">个人中心</router-link>
-        <span aria-hidden="true">›</span>
-        <span>照护师工作台</span>
+  <div class="app-layout workbench-layout workbench-layout--linear kw-page">
+    <!-- 左侧栏：与管理员端 WorkbenchLayout 同一套外壳与令牌 -->
+    <aside class="sidebar kw-sidebar">
+      <div class="sidebar-logo">
+        <span>栖屿宠护</span>
+        <small>照护师</small>
+      </div>
+      <div class="sidebar-user">
+        <span class="sidebar-avatar" aria-hidden="true" :title="keeperName">{{ keeperInitial }}</span>
+        <div class="kw-side-user">
+          <div class="name">{{ keeperName }}</div>
+          <div class="role">{{ keeperStoreName }}</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav kw-nav" aria-label="工作台导航">
+        <p class="kw-nav-title">工作台</p>
+        <button
+          v-for="section in sections"
+          :key="section.key"
+          type="button"
+          :class="['kw-nav-item', activeSection === section.key ? 'is-active' : '']"
+          :aria-current="activeSection === section.key ? 'page' : undefined"
+          @click="section.key === 'workspace' ? openWorkspace() : activeSection = section.key"
+        >
+          <span>{{ section.label }}</span>
+          <span v-if="section.count" class="kw-nav-count">{{ section.count }}</span>
+        </button>
+        <p class="kw-nav-title kw-nav-title--account">账户</p>
+        <router-link class="kw-nav-item" to="/keeper/profile">我的档案</router-link>
       </nav>
 
-      <header class="keeper-head">
-        <h1 class="keeper-title">照护师工作台</h1>
-        <div class="kw-identity">
+      <div class="workbench-footer kw-footer">
+        <router-link to="/dashboard">返回首页</router-link>
+        <router-link to="/profile">个人中心</router-link>
+        <button type="button" @click="logout">退出登录</button>
+      </div>
+    </aside>
+
+    <div class="main-content">
+      <header class="top-bar kw-topbar">
+        <button
+          class="kw-menu-btn"
+          type="button"
+          aria-label="打开导航"
+          :aria-expanded="drawerOpen"
+          @click="drawerOpen = true"
+        >
+          <AppIcon aria-hidden="true"><Expand /></AppIcon>
+        </button>
+        <nav class="keeper-crumb breadcrumb" aria-label="面包屑">
+          <router-link to="/dashboard">首页</router-link>
+          <span aria-hidden="true">/</span>
+          <router-link to="/profile">个人中心</router-link>
+          <span aria-hidden="true">/</span>
+          <span>照护师工作台</span>
+        </nav>
+        <div class="top-bar-right kw-identity">
           <span class="kw-identity-text">{{ identityText }}</span>
           <span
             v-if="keeperInfo"
@@ -24,284 +69,276 @@
             :title="attendanceButtonText"
             @click="attendanceVisible = true"
           >{{ attendanceButtonText }}</button>
+          <MessageIndicator />
+          <button
+            type="button"
+            class="kw-theme-toggle"
+            :aria-label="isDarkTheme ? '切换到日间主题' : '切换到夜间主题'"
+            :title="isDarkTheme ? '切换到日间主题' : '切换到夜间主题'"
+            @click="appStore.toggleTheme()"
+          >
+            <AppIcon aria-hidden="true"><Sunny v-if="isDarkTheme" /><Moon v-else /></AppIcon>
+          </button>
         </div>
       </header>
 
-      <p v-if="keeperLoading" class="kw-onboard" role="status">正在加载照护师档案…</p>
-      <div v-else-if="keeperFailed" class="kw-onboard" role="alert">
-        档案加载失败，请检查网络后重试。
-        <button class="btn btn-outline" @click="loadKeeperInfo">重新加载</button>
-      </div>
-      <div v-else-if="!keeperInfo" class="kw-card kw-onboard">
-        <p class="kw-card-label">还没有照护师档案</p>
-        <p class="kw-onboard-text">提交资质与从业信息，通过门店审核后就能在这里接单。</p>
-        <router-link to="/keeper-apply" class="btn btn-primary">去申请成为照护师</router-link>
-      </div>
+      <main class="content-area kw-content">
+        <div class="kw-shell">
+          <header class="keeper-head kw-page-head">
+            <h1 class="keeper-title">照护师工作台</h1>
+            <p class="kw-page-desc">查看派给你的订单，进入照护中的订单与主人沟通并记录照护动态。</p>
+          </header>
 
-      <div v-else class="kw-layout">
-        <nav class="kw-nav" aria-label="工作台导航">
+          <p v-if="keeperLoading" class="kw-onboard" role="status">正在加载照护师档案…</p>
+          <div v-else-if="keeperFailed" class="kw-onboard" role="alert">
+            档案加载失败，请检查网络后重试。
+            <button class="btn btn-outline" @click="loadKeeperInfo">重新加载</button>
+          </div>
+          <div v-else-if="!keeperInfo" class="kw-card kw-onboard">
+            <p class="kw-card-label">还没有照护师档案</p>
+            <p class="kw-onboard-text">提交资质与从业信息，通过门店审核后就能在这里接单。</p>
+            <router-link to="/keeper-apply" class="btn btn-primary">去申请成为照护师</router-link>
+          </div>
+
+          <div v-else class="kw-layout">
+            <section v-if="activeSection === 'orders'" class="kw-block kw-block--mine"
+              aria-label="我的订单" :aria-busy="myStatusLoading">
+              <div class="kw-toolbar">
+                <div class="kw-status-tabs" role="tablist" aria-label="我的订单状态分类">
+                  <button
+                    v-for="tab in ORDER_STATUS_TABS"
+                    :key="tab.key || 'all'"
+                    type="button"
+                    role="tab"
+                    :data-status="tab.key"
+                    :aria-selected="activeOrderStatus === tab.key"
+                    :class="['kw-status-tab', activeOrderStatus === tab.key ? 'is-active' : '']"
+                    @click="selectOrderStatus(tab.key)"
+                  >{{ tab.label }}</button>
+                </div>
+                <p v-if="keeperInfo.completed_orders_wsh != null" class="kw-stats">累计完成 {{ keeperInfo.completed_orders_wsh }} 单 · 订单实付 ¥{{ Number(keeperInfo.completed_amount_wsh || 0).toFixed(2) }}（非个人结算收入）</p>
+              </div>
+
+              <!-- 分类请求期间只给一行固定高度提示：列表保持上一份结果，不会闪空态也不会跳高度 -->
+              <p class="kw-status-hint" :class="{ 'is-busy': myStatusLoading }" role="status" aria-live="polite">
+                <span v-if="myStatusLoading">正在筛选订单…</span>
+              </p>
+
+              <KeeperOrdersTab
+                :activeOrders="myOrders"
+                :receiving="receiving"
+                :startUploading="startUploading"
+                :processingOrderNo="processingOrderNo"
+                :modalKey="orderModalKey"
+                :now-ms="nowMs"
+                @reject="rejectOrder"
+                @receive="handleReceive"
+                @start="handleStart"
+                @checkout="handleCheckout"
+              >
+                <template #order-extra="{ order }">
+                  <template v-if="order.id_wsh && workspaceGroup(order)">
+                    <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'chat')">
+                      联系主人
+                      <span v-if="unreadCount(order)" class="kw-unread-badge" :aria-label="`${unreadCount(order)} 条未读消息`">{{ unreadBadgeText(order) }}</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'daily')">照护动态</button>
+                  </template>
+                </template>
+              </KeeperOrdersTab>
+
+              <div v-if="myHasMore" class="kw-load-more">
+                <button
+                  class="btn btn-sm btn-outline"
+                  type="button"
+                  :disabled="myLoadingMore || myStatusLoading"
+                  @click="loadMoreMyOrders"
+                >
+                  {{ myLoadingMore ? '加载中…' : '加载更多订单' }}
+                </button>
+              </div>
+            </section>
+
+            <!-- 订单工作区：订单摘要列表 + 同一订单内的对话/动态切换 -->
+            <section
+              v-else-if="activeSection === 'workspace'"
+              class="kw-block kw-block--workspace"
+              aria-label="订单工作区"
+            >
+              <div class="kw-workspace" :class="{ 'has-selection': selectedOrder }">
+                <div class="kw-ws-list" :aria-busy="workspaceStatusLoading ? 'true' : 'false'">
+                  <div class="kw-status-tabs" role="tablist" aria-label="工作区订单状态分类">
+                    <button
+                      v-for="tab in WORKSPACE_STATUS_TABS"
+                      :key="tab.key"
+                      type="button"
+                      role="tab"
+                      :data-status="tab.key"
+                      :aria-selected="activeWorkspaceStatus === tab.key"
+                      :class="['kw-status-tab', activeWorkspaceStatus === tab.key ? 'is-active' : '']"
+                      @click="loadWorkspaceOrders(tab.key)"
+                    >{{ tab.label }}</button>
+                  </div>
+
+                  <!-- 等待新分类时保留上一份列表与右侧详情，只多一行固定高度提示 -->
+                  <p class="kw-status-hint" :class="{ 'is-busy': workspaceStatusLoading }" role="status" aria-live="polite">
+                    <span v-if="workspaceStatusLoading">正在筛选订单…</span>
+                  </p>
+
+                  <p v-if="!workspaceStatusLoading && sortedWorkspaceOrders.length === 0" class="kw-empty-inline">当前分类暂无订单</p>
+                  <button
+                    v-for="order in sortedWorkspaceOrders"
+                    :key="order.id_wsh"
+                    type="button"
+                    :data-order-id="order.id_wsh"
+                    :class="['kw-ws-card', selectedOrderId === String(order.id_wsh) ? 'is-active' : '']"
+                    @click="selectedOrderId !== String(order.id_wsh) && selectOrder(order)"
+                  >
+                    <KeeperPetPhoto :order="order" />
+                    <span class="kw-ws-info">
+                      <strong>{{ orderTitle(order) }}</strong>
+                      <span>{{ unreadOf(order)?.text || orderPeriod(order) }}</span>
+                      <span>{{ order.order_no_wsh }} · {{ orderStatusLabel(order) }}</span>
+                    </span>
+                    <span v-if="unreadCount(order)" class="kw-unread-badge" :aria-label="`${unreadCount(order)} 条未读消息`">{{ unreadBadgeText(order) }}</span>
+                  </button>
+
+                  <div v-if="workspaceHasMore" class="kw-load-more">
+                    <button
+                      class="btn btn-sm btn-outline"
+                      type="button"
+                      :disabled="workspaceLoadingMore || workspaceStatusLoading"
+                      @click="loadMoreWorkspaceOrders"
+                    >
+                      {{ workspaceLoadingMore ? '加载中…' : '加载更多订单' }}
+                    </button>
+                  </div>
+                </div>
+
+                <div ref="detailPanel" class="kw-ws-detail" tabindex="-1">
+                  <template v-if="selectedOrder">
+                    <header class="kw-ws-detail-head">
+                      <div>
+                        <h3 class="kw-ws-detail-title">{{ orderTitle(selectedOrder) }}</h3>
+
+                        <p class="kw-ws-detail-sub">
+                          {{ orderStatusLabel(selectedOrder) }} · {{ orderPeriod(selectedOrder) }} · {{ selectedOrder.order_no_wsh }}
+                        </p>
+                      </div>
+                      <button type="button" class="kw-ws-back" @click="clearSelectedOrder">返回选单</button>
+                    </header>
+
+                    <div class="kw-seg" role="tablist" aria-label="订单详情切换">
+                      <button
+                        type="button"
+                        role="tab"
+                        data-detail-tab="chat"
+                        :aria-selected="detailTab === 'chat'"
+                        :class="['kw-seg-btn', detailTab === 'chat' ? 'is-active' : '']"
+                        @click="detailTab = 'chat'"
+                      >对话 <span v-if="unreadCount(selectedOrder)" class="kw-unread-badge">{{ unreadBadgeText(selectedOrder) }}</span></button>
+                      <button
+                        type="button"
+                        role="tab"
+                        data-detail-tab="daily"
+                        :aria-selected="detailTab === 'daily'"
+                        :class="['kw-seg-btn', detailTab === 'daily' ? 'is-active' : '']"
+                        @click="detailTab = 'daily'"
+                      >照护动态</button>
+                      <button type="button" role="tab" data-detail-tab="anomaly"
+                        :aria-selected="detailTab === 'anomaly'" :class="['kw-seg-btn', { 'is-active': detailTab === 'anomaly' }]"
+                        @click="detailTab = 'anomaly'">异常上报</button>
+                    </div>
+
+                    <div v-if="detailTab === 'chat'" class="kw-chat">
+                      <div ref="chatBox" class="kw-chat-box" role="log" aria-label="订单对话">
+                        <div v-if="conversation.length === 0" class="kw-chat-empty"><ChatDotRound width="28" aria-hidden="true" />还没有消息，和主人打个招呼吧。</div>
+                        <div
+                          v-for="message in conversation"
+                          :key="message.id_wsh"
+                          :class="['kw-msg-row', message.from_user_id_wsh != null && String(message.from_user_id_wsh) === String(authStore.user?.id_wsh) ? 'is-me' : '']"
+                        >
+                          <div class="kw-msg">
+                            <img v-if="message.file_url_wsh" class="kw-msg-photo" :src="normalizeMediaUrl(message.file_url_wsh)" alt="聊天图片">
+                            <p v-if="message.content_wsh" class="kw-msg-text">{{ message.content_wsh }}</p>
+                          </div>
+                          <time v-if="message.created_at_wsh" class="kw-msg-time">{{ formatDateTime(message.created_at_wsh, { format: 'compact' }) }}</time>
+                        </div>
+                      </div>
+
+                      <div class="kw-chat-input">
+                        <div v-if="photos.length" class="kw-photo-list">
+                          <button v-for="(photo, i) in photos" :key="photo.url" type="button" :disabled="chatSending"
+                            :aria-label="`移除第 ${i + 1} 张照片`" @click="removePhoto(i)"><img :src="photo.url" alt=""> ×</button>
+                        </div>
+                        <textarea
+                          v-model="chatText"
+                          data-testid="chat-input"
+                          class="kw-input"
+                          rows="2"
+                          aria-label="消息内容"
+                          placeholder="和主人沟通…"
+                          @keydown.enter="handleChatKeydown"
+                        ></textarea>
+                        <div class="kw-chat-sendbar">
+                          <input ref="fileInput" type="file" hidden multiple accept="image/*" @change="addPhotos">
+                          <button type="button" class="btn btn-sm btn-outline" :disabled="chatSending" @click="fileInput.click()"><Camera width="16" />照片</button>
+                          <span class="kw-chat-hint">Enter 发送 · Shift+Enter 换行</span>
+                          <button type="button" data-testid="chat-send" class="btn btn-primary" :disabled="chatSending || (!chatText.trim() && !photos.length)" @click="sendMessage">
+                            <Position width="16" aria-hidden="true" />{{ chatSending ? '发送中…' : '发送' }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <KeepAlive :key="selectedOrderId" :max="2">
+                      <KeeperDailyTab v-if="detailTab !== 'chat'" :key="detailTab"
+                        :anomaly="detailTab === 'anomaly'"
+                        :can-write="['received', 'in_progress'].includes(selectedOrder.status_wsh)"
+                        :order-id="selectedOrderId" :care-records="careRecords"
+                        :record-uploading="recordUploading" :submit-key="recordSubmitKey[detailTab]"
+                        @upload-timeline="submitRecord" @refresh="loadRecords(true)" />
+                    </KeepAlive>
+                  </template>
+                  <p v-else class="kw-empty-inline">选择订单后，可在这里联系主人或查看照护动态。</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 手机端导航抽屉：与管理员端一致的侧滑导航 -->
+    <div v-if="drawerOpen" class="kw-drawer-overlay" @mousedown.self="drawerOpen = false">
+      <aside class="kw-drawer" role="dialog" aria-modal="true" aria-label="工作台导航">
+        <div class="drawer-head">
+          <span class="drawer-brand">栖屿宠护</span>
+          <button class="kw-drawer-close" type="button" aria-label="关闭导航" @click="drawerOpen = false">
+            <AppIcon aria-hidden="true"><Close /></AppIcon>
+          </button>
+        </div>
+        <nav class="sidebar-nav kw-nav" @click="drawerOpen = false">
+          <p class="kw-nav-title">工作台</p>
           <button
             v-for="section in sections"
             :key="section.key"
             type="button"
             :class="['kw-nav-item', activeSection === section.key ? 'is-active' : '']"
-            :aria-current="activeSection === section.key ? 'page' : undefined"
             @click="section.key === 'workspace' ? openWorkspace() : activeSection = section.key"
           >
             <span>{{ section.label }}</span>
             <span v-if="section.count" class="kw-nav-count">{{ section.count }}</span>
           </button>
+          <p class="kw-nav-title kw-nav-title--account">账户</p>
           <router-link class="kw-nav-item" to="/keeper/profile">我的档案</router-link>
         </nav>
-
-        <div class="kw-main">
-          <!-- 可抢订单 -->
-          <section
-            v-if="activeSection === 'pool'"
-            class="kw-block kw-block--pool"
-            aria-labelledby="kw-pool-title"
-            :aria-busy="!!poolLoading"
-          >
-            <header class="kw-block-head">
-              <div class="kw-pool-title">
-                  <h2 id="kw-pool-title" class="kw-block-title">可抢订单</h2>
-                  <button type="button" class="btn btn-sm btn-outline kw-refresh" aria-label="刷新可抢订单"
-                    :disabled="!!poolLoading" @click="loadPoolOrders()">
-                    <Refresh aria-hidden="true" width="16" height="16" />{{ poolLoading === 'refresh' ? '刷新中…' : '刷新' }}
-                  </button>
-                <p v-if="poolOrders.length" class="kw-block-desc">按下单时间从早到晚排列，30 分钟无人接单后系统会尝试自动派单。</p>
-              </div>
-            </header>
-
-            <p v-if="poolError" class="kw-empty-inline" role="alert">{{ poolError }}</p>
-            <KeeperOrdersTab
-              v-if="!poolError || poolOrders.length"
-              subTab="pool"
-              :poolOrders="poolOrders"
-              :loading="!!poolLoading && !poolOrders.length"
-              :processingOrderNo="processingOrderNo"
-              :now-ms="nowMs"
-              @claim="claimOrder"
-            />
-
-            <div v-if="poolHasMore" class="kw-load-more">
-              <button
-                class="btn btn-sm btn-outline"
-                type="button"
-                :disabled="!!poolLoading"
-                @click="loadPoolOrders(true)"
-              >
-                {{ poolLoading === 'more' ? '加载中…' : '加载更多可抢订单' }}
-              </button>
-            </div>
-          </section>
-
-          <section v-if="activeSection === 'orders'" class="kw-block kw-block--mine"
-            aria-label="我的订单" :aria-busy="myStatusLoading">
-            <p v-if="keeperInfo.completed_orders_wsh != null" class="kw-stats">
-              累计完成 {{ keeperInfo.completed_orders_wsh }} 单 · 订单实付 ¥{{ Number(keeperInfo.completed_amount_wsh || 0).toFixed(2) }}（非个人结算收入）
-            </p>
-            <div class="kw-status-tabs" role="tablist" aria-label="我的订单状态分类">
-              <button
-                v-for="tab in ORDER_STATUS_TABS"
-                :key="tab.key || 'all'"
-                type="button"
-                role="tab"
-                :data-status="tab.key"
-                :aria-selected="activeOrderStatus === tab.key"
-                :class="['kw-status-tab', activeOrderStatus === tab.key ? 'is-active' : '']"
-                @click="selectOrderStatus(tab.key)"
-              >{{ tab.label }}</button>
-            </div>
-
-            <!-- 分类请求期间只给一行固定高度提示：列表保持上一份结果，不会闪空态也不会跳高度 -->
-            <p class="kw-status-hint" :class="{ 'is-busy': myStatusLoading }" role="status" aria-live="polite">
-              <span v-if="myStatusLoading">正在筛选订单…</span>
-            </p>
-
-            <KeeperOrdersTab
-              subTab="active"
-              :activeOrders="myOrders"
-              :receiving="receiving"
-              :startUploading="startUploading"
-              :processingOrderNo="processingOrderNo"
-              :modalKey="orderModalKey"
-              :now-ms="nowMs"
-              @reject="rejectOrder"
-              @receive="handleReceive"
-              @start="handleStart"
-              @checkout="handleCheckout"
-            >
-              <template #order-extra="{ order }">
-                <template v-if="order.id_wsh && workspaceGroup(order)">
-                  <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'chat')">
-                    联系主人
-                    <span v-if="unreadCount(order)" class="kw-unread-badge" :aria-label="`${unreadCount(order)} 条未读消息`">{{ unreadBadgeText(order) }}</span>
-                  </button>
-                  <button type="button" class="btn btn-sm btn-outline" @click="openWorkspace(order, 'daily')">照护动态</button>
-                </template>
-              </template>
-            </KeeperOrdersTab>
-
-            <div v-if="myHasMore" class="kw-load-more">
-              <button
-                class="btn btn-sm btn-outline"
-                type="button"
-                :disabled="myLoadingMore || myStatusLoading"
-                @click="loadMoreMyOrders"
-              >
-                {{ myLoadingMore ? '加载中…' : '加载更多订单' }}
-              </button>
-            </div>
-          </section>
-
-          <!-- 订单工作区：订单摘要列表 + 同一订单内的对话/动态切换 -->
-          <section
-            v-else-if="activeSection === 'workspace'"
-            class="kw-block kw-block--workspace"
-            aria-label="订单工作区"
-          >
-            <div class="kw-workspace" :class="{ 'has-selection': selectedOrder }">
-              <div class="kw-ws-list" :aria-busy="workspaceStatusLoading ? 'true' : 'false'">
-                <div class="kw-status-tabs" role="tablist" aria-label="工作区订单状态分类">
-                  <button
-                    v-for="tab in WORKSPACE_STATUS_TABS"
-                    :key="tab.key"
-                    type="button"
-                    role="tab"
-                    :data-status="tab.key"
-                    :aria-selected="activeWorkspaceStatus === tab.key"
-                    :class="['kw-status-tab', activeWorkspaceStatus === tab.key ? 'is-active' : '']"
-                    @click="loadWorkspaceOrders(tab.key)"
-                  >{{ tab.label }}</button>
-                </div>
-
-                <!-- 等待新分类时保留上一份列表与右侧详情，只多一行固定高度提示 -->
-                <p class="kw-status-hint" :class="{ 'is-busy': workspaceStatusLoading }" role="status" aria-live="polite">
-                  <span v-if="workspaceStatusLoading">正在筛选订单…</span>
-                </p>
-
-                <p v-if="!workspaceStatusLoading && sortedWorkspaceOrders.length === 0" class="kw-empty-inline">当前分类暂无订单</p>
-                <button
-                  v-for="order in sortedWorkspaceOrders"
-                  :key="order.id_wsh"
-                  type="button"
-                  :data-order-id="order.id_wsh"
-                  :class="['kw-ws-card', selectedOrderId === String(order.id_wsh) ? 'is-active' : '']"
-                  @click="selectedOrderId !== String(order.id_wsh) && selectOrder(order)"
-                >
-                  <KeeperPetPhoto :order="order" />
-                  <span class="kw-ws-info">
-                    <strong>{{ orderTitle(order) }}</strong>
-                    <span>{{ unreadOf(order)?.text || orderPeriod(order) }}</span>
-                    <span>{{ order.order_no_wsh }} · {{ orderStatusLabel(order) }}</span>
-                  </span>
-                  <span v-if="unreadCount(order)" class="kw-unread-badge" :aria-label="`${unreadCount(order)} 条未读消息`">{{ unreadBadgeText(order) }}</span>
-                </button>
-
-                <div v-if="workspaceHasMore" class="kw-load-more">
-                  <button
-                    class="btn btn-sm btn-outline"
-                    type="button"
-                    :disabled="workspaceLoadingMore || workspaceStatusLoading"
-                    @click="loadMoreWorkspaceOrders"
-                  >
-                    {{ workspaceLoadingMore ? '加载中…' : '加载更多订单' }}
-                  </button>
-                </div>
-              </div>
-
-              <div ref="detailPanel" class="kw-ws-detail" tabindex="-1">
-                <template v-if="selectedOrder">
-                  <header class="kw-ws-detail-head">
-                    <div>
-                      <h3 class="kw-ws-detail-title">{{ orderTitle(selectedOrder) }}</h3>
-
-                      <p class="kw-ws-detail-sub">
-                        {{ orderStatusLabel(selectedOrder) }} · {{ orderPeriod(selectedOrder) }} · {{ selectedOrder.order_no_wsh }}
-                      </p>
-                    </div>
-                    <button type="button" class="kw-ws-back" @click="clearSelectedOrder">返回选单</button>
-                  </header>
-
-                  <div class="kw-seg" role="tablist" aria-label="订单详情切换">
-                    <button
-                      type="button"
-                      role="tab"
-                      data-detail-tab="chat"
-                      :aria-selected="detailTab === 'chat'"
-                      :class="['kw-seg-btn', detailTab === 'chat' ? 'is-active' : '']"
-                      @click="detailTab = 'chat'"
-                    >对话 <span v-if="unreadCount(selectedOrder)" class="kw-unread-badge">{{ unreadBadgeText(selectedOrder) }}</span></button>
-                    <button
-                      type="button"
-                      role="tab"
-                      data-detail-tab="daily"
-                      :aria-selected="detailTab === 'daily'"
-                      :class="['kw-seg-btn', detailTab === 'daily' ? 'is-active' : '']"
-                      @click="detailTab = 'daily'"
-                    >照护动态</button>
-                    <button type="button" role="tab" data-detail-tab="anomaly"
-                      :aria-selected="detailTab === 'anomaly'" :class="['kw-seg-btn', { 'is-active': detailTab === 'anomaly' }]"
-                      @click="detailTab = 'anomaly'">异常上报</button>
-                  </div>
-
-                  <div v-if="detailTab === 'chat'" class="kw-chat">
-                    <div ref="chatBox" class="kw-chat-box" role="log" aria-label="订单对话">
-                      <div v-if="conversation.length === 0" class="kw-chat-empty"><ChatDotRound width="28" aria-hidden="true" />还没有消息，和主人打个招呼吧。</div>
-                      <div
-                        v-for="message in conversation"
-                        :key="message.id_wsh"
-                        :class="['kw-msg-row', message.from_user_id_wsh != null && String(message.from_user_id_wsh) === String(authStore.user?.id_wsh) ? 'is-me' : '']"
-                      >
-                        <div class="kw-msg">
-                          <img v-if="message.file_url_wsh" class="kw-msg-photo" :src="normalizeMediaUrl(message.file_url_wsh)" alt="聊天图片">
-                          <p v-if="message.content_wsh" class="kw-msg-text">{{ message.content_wsh }}</p>
-                        </div>
-                        <time v-if="message.created_at_wsh" class="kw-msg-time">{{ formatDateTime(message.created_at_wsh, { format: 'compact' }) }}</time>
-                      </div>
-                    </div>
-
-                    <div class="kw-chat-input">
-                      <div v-if="photos.length" class="kw-photo-list">
-                        <button v-for="(photo, i) in photos" :key="photo.url" type="button" :disabled="chatSending"
-                          :aria-label="`移除第 ${i + 1} 张照片`" @click="removePhoto(i)"><img :src="photo.url" alt=""> ×</button>
-                      </div>
-                      <textarea
-                        v-model="chatText"
-                        data-testid="chat-input"
-                        class="kw-input"
-                        rows="2"
-                        aria-label="消息内容"
-                        placeholder="和主人沟通…"
-                        @keydown.enter="handleChatKeydown"
-                      ></textarea>
-                      <div class="kw-chat-sendbar">
-                        <input ref="fileInput" type="file" hidden multiple accept="image/*" @change="addPhotos">
-                        <button type="button" class="btn btn-sm btn-outline" :disabled="chatSending" @click="fileInput.click()"><Camera width="16" />照片</button>
-                        <span class="kw-chat-hint">Enter 发送 · Shift+Enter 换行</span>
-                        <button type="button" data-testid="chat-send" class="btn btn-primary" :disabled="chatSending || (!chatText.trim() && !photos.length)" @click="sendMessage">
-                          <Position width="16" aria-hidden="true" />{{ chatSending ? '发送中…' : '发送' }}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <KeepAlive :key="selectedOrderId" :max="2">
-                    <KeeperDailyTab v-if="detailTab !== 'chat'" :key="detailTab"
-                      :anomaly="detailTab === 'anomaly'"
-                      :can-write="['received', 'in_progress'].includes(selectedOrder.status_wsh)"
-                      :order-id="selectedOrderId" :care-records="careRecords"
-                      :record-uploading="recordUploading" :submit-key="recordSubmitKey[detailTab]"
-                      @upload-timeline="submitRecord" @refresh="loadRecords(true)" />
-                  </KeepAlive>
-                </template>
-                <p v-else class="kw-empty-inline">选择订单后，可在这里联系主人或查看照护动态。</p>
-              </div>
-            </div>
-          </section>
+        <div class="workbench-footer kw-footer">
+          <router-link to="/dashboard">返回首页</router-link>
+          <router-link to="/profile">个人中心</router-link>
+          <button type="button" @click="drawerOpen = false; logout()">退出登录</button>
         </div>
-      </div>
+      </aside>
     </div>
 
     <!-- 考勤只保留紧凑入口，点开才加载面板 -->
@@ -319,16 +356,14 @@
 
 <script setup>
 import { normalizeMediaUrl } from '@/utils/media'
-import { Camera, ChatDotRound, Position, Refresh } from '@element-plus/icons-vue'
+import { Camera, ChatDotRound, Close, Expand, Moon, Position, Sunny } from '@element-plus/icons-vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { getMyKeeperInfo } from '@/api/keeper'
 import { getCurrentAttendance } from '@/api/attendance'
 import {
-  scrollPoolOrders,
   scrollKeeperOrders,
-  claimOrder as claimOrderApi,
   rejectOrder as rejectOrderApi,
   markReceived,
   startService,
@@ -343,6 +378,8 @@ import {
 import { getUnreadMessages } from '@/api/chat'
 import { OrderStatus, KeeperOnlineStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
 import AppDialog from '@/components/common/AppDialog.vue'
+import AppIcon from '@/components/common/AppIcon.vue'
+import MessageIndicator from '@/components/common/MessageIndicator.vue'
 import KeeperAttendancePanel from '@/components/keeper/KeeperAttendancePanel.vue'
 import KeeperOrdersTab from '@/components/keeper/KeeperOrdersTab.vue'
 import KeeperPetPhoto from '@/components/keeper/KeeperPetPhoto.vue'
@@ -356,16 +393,7 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 
 const detailPanel = ref(null)
-// 待分配订单池：已支付但还没有负责人的订单，看护者可主动抢
-const poolOrders = ref([])
-// 待分配池的 SSE 连接：新单入池 / 被接走时实时刷新，不用手动刷新页面
-let orderEventSource = null
-let poolRefreshTimer = null
-let sseReconnectTimer = null
-let sseReconnectAttempts = 0
 let sseClosedByAuth = false
-// 最多重连 5 次（2s/4s/8s/16s/30s），超过就停下，避免 token 失效后无限 401
-const SSE_MAX_RECONNECT_ATTEMPTS = 5
 const myOrders = ref([])
 // 订单工作区独立的一份列表：与「我的订单」各自分类、各自游标，互不覆盖
 const workspaceOrders = ref([])
@@ -397,9 +425,22 @@ const recordSubmitKey = ref({ daily: 0, anomaly: 0 })
 const nowMs = ref(Date.now())
 let countdownTimer = null
 
-// 单内容区：一次只渲染一个分区，默认「可抢订单」
-const activeSection = ref('pool')
+// 单内容区：一次只渲染一个分区，默认「我的订单」
+const activeSection = ref('orders')
 const attendanceVisible = ref(false)
+
+// 工作台外壳（仿管理员端 WorkbenchLayout）：主题唯一来源 appStore.theme，与其它端共用同一偏好
+const isDarkTheme = computed(() => appStore.isDarkTheme)
+const drawerOpen = ref(false)
+
+function onKeydown(event) {
+  if (event.key === 'Escape' && drawerOpen.value) drawerOpen.value = false
+}
+
+async function logout() {
+  await authStore.logout()
+  if (typeof window !== 'undefined') window.location.href = '/login'
+}
 
 // 「我的订单」与「订单工作区」各自维护状态分类：两处 tab 互不影响。
 // 只暴露服务端能过滤的真实状态 key；后端 /orders/keeper/scroll 的 status 支持单值或逗号多值，
@@ -477,13 +518,17 @@ const identityText = computed(() => (keeperInfo.value
   ? `${keeperInfo.value.merchant_name_wsh || '门店'} · ${keeperInfo.value.name_wsh || '照护师'}`
   : ''))
 
+// 侧栏身份块：没有档案时退回登录账号，避免出现空白
+const keeperName = computed(() => keeperInfo.value?.name_wsh || authStore.user?.nickname_wsh || '照护师')
+const keeperStoreName = computed(() => keeperInfo.value?.merchant_name_wsh || '照护师工作台')
+const keeperInitial = computed(() => keeperName.value.slice(0, 1).toUpperCase())
+
 // 按钮直接说明「现在的考勤状态 + 点下去会做什么」，避免只写「打卡」看不出区别
 const attendanceButtonText = computed(() => (currentAttendance.value
   ? '已打卡上班 · 下班打卡'
   : '未打卡 · 上班打卡'))
 
 const sections = computed(() => [
-  { key: 'pool', label: '可抢订单', count: poolOrders.value.length && `${poolOrders.value.length}${poolHasMore.value ? '+' : ''}` },
   { key: 'orders', label: '我的订单' },
   { key: 'workspace', label: '照护中' },
 ])
@@ -513,31 +558,21 @@ watch(visibleChatId, id => { if (id) loadConversation(id) })
 watch(visibleRecordsId, id => { if (id) loadRecords() })
 
 onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
   if (props.startOnAnomaly) openWorkspace()
   countdownTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 1000)
-  // 待抢单池必须首屏就加载：否则新看护者进来看不到任何可抢订单，也没有任何操作能触发刷新
   loadKeeperInfo()
   loadMyOrders()
-  loadPoolOrders()
   loadCurrentAttendance()
-  connectOrderEvents()
   connectChatEvents()
   loadWorkspaceUnread()
 })
 
 onUnmounted(() => {
+  document.removeEventListener('keydown', onKeydown)
   if (countdownTimer) window.clearInterval(countdownTimer)
-  if (poolRefreshTimer) clearTimeout(poolRefreshTimer)
-  if (orderEventSource) {
-    orderEventSource.close()
-    orderEventSource = null
-  }
-  if (sseReconnectTimer) {
-    clearTimeout(sseReconnectTimer)
-    sseReconnectTimer = null
-  }
   if (chatEventSource) {
     chatEventSource.close()
     chatEventSource = null
@@ -579,71 +614,13 @@ function handleAttendanceStatusChange(status) {
   currentAttendance.value = status || null
 }
 
-/**
- * 订阅订单事件流。
- * 后端在「订单支付且无负责人」时推 pool-new，在「被抢/被指派/无人可分配取消」时推 pool-removed。
- * 只做刷新与提示，不改业务数据；断线由 EventSource 自己重连。
- */
-function connectOrderEvents() {
-  if (orderEventSource || !authStore.token || sseClosedByAuth) return
-  try {
-    orderEventSource = new EventSource(
-      `/api/order-events/stream?token=${encodeURIComponent(authStore.token)}`)
-  } catch (e) {
-    orderEventSource = null
-    scheduleSseReconnect()
-    return
-  }
-  orderEventSource.onopen = () => {
-    sseReconnectAttempts = 0
-  }
-  orderEventSource.addEventListener('pool-new', () => {
-    schedulePoolRefresh()
-    appStore.addToast('有新的待抢订单', 'info')
-  })
-  orderEventSource.addEventListener('pool-removed', () => {
-    schedulePoolRefresh()
-  })
-  orderEventSource.onerror = () => {
-    // 浏览器原生 EventSource 失败后会每 ~3 秒无限重连；token 过期时就是无限 401。
-    // 这里改成「有限次退避重连」，避免把服务端打成 401 洪流。
-    if (orderEventSource) {
-      orderEventSource.close()
-      orderEventSource = null
-    }
-    scheduleSseReconnect()
-  }
-}
-
-/** 有限次指数退避重连；超过上限就不再重试，等用户手动刷新页面 */
-function scheduleSseReconnect() {
-  if (sseReconnectTimer || sseClosedByAuth) return
-  if (sseReconnectAttempts >= SSE_MAX_RECONNECT_ATTEMPTS) {
-    sseClosedByAuth = true
-    return
-  }
-  const delay = Math.min(30000, 2000 * 2 ** sseReconnectAttempts)
-  sseReconnectAttempts += 1
-  sseReconnectTimer = setTimeout(() => {
-    sseReconnectTimer = null
-    connectOrderEvents()
-  }, delay)
-}
-
-/** 合并短时间内的多次事件，避免连续弹单时打出十几个请求 */
-function schedulePoolRefresh() {
-  if (poolRefreshTimer) clearTimeout(poolRefreshTimer)
-  poolRefreshTimer = setTimeout(() => {
-    poolRefreshTimer = null
-    loadPoolOrders()
-  }, 300)
-}
-
 // ── 订单聊天事件流：对方发来消息时累加未读并把该订单顶到最前 ──
-// 与订单事件流各自一条连接、各自退避；token 失效时由 sseClosedByAuth 统一叫停，不再无限 401。
+// token 失效时由 sseClosedByAuth 统一叫停，不再无限 401。
 let chatEventSource = null
 let chatReconnectTimer = null
 let chatReconnectAttempts = 0
+// 最多重连 5 次（2s/4s/8s/16s/30s），超过就停下，避免 token 失效后无限 401
+const SSE_MAX_RECONNECT_ATTEMPTS = 5
 
 /** 订阅聊天事件；只在需要实时红点时才建连，页面卸载时关闭 */
 function connectChatEvents() {
@@ -796,12 +773,7 @@ function messageText(message) {
   return '暂无对话'
 }
 
-// 分页状态：抢单池、我的订单、订单工作区各自维护游标
-const poolCursor = ref('')
-const poolHasMore = ref(false)
-const poolLoading = ref('')
-const poolError = ref('')
-let poolSeq = 0
+// 分页状态：我的订单、订单工作区各自维护游标
 const myCursor = ref('')
 const myHasMore = ref(false)
 const myLoadingMore = ref(false)
@@ -815,8 +787,7 @@ const workspaceStatusLoading = ref(false)
 // 分类请求序号：只有最新一次请求能写列表，慢响应不会把新分类覆盖回去
 let myStatusSeq = 0
 let workspaceStatusSeq = 0
-// 抢单池一次 50 条；我的订单 / 工作区固定 20 条一页（后端只支持 20/50/100），配合状态分类逐页加载
-const POOL_PAGE_SIZE = 50
+// 我的订单 / 工作区固定 20 条一页（后端只支持 20/50/100），配合状态分类逐页加载
 const ORDER_PAGE_SIZE = 20
 
 /** 接口的 list_wsh 不保证一定是数组，统一在这里兜底，避免整页渲染崩掉 */
@@ -839,29 +810,6 @@ function mergeOrders(existing, incoming) {
     merged.push(order)
   })
   return merged
-}
-
-// 手动刷新和 SSE 都从第一页开始。新请求优先，旧分页响应不能追加到新列表。
-async function loadPoolOrders(append = false) {
-  if (append && (poolLoading.value || !poolHasMore.value)) return
-  const seq = ++poolSeq
-  poolLoading.value = append ? 'more' : 'refresh'
-  poolError.value = ''
-  try {
-    const params = { size: POOL_PAGE_SIZE }
-    if (append) params.cursor = poolCursor.value
-    const res = await scrollPoolOrders(params)
-    if (seq !== poolSeq) return
-    if (res?.code !== 200 || !Array.isArray(res.data?.list_wsh)) throw new Error()
-    const page = res.data
-    poolOrders.value = append ? mergeOrders(poolOrders.value, page.list_wsh) : page.list_wsh
-    poolCursor.value = page.next_cursor_wsh || ''
-    poolHasMore.value = Boolean(page.has_more_wsh)
-  } catch {
-    if (seq === poolSeq) poolError.value = append ? '加载更多失败，请重试。' : '可抢订单刷新失败，请重试。'
-  } finally {
-    if (seq === poolSeq) poolLoading.value = ''
-  }
 }
 
 /**
@@ -1008,36 +956,11 @@ async function loadMoreWorkspaceOrders() {
 }
 
 async function refreshOrders() {
-  // 抢单、收宠和接走后，工作区的旧分类可能已失效，下次打开再加载。
+  // 收宠和接走后，工作区的旧分类可能已失效，下次打开再加载。
   workspaceStatusSeq++
   workspaceLoaded.value = false
   clearSelectedOrder()
-  await Promise.all([loadMyOrders(), loadPoolOrders()])
-}
-
-/**
- * 抢单：把待分配订单接到自己名下。
- * 并发下可能被别的看护者抢先，失败时刷新列表让用户看到最新池子。
- */
-async function claimOrder(order) {
-  if (!order?.order_no_wsh || processingOrderNo.value) return
-  processingOrderNo.value = order.order_no_wsh
-  try {
-    const res = await claimOrderApi({ order_no_wsh: order.order_no_wsh })
-    if (res.code === 200) {
-      // 抢到后订单会出现在「我的订单」里，刷新即可看到，不再需要切页签
-      appStore.addToast('抢单成功', 'success')
-    }
-    // 失败时不再额外 toast：request 拦截器已经统一提示，重复弹会出现两条一样的错误
-    await refreshOrders()
-  } catch (e) {
-    // 400 的响应体里带着具体原因（排班已满 / 资质未过 / 已被接走），
-    // 直接用 e.message 只会显示「Request failed with status code 400」，用户看不出为什么失败
-    appStore.addToast(e?.response?.data?.message || e?.message || '抢单失败，请稍后重试', 'error')
-    await refreshOrders()
-  } finally {
-    processingOrderNo.value = ''
-  }
+  await loadMyOrders()
 }
 
 async function rejectOrder(order) {
@@ -1066,6 +989,7 @@ async function handleReceive(payload) {
     const res = await markReceived(payload)
     if (res.code === 200) {
       appStore.addToast('已确认收宠', 'success')
+      loadKeeperInfo()
       orderModalKey.value++
       await refreshOrders()
     }
@@ -1157,6 +1081,9 @@ async function submitRecord(data) {
       recordSubmitKey.value[tab]++
       await loadRecords()
     }
+  } catch (e) {
+    // 后端带 message 的错误已由请求拦截器统一提示；这里只兜底网络错误等无响应场景
+    if (!e?.response?.data?.message) appStore.addToast(e?.message || '动态上传失败，请重试', 'error')
   } finally {
     recordUploading.value = false
   }
@@ -1252,175 +1179,1317 @@ function orderPeriod(order) {
 </script>
 
 <style scoped>
-.kw-identity, .kw-nav, .kw-nav-item, .kw-pool-title, .kw-seg, .kw-status-tabs, .kw-chat-sendbar, .kw-photo-list {
-  display: flex; align-items: center; gap: var(--space-sm);
-}
-.kw-stats, .kw-block-desc, .kw-status-hint, .kw-ws-detail-sub, .kw-ws-info, .kw-msg-time, .kw-chat-hint {
-  font-size: 12px; color: var(--ref-muted); font-variant-numeric: tabular-nums;
-}
-.kw-block-head { display: flex; align-items: center; justify-content: space-between; margin-block: var(--space-md); }
-.kw-identity { font-size: 14px; }
-.kw-att-btn, .kw-ws-back { padding-inline: var(--space-12); height: var(--control-height-sm); background: var(--ref-surface); border: 1px solid var(--ref-line); border-radius: var(--radius-sm); color: inherit; cursor: pointer; }
-.kw-onboard { display: grid; justify-items: start; gap: var(--space-md); padding: var(--space-lg); background: var(--ref-surface); }
-.kw-card-label, .kw-onboard-text, .kw-block-desc { margin: 0; }
-.kw-card-label, .kw-block-title, .kw-ws-detail-title { margin: 0; font-size: 18px; font-weight: 600; }
-.kw-nav, .kw-seg { gap: var(--space-lg); border-bottom: 1px solid var(--ref-line); margin-bottom: var(--space-md); }
-.kw-nav-item, .kw-seg-btn, .kw-status-tab {
-  height: 40px; padding: 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
-  color: var(--ref-ink-soft); background: none; text-decoration: none; font-size: 14px; cursor: pointer;
-}
-.kw-nav-item:hover, .kw-seg-btn:hover, .kw-status-tab:hover { color: var(--ref-brand-deep); }
-.kw-nav-item.is-active, .kw-seg-btn.is-active { color: var(--ref-brand-deep); border-color: currentColor; font-weight: 600; }
-.kw-nav-count { font-variant-numeric: tabular-nums; }
-.kw-stats { float: right; margin: var(--space-sm) 0; }
-.kw-status-tabs { gap: var(--space-xs); margin-bottom: var(--space-md); }
-.kw-status-tab { padding-inline: var(--space-12); height: var(--control-height-sm); border: none; border-radius: var(--radius-sm); }
-.kw-status-tab.is-active, .kw-ws-card.is-active { background: color-mix(in srgb, var(--ref-brand) 9%, var(--ref-surface)); color: var(--ref-brand-deep); }
-.kw-status-hint:empty { display: none; }
-.kw-load-more, .kw-empty-inline { text-align: center; margin: var(--space-md); color: var(--ref-muted); }
-.kw-workspace { display: grid; grid-template-columns: 336px minmax(0, 1fr); background: var(--ref-surface); border: 1px solid var(--ref-line); border-radius: var(--radius-md); }
-.kw-ws-list { max-height: max(480px, calc(100vh - 288px)); overflow-y: auto; border-right: 1px solid var(--ref-line); }
-.kw-ws-list .kw-status-tabs { padding: var(--space-12) var(--space-sm); margin: 0; position: sticky; top: 0; z-index: 1; background: var(--ref-surface); }
-.kw-ws-list .kw-status-tab { padding-inline: var(--space-sm); }
-.kw-ws-card { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); text-align: left; padding: var(--space-md); border: none; border-top: 1px solid var(--ref-line); background: none; cursor: pointer; }
-.kw-ws-card:hover { background: var(--ref-canvas); }
-.kw-ws-card.is-active { box-shadow: inset 3px 0 var(--ref-brand); }
-.kw-ws-info { display: grid; gap: var(--space-xs); line-height: 1.4; }
-.kw-ws-info > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kw-ws-info strong { font-weight: 600; font-size: 14px; color: var(--ref-ink); }
-.kw-ws-detail { padding: var(--space-lg); overflow-wrap: anywhere; min-width: 0; }
-.kw-ws-detail:focus { outline: none; }
-.kw-ws-detail > .kw-empty-inline { margin-block: 160px; font-size: 14px; }
-.kw-ws-detail-sub { margin: var(--space-xs) 0 var(--space-sm); }
-.kw-ws-back { display: none; }
-.kw-unread-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 12px; padding-inline: var(--space-xs); background: var(--color-danger, #dc2626); color: white; font-size: 12px; }
-.kw-chat { display: grid; gap: var(--space-md); }
-.kw-chat-box { display: flex; flex-direction: column; gap: var(--space-md); height: clamp(168px, calc(100vh - 596px), 440px); overflow-y: auto; }
-.kw-chat-empty { display: grid; justify-items: center; gap: var(--space-12); margin: auto; font-size: 14px; color: var(--ref-ink-soft); }
-.kw-msg-row { display: flex; align-items: flex-end; gap: var(--space-sm); }
-.kw-msg-row.is-me { flex-direction: row-reverse; }
-.kw-msg { max-width: 72%; padding: var(--space-12) var(--space-md); border-radius: var(--radius-md); background: var(--ref-canvas); font-size: 14px; }
-.kw-msg-row.is-me .kw-msg { background: color-mix(in srgb, var(--ref-brand) 12%, var(--ref-surface)); }
-.kw-msg-text { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.kw-msg-photo { display: block; width: min(220px, 100%); max-height: 200px; object-fit: contain; border-radius: var(--radius-sm); }
-.kw-chat-input { padding: var(--space-12); border: 1px solid var(--ref-line); border-radius: var(--radius-md); }
-.kw-chat-input:focus-within { border-color: var(--ref-brand); }
-.kw-input { display: block; width: 100%; resize: none; border: 0; padding: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 14px; line-height: 1.6; }
-.kw-chat-sendbar { margin-top: var(--space-sm); }
-.kw-chat-sendbar .btn { margin-left: auto; }
-.kw-photo-list { flex-wrap: wrap; margin-bottom: var(--space-sm); }
-.kw-photo-list button { padding: var(--space-xs); border: none; border-radius: var(--radius-sm); background: var(--ref-canvas); color: inherit; cursor: pointer; }
-.kw-photo-list img { width: 48px; height: 48px; object-fit: cover; vertical-align: middle; }
-
-/* Badges (page-level + shared panels) */
-.badge,
-:deep(.badge) {
-  display: inline-flex; align-items: center; gap: var(--space-sm);
-  border-radius: var(--radius-inline); border: 1px solid transparent;
-  padding: 4px 10px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap;
-}
-.badge-success, :deep(.badge-success) { background: color-mix(in srgb, var(--ref-moss, #3f5347) 12%, transparent); color: var(--ref-moss, #3f5347); border-color: color-mix(in srgb, var(--ref-moss, #3f5347) 25%, transparent); }
-.badge-warning, :deep(.badge-warning) { background: color-mix(in srgb, #b45309 10%, transparent); color: #b45309; border-color: color-mix(in srgb, #b45309 26%, transparent); }
-.badge-danger, :deep(.badge-danger), .badge-error, :deep(.badge-error) { background: color-mix(in srgb, #b3402a 8%, transparent); color: color-mix(in srgb, #b3402a 92%, transparent); border-color: color-mix(in srgb, #b3402a 28%, transparent); }
-.badge-info, :deep(.badge-info) { background: color-mix(in srgb, var(--ref-brand) 10%, transparent); color: var(--ref-brand-deep); border-color: color-mix(in srgb, var(--ref-brand) 22%, transparent); }
-.badge-primary, :deep(.badge-primary) { background: color-mix(in srgb, var(--ref-brand) 12%, transparent); color: var(--ref-brand-deep); border-color: color-mix(in srgb, var(--ref-brand) 28%, transparent); }
-.badge-secondary, :deep(.badge-secondary) { background: color-mix(in srgb, var(--ref-ink) 6%, transparent); color: var(--ref-ink-soft); border-color: color-mix(in srgb, var(--ref-ink) 18%, transparent); }
-.badge-disabled, :deep(.badge-disabled) { background: var(--ref-sand); color: var(--ref-muted); border-color: var(--ref-line); }
-
 /* ═══════════════════════════════════════════════════════
-   :deep() overrides for shared keeper panels
+   照护师工作台 · Linear 风格
+   复用 linear-workbench.css 的令牌（--ref-* / --radius-wobble / --font-cute）
+   与外壳类名（.sidebar / .top-bar / .content-area / .btn / .badge），
+   因此整体观感与管理员端、商家端工作台保持一致。
    ═══════════════════════════════════════════════════════ */
 
-/* buttons inside panels */
-:deep(.btn) {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
-  min-height: 36px; padding: 8px 16px;
-  border-radius: var(--radius-control); border: 1px solid transparent;
-  font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
+.kw-page {
+  min-height: 100vh;
+  color: var(--ref-ink);
+  font-family: var(--ref-font-sans);
+  font-size: 13px;
 }
-:deep(.btn-sm) { min-height: var(--control-height-sm); padding: var(--space-xs) var(--space-12); font-size: 14px; }
-:deep(.btn-primary) { background: var(--ref-brand); color: #fff; box-shadow: none; }
-:deep(.btn-primary:hover) { background: var(--ref-brand-deep); opacity: 1; transform: none; }
-:deep(.btn-outline) { background: var(--ref-surface); color: var(--ref-ink); border-color: var(--ref-line); }
-:deep(.btn-outline:hover) { background: var(--ref-sand); border-color: color-mix(in srgb, var(--ref-ink) 30%, transparent); color: var(--ref-ink); }
-:deep(.btn-secondary) { background: var(--ref-surface); color: var(--ref-brand-deep); border: 1px solid color-mix(in srgb, var(--ref-brand) 35%, transparent); }
-:deep(.btn-secondary:hover) { background: color-mix(in srgb, var(--ref-brand) 10%, transparent); color: var(--ref-brand-deep); }
-:deep(.btn-success) { background: var(--ref-moss, #3f5347); color: #fff; }
-:deep(.btn-success:hover) { opacity: 0.88; transform: none; }
-:deep(.btn-danger) { background: color-mix(in srgb, #b3402a 12%, transparent); color: #b3402a; border: 1px solid color-mix(in srgb, #b3402a 30%, transparent); }
-:deep(.btn-danger:hover) { background: color-mix(in srgb, #b3402a 20%, transparent); opacity: 1; transform: none; }
-:deep(.btn:disabled) { opacity: 0.5; cursor: not-allowed; }
 
-/* form controls inside panels */
-:deep(.form-control), :deep(.code-input) {
-  width: 100%; height: 42px; padding: 0 14px;
-  border: 1px solid var(--ref-line); border-radius: var(--radius-control);
-  background: var(--ref-surface); color: var(--ref-ink); font-size: 14px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+/* ── 左侧栏 ── */
+.kw-sidebar .sidebar-logo {
+  padding: 0 14px;
 }
-:deep(.form-control:focus), :deep(.code-input:focus) {
-  outline: none; border-color: color-mix(in srgb, var(--ref-ink) 35%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ref-brand) 12%, transparent);
-}
-:deep(.form-control) { height: auto; min-height: 42px; }
-:deep(textarea.form-control) { padding: 10px 14px; resize: vertical; line-height: 1.6; }
-:deep(.code-input) { max-width: 180px; font-size: 22px; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
 
-/* attendance panel（只在对话框里出现） */
-:deep(.attendance-panel) {
-  display: grid; gap: var(--space-12); padding: 4px 0 0; margin: 0;
-  border: 0; background: transparent; box-shadow: none;
+.kw-side-user {
+  min-width: 0;
 }
-:deep(.attendance-main) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); }
-:deep(.attendance-main h3) { margin: 0; font-family: var(--ref-font-display); font-size: 17px; font-weight: 500; color: var(--ref-ink); }
-:deep(.attendance-meta), :deep(.attendance-address) { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ref-muted); }
-:deep(.attendance-records) { display: grid; gap: var(--space-sm); padding-top: 12px; border-top: 1px solid var(--ref-line); }
-:deep(.attendance-record) { display: grid; grid-template-columns: 1fr 1fr 72px; gap: 8px; font-size: 12px; color: var(--ref-muted); font-variant-numeric: tabular-nums; }
 
-:deep(.payment-countdown) {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin-top: 12px; padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, #b45309 30%, transparent); border-radius: var(--radius-control);
-  background: color-mix(in srgb, #b45309 6%, var(--ref-surface));
-  font-size: 12.5px; color: var(--ref-ink-soft);
+.kw-sidebar .sidebar-user .name {
+  font-size: 13px;
+  font-weight: 600;
 }
-:deep(.payment-countdown span), :deep(.payment-countdown small) { color: var(--ref-muted); }
-:deep(.payment-countdown strong) { color: #b45309; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
 
-:deep(.modal-hint) { margin: 0 0 14px; color: var(--ref-muted); font-size: 12.5px; }
-/* empty / loading states inside panels */
-:deep(.loading) { text-align: center; padding: 44px 20px; color: var(--ref-muted); font-size: 13px; }
-:deep(.empty-state) { text-align: center; padding: 56px 24px; color: var(--ref-muted); }
-:deep(.empty-state h3) { margin: 0 0 8px; font-family: var(--ref-font-display); font-size: 18px; font-weight: 500; color: var(--ref-ink); }
-:deep(.empty-state p) { margin: 0 auto; font-size: 13px; color: var(--ref-muted); }
+.kw-sidebar .sidebar-user .role {
+  margin-top: 1px;
+  color: var(--ref-muted);
+  font-size: 11.5px;
+}
+
+.kw-sidebar .sidebar-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  color: #fff;
+  background: var(--ref-brand);
+  border: 1px solid var(--ink-outline);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kw-nav {
+  display: block;
+  padding: 10px 8px;
+}
+
+.kw-nav-title {
+  margin: 10px 0 4px;
+  padding: 0 10px;
+  color: var(--ref-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.kw-nav-title--account {
+  margin-top: 20px;
+}
+
+.kw-nav .kw-nav-item {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.kw-nav .kw-nav-item:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+.kw-nav .kw-nav-item.is-active {
+  color: var(--ref-brand);
+  background: color-mix(in srgb, var(--ref-brand) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ref-brand) 26%, transparent);
+  font-weight: 600;
+}
+
+.kw-nav-count {
+  color: var(--ref-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-page .kw-footer {
+  display: grid;
+  gap: 2px;
+}
+
+.kw-page .kw-footer a,
+.kw-page .kw-footer button {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  padding: 5px 10px;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.kw-page .kw-footer a:hover,
+.kw-page .kw-footer button:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+/* ── 顶栏 ── */
+.kw-topbar {
+  gap: 12px;
+  padding: 0 20px;
+}
+
+.kw-topbar .keeper-crumb {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--ref-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.kw-topbar .keeper-crumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.kw-topbar .keeper-crumb a:hover {
+  color: var(--ref-ink);
+}
+
+.kw-topbar .keeper-crumb > span[aria-hidden] {
+  color: var(--ref-muted);
+  font-weight: 400;
+}
+
+.kw-topbar .keeper-crumb > span:last-child {
+  color: var(--ref-ink);
+}
+
+.kw-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.kw-identity-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ref-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-status-pill {
+  flex: 0 0 auto;
+}
+
+.kw-att-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  color: var(--ref-ink-soft);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.kw-att-btn:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+  border-color: color-mix(in srgb, var(--ref-ink) 20%, transparent);
+}
+
+.kw-theme-toggle,
+.kw-menu-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.kw-theme-toggle {
+  display: grid;
+}
+
+.kw-theme-toggle:hover,
+.kw-menu-btn:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+/* ── 内容区 ── */
+.kw-content {
+  padding: 20px 24px 28px;
+}
+
+.kw-shell {
+  width: 100%;
+  min-width: 0;
+}
+
+.kw-page-head {
+  display: block;
+  margin: 0 0 16px;
+}
+
+.kw-page-head .keeper-title {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+
+.kw-page-desc {
+  margin: 4px 0 0;
+  color: var(--ref-muted);
+  font-size: 13px;
+}
+
+.kw-onboard {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px;
+  color: var(--ref-ink-soft);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.kw-card-label {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.kw-onboard-text {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: 13px;
+}
+
+/* ── 工具条 / 状态分类（与管理员端筛选按钮同款：选中实心紫罗兰） ── */
+.kw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.kw-status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.kw-status-tab {
+  height: 30px;
+  padding: 0 10px;
+  color: var(--ref-ink-soft);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.kw-status-tab:hover {
+  color: var(--ref-ink);
+  border-color: color-mix(in srgb, var(--ref-ink) 22%, transparent);
+}
+
+.kw-status-tab.is-active {
+  color: #fff;
+  background: var(--ref-brand);
+  border-color: var(--ref-brand);
+  font-weight: 550;
+}
+
+.kw-stats {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-status-hint {
+  min-height: 18px;
+  margin: 0 0 8px;
+  color: var(--ref-muted);
+  font-size: 12px;
+}
+
+.kw-status-hint:empty {
+  visibility: hidden;
+}
+
+.kw-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.kw-empty-inline {
+  margin: 40px 0;
+  color: var(--ref-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.kw-unread-badge {
+  display: inline-grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0 4px;
+  color: #fff;
+  background: var(--ref-danger);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 订单工作区（左列表 + 右详情） ── */
+.kw-workspace {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  height: calc(100vh - 172px);
+  min-height: 520px;
+  overflow: hidden;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 8px;
+}
+
+.kw-ws-list {
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--ref-line);
+}
+
+.kw-ws-list .kw-status-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--ref-surface);
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.kw-ws-list .kw-status-tab {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.kw-ws-list .kw-status-hint {
+  margin: 0;
+  padding: 6px 12px 0;
+}
+
+.kw-ws-list .kw-empty-inline {
+  margin: 28px 0;
+}
+
+.kw-ws-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.kw-ws-card + .kw-ws-card {
+  border-top: 1px solid var(--ref-line);
+}
+
+.kw-ws-card:hover {
+  background: color-mix(in srgb, var(--ref-sand) 70%, transparent);
+}
+
+.kw-ws-card.is-active {
+  background: color-mix(in srgb, var(--ref-brand) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--ref-brand);
+}
+
+.kw-ws-info {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.4;
+}
+
+.kw-ws-info > * {
+  overflow: hidden;
+  color: var(--ref-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-ws-info strong {
+  color: var(--ref-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kw-ws-detail {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 18px 22px;
+  overflow-wrap: anywhere;
+}
+
+.kw-ws-detail:focus {
+  outline: none;
+}
+
+.kw-ws-detail > .kw-empty-inline {
+  margin: auto;
+}
+
+.kw-ws-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kw-ws-detail-title {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.kw-ws-detail-sub {
+  margin: 3px 0 0;
+  color: var(--ref-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-ws-back {
+  display: none;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ref-ink-soft);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kw-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 14px 0 12px;
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.kw-seg-btn {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  margin-bottom: -1px;
+  color: var(--ref-ink-soft);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.kw-seg-btn:hover {
+  color: var(--ref-ink);
+}
+
+.kw-seg-btn.is-active {
+  color: var(--ref-brand);
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+/* ── 对话 ── */
+.kw-chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kw-chat-box {
+  display: flex;
+  min-height: 140px;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.kw-chat-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: auto;
+  color: var(--ref-muted);
+  font-size: 13px;
+}
+
+.kw-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.kw-msg-row.is-me {
+  flex-direction: row-reverse;
+}
+
+.kw-msg {
+  max-width: 72%;
+  padding: 8px 12px;
+  background: var(--ref-sand);
+  border: 1px solid var(--ref-line);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.kw-msg-row.is-me .kw-msg {
+  background: color-mix(in srgb, var(--ref-brand) 18%, var(--ref-surface));
+  border-color: color-mix(in srgb, var(--ref-brand) 32%, transparent);
+}
+
+.kw-msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kw-msg-photo {
+  display: block;
+  width: min(220px, 100%);
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.kw-msg-time {
+  flex: 0 0 auto;
+  color: var(--ref-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-chat-input {
+  padding: 10px 12px;
+  background: var(--ref-canvas);
+  border: 1px solid var(--ref-line);
+  border-radius: 8px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.kw-chat-input:focus-within {
+  border-color: var(--ref-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ref-brand) 20%, transparent);
+}
+
+.kw-input {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  color: var(--ref-ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+}
+
+.kw-input::placeholder {
+  color: var(--ref-muted);
+}
+
+.kw-chat-sendbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.kw-chat-hint {
+  margin-left: auto;
+  color: var(--ref-muted);
+  font-size: 11px;
+}
+
+.kw-photo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.kw-photo-list button {
+  padding: 3px;
+  color: var(--ref-muted);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kw-photo-list img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+/* ── 手机端抽屉 ── */
+.kw-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.kw-drawer {
+  display: flex;
+  width: min(280px, 84vw);
+  height: 100vh;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--ref-surface);
+  border-right: 1px solid var(--ref-line);
+}
+
+.kw-drawer .drawer-head {
+  display: flex;
+  min-height: var(--header-height);
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.kw-drawer .drawer-brand {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.kw-drawer .sidebar-nav {
+  flex: 1;
+}
+
+.kw-drawer-close {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.kw-drawer-close:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+/* ═══════════════════════════════════════════════════════
+   子组件（KeeperOrdersTab / KeeperDailyTab / 考勤面板 / 弹窗）的 Linear 化覆盖
+   ═══════════════════════════════════════════════════════ */
+
+.kw-page .btn {
+  height: 32px;
+  min-height: 32px;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 550;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.kw-page .btn:hover:not(:disabled),
+.kw-page .btn:active:not(:disabled) {
+  transform: none;
+}
+
+.kw-page .btn:hover:not(:disabled) {
+  background: var(--ref-sand);
+}
+
+.kw-page .btn-sm {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.kw-page .btn-primary {
+  color: var(--ref-on-brand);
+  background: var(--ref-brand);
+  border-color: var(--ref-brand);
+}
+
+.kw-page .btn-primary:hover:not(:disabled) {
+  color: var(--ref-on-brand);
+  background: var(--ref-brand-deep);
+  border-color: var(--ref-brand-deep);
+}
+
+.kw-page .btn-outline,
+.kw-page .btn-secondary {
+  color: var(--ref-ink);
+  background: var(--ref-surface);
+  border-color: var(--ref-line);
+}
+
+.kw-page .btn-outline:hover:not(:disabled),
+.kw-page .btn-secondary:hover:not(:disabled) {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+  border-color: color-mix(in srgb, var(--ref-ink) 22%, transparent);
+}
+
+.kw-page .btn-success {
+  color: var(--ref-canvas);
+  background: var(--ref-success);
+  border-color: var(--ref-success);
+}
+
+.kw-page .btn-success:hover:not(:disabled) {
+  color: var(--ref-canvas);
+  background: color-mix(in srgb, var(--ref-success) 86%, #000);
+  border-color: color-mix(in srgb, var(--ref-success) 86%, #000);
+}
+
+.kw-page .btn-danger {
+  color: var(--ref-danger);
+  background: color-mix(in srgb, var(--ref-danger) 10%, var(--ref-surface));
+  border-color: color-mix(in srgb, var(--ref-danger) 34%, transparent);
+}
+
+.kw-page .btn-danger:hover:not(:disabled) {
+  color: var(--ref-danger);
+  background: color-mix(in srgb, var(--ref-danger) 18%, var(--ref-surface));
+  border-color: color-mix(in srgb, var(--ref-danger) 45%, transparent);
+}
+
+.kw-page .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 我的订单卡片（KeeperOrdersTab） */
+.kw-page :deep(.order-list) {
+  overflow: hidden;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 8px;
+}
+
+.kw-page :deep(.order-card) {
+  display: grid;
+  grid-template-columns: 40px minmax(180px, 1fr) minmax(220px, 1.25fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+  padding: 14px 16px;
+  transition: background-color 120ms ease;
+}
+
+.kw-page :deep(.order-card + .order-card) {
+  border-top: 1px solid var(--ref-line);
+}
+
+.kw-page :deep(.order-card:hover) {
+  background: color-mix(in srgb, var(--ref-sand) 55%, transparent);
+}
+
+.kw-page :deep(.order-card__header) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kw-page :deep(.order-card__header h3) {
+  margin: 0 0 2px;
+  color: var(--ref-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.kw-page :deep(.order-no),
+.kw-page :deep(.order-grid),
+.kw-page :deep(.order-waiting-note) {
+  color: var(--ref-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-page :deep(.order-grid) {
+  display: grid;
+  gap: 2px;
+}
+
+.kw-page :deep(.order-grid > :first-child) {
+  margin-bottom: 2px;
+  color: var(--ref-ink);
+  font-size: 13px;
+}
+
+.kw-page :deep(.order-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.kw-page :deep(.order-actions .btn-primary),
+.kw-page :deep(.order-actions .btn-success) {
+  order: 1;
+}
+
+.kw-page :deep(.payment-countdown) {
+  display: flex;
+  grid-column: 2 / -1;
+  grid-row: 2;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  color: var(--ref-ink-soft);
+  background: color-mix(in srgb, var(--ref-warning) 8%, var(--ref-surface));
+  border: 1px solid color-mix(in srgb, var(--ref-warning) 30%, transparent);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.kw-page :deep(.payment-countdown span),
+.kw-page :deep(.payment-countdown small) {
+  color: var(--ref-muted);
+}
+
+.kw-page :deep(.payment-countdown strong) {
+  color: var(--ref-warning);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-page :deep(.loading) {
+  padding: 44px 20px;
+  color: var(--ref-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.kw-page :deep(.empty-state) {
+  padding: 56px 20px;
+  color: var(--ref-muted);
+  text-align: center;
+}
+
+.kw-page :deep(.empty-state h3) {
+  margin: 0 0 6px;
+  color: var(--ref-ink);
+  font-family: var(--ref-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.kw-page :deep(.start-photo) {
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  background: var(--ref-sand);
+  border: 1px solid var(--ref-line);
+  border-radius: 8px;
+}
+
+/* 表单控件 */
+.kw-page :deep(.form-control) {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  color: var(--ref-ink);
+  background: var(--ref-canvas);
+  border: 1px solid var(--ref-line);
+  border-radius: 6px;
+  font-size: 13px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.kw-page :deep(.form-control:focus) {
+  outline: none;
+  border-color: var(--ref-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ref-brand) 20%, transparent);
+}
+
+.kw-page :deep(textarea.form-control) {
+  min-height: 88px;
+  padding: 8px 10px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.kw-page :deep(.code-input) {
+  max-width: 180px;
+  height: 44px;
+  font-size: 20px;
+  letter-spacing: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-page :deep(.modal-hint) {
+  margin: 0;
+  color: var(--ref-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.kw-page :deep(.dialog-body) {
+  display: grid;
+  gap: 12px;
+}
+
+/* 照护动态 / 异常上报（KeeperDailyTab + CareTimeline） */
+.kw-page :deep(.daily-tools) {
+  gap: 10px;
+}
+
+.kw-page :deep(.daily-tools span) {
+  color: var(--ref-muted);
+  font-size: 12px;
+}
+
+.kw-page :deep(.daily-editor) {
+  gap: 10px;
+  padding: 14px 0 4px;
+}
+
+.kw-page :deep(.record-tabs) {
+  gap: 16px;
+}
+
+.kw-page :deep(.record-tabs button) {
+  padding: 4px 2px;
+  color: var(--ref-muted);
+  font-size: 12.5px;
+}
+
+.kw-page :deep(.record-tabs [aria-pressed="true"]) {
+  color: var(--ref-brand);
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+.kw-page :deep(.draft-photos img) {
+  border-radius: 6px;
+}
+
+.kw-page :deep(.remove-photo) {
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  background: rgba(12, 13, 17, 0.72);
+  font-size: 15px;
+}
+
+.kw-page :deep(.timeline-item) {
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.kw-page :deep(.timeline-item strong) {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.kw-page :deep(.timeline-item time) {
+  font-size: 12px;
+}
+
+.kw-page :deep(.timeline-item p) {
+  margin: 6px 0 12px;
+  color: var(--ref-ink-soft);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.kw-page :deep(.daily-empty) {
+  margin: 40px auto;
+  color: var(--ref-muted);
+  font-size: 13px;
+}
+
+.kw-page :deep(.care-gallery button) {
+  border-radius: 8px;
+}
+
+/* 考勤面板（只在对话框里出现） */
+.kw-page :deep(.attendance-panel) {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.kw-page :deep(.attendance-main) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kw-page :deep(.attendance-main h3) {
+  margin: 0;
+  color: var(--ref-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kw-page :deep(.attendance-meta),
+.kw-page :deep(.attendance-address) {
+  margin: 4px 0 0;
+  color: var(--ref-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.kw-page :deep(.attendance-records) {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ref-line);
+}
+
+.kw-page :deep(.attendance-record) {
+  display: grid;
+  grid-template-columns: 1fr 1fr 72px;
+  gap: 8px;
+  color: var(--ref-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 弹窗（AppDialog 渲染在本页 DOM 内，继承 Linear 令牌） */
+.kw-page :deep(.app-dialog-overlay) {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.kw-page :deep(.app-dialog) {
+  padding: 18px;
+  border: 1px solid var(--ref-line);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+
+.kw-page :deep(.app-dialog__header) {
+  margin-bottom: 14px;
+}
+
+.kw-page :deep(.app-dialog__header h2) {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kw-page :deep(.app-dialog__description) {
+  margin-top: 4px;
+  color: var(--ref-muted);
+  font-size: 12.5px;
+}
+
+.kw-page :deep(.app-dialog__close) {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.kw-page :deep(.app-dialog__close:hover) {
+  background: var(--ref-sand);
+}
+
+.kw-page :deep(.app-dialog__body) {
+  color: var(--ref-ink-soft);
+  font-size: 13px;
+}
+
+.kw-page :deep(.app-dialog__footer) {
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ref-line);
+}
+
+/* ── 响应式 ── */
+@media (max-width: 960px) {
+  .kw-sidebar {
+    display: none;
+  }
+
+  .kw-menu-btn {
+    display: grid;
+  }
+
+  .kw-topbar {
+    padding: 0 14px;
+  }
+
+  .kw-content {
+    padding: 16px;
+  }
+}
 
 @media (max-width: 900px) {
-  .kw-workspace { grid-template-columns: minmax(0, 1fr); }
-  .kw-workspace.has-selection .kw-ws-list, .kw-workspace:not(.has-selection) .kw-ws-detail { display: none; }
-  .kw-ws-list { position: static; padding: 0; }
-  .kw-ws-back { display: inline-block; }
-  :deep(.order-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kw-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+  }
+
+  .kw-workspace.has-selection .kw-ws-list,
+  .kw-workspace:not(.has-selection) .kw-ws-detail {
+    display: none;
+  }
+
+  .kw-ws-list {
+    border-right: 0;
+  }
+
+  .kw-ws-detail {
+    min-height: 60vh;
+  }
+
+  .kw-ws-back {
+    display: inline-block;
+  }
+
+  .kw-page :deep(.order-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
+
 @media (max-width: 640px) {
-  :deep(.attendance-main) { align-items: flex-start; flex-direction: column; }
-  :deep(.attendance-record) { grid-template-columns: 1fr; }
-  :deep(.order-card) { padding: 14px; }
-  :deep(.order-grid) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  :deep(.order-grid > div) { display: grid; grid-template-columns: 66px 1fr; align-items: baseline; }
-  :deep(.order-grid span) { margin: 0; }
-  :deep(.order-actions .btn-sm) { padding-inline: 9px; }
+  .kw-identity-text {
+    display: none;
+  }
+
+  .kw-page :deep(.order-card) {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .kw-page :deep(.order-card > .badge) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .kw-page :deep(.order-grid) {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kw-page :deep(.order-actions) {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .kw-page :deep(.payment-countdown) {
+    grid-column: 1 / -1;
+  }
+
+  .kw-page :deep(.attendance-main) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .kw-page :deep(.attendance-record) {
+    grid-template-columns: 1fr;
+  }
+
+  .kw-chat-hint {
+    display: none;
+  }
+
+  .kw-chat-sendbar .btn-primary {
+    margin-left: auto;
+  }
+
+  .kw-ws-detail {
+    padding: 14px 16px;
+  }
 }
-@media (max-width: 520px) {
-  .keeper-shell { padding: 0 16px; }
-  .kw-ws-list .kw-status-tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
-  .kw-ws-list .kw-status-tab { padding-inline: 2px; }
-  .kw-block--mine .kw-status-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .kw-seg-btn, .kw-status-tab { min-height: 36px; }
-  .kw-block--pool { padding: 0; background: transparent; border: 0; }
-  .kw-ws-detail { padding: 16px; }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .kw-msg, .kw-card { animation: none !important; transition: none; }
+  .kw-msg,
+  .kw-ws-card,
+  .kw-status-tab,
+  .kw-nav-item {
+    animation: none !important;
+    transition: none;
+  }
 }
 </style>

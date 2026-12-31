@@ -39,7 +39,7 @@
           >
             选择服务
           </button>
-          <button type="button" class="btn btn-secondary" @click="goBack">返回列表</button>
+          <button type="button" class="btn btn-secondary" @click="goBack">返回</button>
         </template>
       </PageHeader>
 
@@ -50,7 +50,7 @@
             :src="currentKeeper.avatar_wsh"
             :alt="`${currentKeeper.name_wsh || '照护师'}的照片`"
             :placeholder="currentKeeper.name_wsh?.charAt(0) || '照'"
-            :fallback-src="keeperPhoto"
+            :fallback-src="ART.helper"
           />
           <div class="profile-heading__copy">
             <p>所属门店</p>
@@ -79,7 +79,7 @@
           </div>
           <div>
             <dt>当前照护</dt>
-            <dd>{{ currentKeeper.current_pets_wsh || 0 }} / {{ currentKeeper.max_pets_wsh || '不限' }} 只</dd>
+            <dd>{{ currentKeeper.current_pets_wsh || 0 }} / {{ currentKeeper.max_pets_wsh ?? '—' }} 只</dd>
           </div>
           <div v-if="currentKeeper.experience_years_wsh != null">
             <dt>从业年限</dt>
@@ -96,10 +96,6 @@
           <div v-if="!mine">
             <dt>服务价格</dt>
             <dd>{{ currentKeeper.min_price_wsh != null ? `¥${money(currentKeeper.min_price_wsh)} 起` : '见服务详情' }}</dd>
-          </div>
-          <div>
-            <dt>评分</dt>
-            <dd>{{ scoreText }}</dd>
           </div>
           <div v-if="currentKeeper.completion_rate_wsh != null">
             <dt>完成率</dt>
@@ -146,37 +142,6 @@
           description="完成资质审核后会显示在这里。"
         />
       </section>
-
-      <section class="card detail-section" aria-labelledby="keeper-ratings-title">
-        <div class="section-heading">
-          <h2 id="keeper-ratings-title">用户评价</h2>
-          <span v-if="ratingList.length">{{ ratingList.length }} 条 · 平均 {{ avgScoreText }} 分</span>
-        </div>
-
-        <div v-if="ratingList.length" class="kd-ratings">
-          <article v-for="rating in ratingList" :key="rating.id_wsh" class="kd-rating-item">
-            <div class="kd-rating-header">
-              <strong>用户 #{{ rating.user_id_wsh }}</strong>
-              <span class="kd-rating-stars" :aria-label="`${rating.score_wsh} 分`">
-                {{ renderStars(rating.score_wsh) }}
-              </span>
-              <time>{{ formatDate(rating.created_at_wsh) }}</time>
-            </div>
-            <p v-if="rating.content_wsh" class="kd-rating-content">{{ rating.content_wsh }}</p>
-            <div v-if="rating.reply_wsh" class="kd-rating-reply">
-              <strong>回复</strong>
-              <span>{{ rating.reply_wsh }}</span>
-            </div>
-          </article>
-        </div>
-        <EmptyState
-          v-else
-          class="compact-empty"
-          icon="评"
-          title="暂无评价"
-          description="完成服务并评价后会显示在这里。"
-        />
-      </section>
     </template>
 
     <EmptyState
@@ -186,7 +151,7 @@
       :description="mine ? '提交申请并通过审核后，这里会展示你的公开档案。' : '该照护师可能已离职或暂不可查看。'"
     >
       <router-link v-if="mine" to="/keeper-apply" class="btn btn-primary">去申请成为照护师</router-link>
-      <button v-else type="button" class="btn btn-secondary" @click="goBack">返回照护师列表</button>
+      <button v-else type="button" class="btn btn-secondary" @click="goBack">返回</button>
     </EmptyState>
   </div>
 </template>
@@ -199,7 +164,7 @@ import { FAVORITE_TARGET_TYPES } from '@/constants/favorite'
 import { getStatusLabel, KeeperReviewStatus } from '@/constants/statusMaps'
 import { formatDate, formatMoney as money } from '@/utils/format'
 import { parseImages } from '@/utils/media'
-import { KEEPER_AVATARS } from '@/data/localPhotos'
+import { ART } from '@/petcare/art'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FavoriteToggleButton from '@/components/common/FavoriteToggleButton.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -215,9 +180,7 @@ const {
   loading,
   error,
   keeper,
-  ratings,
   qualifications,
-  avgScore,
   onlineLabel,
   load,
 } = useKeeperDetail(id, () => props.mine)
@@ -225,27 +188,9 @@ const {
 watch([id, () => props.mine], load, { immediate: true })
 
 const currentKeeper = computed(() => toValue(keeper) || null)
-// 后端没传头像（或图挂了）时，用本地宠物特写兜底，别让页面掉进占位块
-const keeperPhoto = computed(() => {
-  const seed = Math.abs(Number(currentKeeper.value?.id_wsh || 0))
-  return KEEPER_AVATARS[seed % KEEPER_AVATARS.length]
-})
-const ratingList = computed(() => {
-  const value = toValue(ratings)
-  return Array.isArray(value) ? value : []
-})
 const qualificationList = computed(() => {
   const value = toValue(qualifications)
   return Array.isArray(value) ? value : []
-})
-const avgScoreText = computed(() => {
-  const value = Number(toValue(avgScore))
-  return Number.isFinite(value) && value > 0 ? value.toFixed(1) : '-'
-})
-const scoreText = computed(() => {
-  const rating = Number(currentKeeper.value?.rating_wsh)
-  if (rating > 0) return rating.toFixed(1)
-  return avgScoreText.value === '-' ? '-' : `${avgScoreText.value} 分`
 })
 const onlineStatus = computed(() => toValue(onlineLabel) || '状态未知')
 const approved = computed(() => [1, 3, 4].includes(Number(currentKeeper.value?.status_wsh)))
@@ -256,13 +201,8 @@ const isFull = computed(() => (
 const pageDescription = computed(() => (
   props.mine
     ? '查看审核状态、接单情况与公开主页信息。'
-    : '查看照护经验、资质核验与用户评价，选择服务后进入所属门店下单。'
+    : '查看照护经验与资质核验，选择服务后进入所属门店下单。'
 ))
-
-function renderStars(score) {
-  const count = Math.max(0, Math.min(5, Math.round(Number(score) || 0)))
-  return '★'.repeat(count) + '☆'.repeat(5 - count)
-}
 
 function qualificationStatus(status) {
   if (status === 'approved') return '已认证'
@@ -275,7 +215,8 @@ function goToMerchant(merchantId) {
 }
 
 function goBack() {
-  router.push('/keepers')
+  if (window.history.length > 1) router.back()
+  else router.push('/merchants')
 }
 </script>
 
@@ -304,16 +245,6 @@ function goBack() {
 .kd-qual-image { width: 112px; height: 80px; overflow: hidden; background: var(--ref-sand); border: 1px solid var(--ref-line); border-radius: var(--radius-control); }
 .kd-qual-title { min-width: 0; flex: 1; color: var(--ref-ink); font-size: var(--text-sm); font-weight: 600; }
 .compact-empty { padding: var(--space-6); }
-.kd-ratings { display: grid; }
-.kd-rating-item { padding: var(--space-4) 0; border-top: 1px solid var(--ref-line); }
-.kd-rating-item:first-child { padding-top: 0; border-top: 0; }
-.kd-rating-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.kd-rating-header strong { color: var(--ref-ink); font-size: var(--text-xs); }
-.kd-rating-stars { color: var(--ref-brand-deep); letter-spacing: 1px; }
-.kd-rating-header time { margin-left: auto; color: var(--ref-muted); font-size: var(--text-xs); }
-.kd-rating-content { margin-top: var(--space-2); color: var(--ref-ink-soft); font-size: var(--text-sm); line-height: var(--leading-relaxed); overflow-wrap: anywhere; white-space: pre-wrap; }
-.kd-rating-reply { display: flex; gap: var(--space-2); margin-top: var(--space-3); padding-left: var(--space-3); color: var(--ref-ink-soft); border-left: 2px solid var(--ref-line); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
-.kd-rating-reply strong { flex: 0 0 auto; color: var(--ref-ink); }
 
 @media (max-width: 600px) {
   .kd-qual-item { align-items: flex-start; flex-direction: column; }

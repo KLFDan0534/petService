@@ -51,7 +51,7 @@
         </div>
 
         <div class="refund-list">
-          <article v-for="r in refunds" :key="r.id_wsh" class="card refund-card">
+          <article v-for="r in pagedRefunds" :key="r.id_wsh" class="card refund-card">
             <div class="refund-card__head">
               <div class="refund-card__main">
                 <p class="refund-card__meta">
@@ -90,7 +90,7 @@
                 }"
               >
                 <span class="refund-track__dot">2</span>
-                <span class="refund-track__label">平台审核</span>
+                <span class="refund-track__label">{{ isDirectRefund(r) ? '直接退款' : '平台审核' }}</span>
               </li>
               <li class="refund-track__step" :class="{ 'is-active': r.status_wsh === 'completed' }">
                 <span class="refund-track__dot">3</span>
@@ -100,18 +100,27 @@
 
             <div v-if="r.status_wsh === 'rejected'" class="refund-fail">
               <p class="refund-fail__title">该申请未通过审核</p>
-              <p>驳回原因：{{ r.reject_reason_wsh || '商家未填写原因' }}</p>
+              <p>驳回原因：{{ r.reject_reason_wsh || '平台未填写原因' }}</p>
               <p>如有疑问可联系商家客服。</p>
             </div>
           </article>
         </div>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="退款列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
       </template>
     </section>
 
     <AppDialog
       :visible="showForm"
       title="申请退款"
-      description="填写订单号与退款原因，提交后由平台审核。"
+      description="填写订单号与退款原因：未交接订单直接退款，已交接订单由平台管理员审核。"
       :width="520"
       :show-close="!submitting"
       :close-on-overlay="!submitting"
@@ -127,7 +136,7 @@
           <textarea id="refund-reason" v-model="form.reason_wsh" rows="4" placeholder="请说明退款原因" required />
         </div>
         <p v-if="submitError" class="field-error" role="alert">{{ submitError }}</p>
-        <p class="form-note">提交后进入平台审核，通过后金额将退回账户余额。</p>
+        <p class="form-note">未接收订单提交后立即退回账户余额；已接收或服务中的订单进入平台审核。</p>
       </form>
       <template #footer>
         <button class="btn btn-secondary" type="button" :disabled="submitting" @click="closeForm">取消</button>
@@ -149,9 +158,12 @@ import { getMyRefunds, createRefund } from '@/api/refund'
 import { RefundStatus, getStatusBadge, getStatusLabel } from '@/constants/statusMaps'
 import { useAppStore } from '@/stores/app'
 import { formatLocalDate, formatMoney } from '@/utils/format'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const appStore = useAppStore()
 const refunds = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedRefunds, setPage, setPageSize } = usePagination(refunds)
 const loading = ref(true)
 const loadError = ref('')
 const showForm = ref(false)
@@ -165,7 +177,7 @@ const summaryText = computed(() => {
   if (loading.value && !refunds.value.length) return '正在加载你的退款申请…'
   return refunds.value.length
     ? '共 ' + refunds.value.length + ' 笔申请，其中 ' + pendingCount.value + ' 笔待平台审核。'
-    : '日期变更、服务未完成或重复支付都可以在这里发起退款，审核通过后金额退回账户余额。'
+    : '未交接订单可直接退款到账；已接收或服务中的订单由平台管理员审核，通过后金额退回账户余额。'
 })
 
 function statusLabel(status) {
@@ -174,6 +186,11 @@ function statusLabel(status) {
 
 function statusBadge(status) {
   return getStatusBadge(RefundStatus, status)
+}
+
+/** 退款前订单未接收（已支付/待接收）时走直接退款，不需要人工审核。 */
+function isDirectRefund(refund) {
+  return ['paid', 'confirmed'].includes(refund?.order_status_before_refund_wsh)
 }
 
 function errorText(error, fallback) {
@@ -212,7 +229,11 @@ async function submitRefund() {
   try {
     const response = await createRefund(form)
     if (response.code !== 200) throw new Error(response.message || '提交失败')
-    appStore.addToast('退款申请已提交', 'success')
+    const refundedDirectly = response.data?.status_wsh === 'completed'
+    appStore.addToast(
+      refundedDirectly ? '退款已到账，金额已退回账户余额' : '退款申请已提交，等待平台管理员审核',
+      'success',
+    )
     showForm.value = false
     refunds.value.unshift(response.data)
   } catch (error) {

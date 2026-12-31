@@ -15,10 +15,6 @@ function normalizeFavoriteParams(params = {}) {
   return normalized
 }
 
-export async function getList(params = {}) {
-  return unwrapResult(await api.getFavorites(normalizeFavoriteParams(params)))
-}
-
 export async function getPage(params = {}) {
   return unwrapResult(await api.getFavoritePage(normalizeFavoriteParams(params)))
 }

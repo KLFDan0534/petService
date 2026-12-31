@@ -46,7 +46,7 @@
             </div>
             <div>
               <dt>可同时照护</dt>
-              <dd>{{ existing.max_pets_wsh ?? 0 }} 只</dd>
+              <dd>{{ existing.max_pets_wsh ?? '—' }} 只</dd>
             </div>
           </dl>
 
@@ -118,18 +118,6 @@
                 min="0"
                 placeholder="如：3"
               >
-            </div>
-
-            <div class="form-group">
-              <label for="ka-maxpets">最大接待宠物数</label>
-              <input
-                id="ka-maxpets"
-                v-model.number="form.max_pets_wsh"
-                type="number"
-                min="1"
-                placeholder="如：5"
-              >
-              <p class="field-hint">满位后系统不会再派新单给你</p>
             </div>
 
             <div class="form-group form-group--wide">
@@ -247,7 +235,6 @@ const form = reactive({
   name_wsh: '',
   phone_wsh: '',
   experience_years_wsh: null,
-  max_pets_wsh: null,
   bio_wsh: '',
 })
 
@@ -338,7 +325,6 @@ async function submitApplication() {
       merchant_id_wsh: Number(form.merchant_id_wsh),
       name_wsh: form.name_wsh,
       experience_years_wsh: form.experience_years_wsh || 0,
-      max_pets_wsh: form.max_pets_wsh || 1,
       bio_wsh: form.bio_wsh || '',
       qualification_image_wsh: validImages.join(','),
     }

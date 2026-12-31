@@ -22,17 +22,13 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/api/order', () => ({
   getOrders: vi.fn(() => Promise.resolve(state.orders)),
+  scrollMyOrders: vi.fn(() => Promise.resolve({ code: 200, data: { list_wsh: [], has_more_wsh: false } })),
   cancelOrder: vi.fn(),
 }))
 
 vi.mock('@/api/payment', () => ({
   createPayment: vi.fn(),
   executePayment: vi.fn(),
-}))
-
-vi.mock('@/api/rating', () => ({
-  createRating: vi.fn(),
-  getMyRatingsByOrder: vi.fn(() => Promise.resolve({ code: 200, data: [] })),
 }))
 
 vi.mock('@/composables/useAmapLocation', () => ({
@@ -44,8 +40,6 @@ function mountOrders() {
   return mount(Orders, {
     global: {
       stubs: {
-        ReviewDialog: true,
-        OrderCard: true,
         'el-icon': { template: '<span class="el-icon-stub"><slot /></span>' },
       },
     },
@@ -66,6 +60,16 @@ describe('Orders page (F-NAV-005)', () => {
 
     expect(wrapper.text()).not.toContain('创建订单')
     expect(wrapper.findComponent(CreateOrderDialog).exists()).toBe(false)
+  })
+
+  it('renders a prominent 我的评价 entry linking to /my-reviews', async () => {
+    const wrapper = mountOrders()
+    await flushPromises()
+    await flushPromises()
+
+    const entry = wrapper.find('router-link[to="/my-reviews"]')
+    expect(entry.exists()).toBe(true)
+    expect(entry.text()).toContain('我的评价')
   })
 
   // 老链接里的 ?create=true 已经废弃，页面要能正常打开，但不能自动弹出创建订单框

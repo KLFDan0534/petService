@@ -1,94 +1,47 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import Dashboard from '@/views/user/Dashboard.vue'
+import ServiceCard from '@/petcare/ui/ServiceCard.vue'
 
-// 首页依赖的路由、store 和各个接口都换成假数据，这样不用连后端也能把页面跑起来
-const state = vi.hoisted(() => ({
-  router: { push: vi.fn() },
-  app: { addToast: vi.fn(), showLoginPrompt: false, loginRedirectPath: '' },
-  auth: { isLoggedIn: true },
-  services: {
-    code: 200,
-    data: {
-      items_wsh: [{ id_wsh: 7, name_wsh: '寄养服务', price_wsh: 88, merchant_id_wsh: 1 }],
-      total_wsh: 1,
-      page_wsh: 1,
-      size_wsh: 100,
-    },
-  },
-  merchants: { data: [] },
-  keepers: { data: [] },
-  ratings: { code: 200, data: [] },
-}))
-
-vi.mock('vue-router', () => ({
-  useRouter: () => state.router,
-  useRoute: () => ({ fullPath: '/dashboard', query: {} }),
-}))
-
-vi.mock('@/stores/app', () => ({
-  useAppStore: () => state.app,
-}))
-
-vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ get isLoggedIn() { return state.auth.isLoggedIn } }),
-}))
-
-// 首页要拿一级分类做色块入口，这里给一份最小分类表，免得真去调接口
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/stores/category', () => ({
-  useCategoryStore: () => ({
-    categories: [{ id_wsh: 1, name_wsh: '寄养服务', code_wsh: 'BOARDING', sort_order_wsh: 1 }],
-    loadCategories: vi.fn(),
-    getCategoryName: () => '寄养服务',
+  useCategoryStore: () => ({ categories: [], loadCategories: vi.fn() }),
+}))
+vi.mock('@/api/notice', () => ({ getActiveNotices: async () => ({ code: 200, data: [] }) }))
+vi.mock('@/api/merchant', () => ({ getMerchants: async () => ({ code: 200, data: [] }) }))
+vi.mock('@/composables/useServiceDistance', () => ({
+  useServiceDistance: () => ({ attachDistances: async () => {} }),
+}))
+vi.mock('@/api/service', () => ({
+  getPublicServices: async () => ({
+    code: 200,
+    data: { items_wsh: [
+      { id_wsh: 7, name_wsh: '寄养服务', merchant_id_wsh: 1, unit_wsh: 'night', distance_m_wsh: 2460 },
+      { id_wsh: 8, name_wsh: '遛宠服务', merchant_id_wsh: 2, unit_wsh: 'session', distance_m_wsh: 850 },
+    ] },
   }),
 }))
 
-vi.mock('@/api/keeper', () => ({
-  getKeepers: vi.fn(() => Promise.resolve(state.keepers)),
-}))
+const stubs = { RouterLink: RouterLinkStub, PopupNotice: true, FavoriteButton: true }
 
-vi.mock('@/api/merchant', () => ({
-  getMerchants: vi.fn(() => Promise.resolve(state.merchants)),
-}))
+it.each([false, true])('首页图片、名称与预约都指向服务详情，登录状态为 %s', async (signedIn) => {
+  const pinia = createPinia()
+  useAuthStore(pinia).token = signedIn ? 'test' : null
+  const wrapper = mount(Dashboard, { global: { plugins: [pinia], stubs } })
+  await flushPromises()
 
-vi.mock('@/api/rating', () => ({
-  getRatings: vi.fn(() => Promise.resolve(state.ratings)),
-}))
+  const cards = wrapper.findAllComponents(ServiceCard)
+  const links = cards[0].findAllComponents(RouterLinkStub)
+  expect(links.map(link => link.props('to'))).toEqual(['/services/7', '/services/7', '/services/7?book=1'])
+  expect(links[2].text()).toBe('立即预约')
+  expect(cards[0].props('canFavorite')).toBe(signedIn)
+  expect(cards[0].text()).toMatch(/2\.5km.*按夜/)
+  expect(cards[1].text()).toMatch(/850m.*按次/)
+})
 
-vi.mock('@/api/service', () => ({
-  getPublicServices: vi.fn(() => Promise.resolve(state.services)),
-}))
-
-function mountDashboard() {
-  return mount(Dashboard, {
-    global: {
-      stubs: {
-        BannerCarousel: true,
-        MediaWithFallback: true,
-        'el-icon': { template: '<span class="el-icon-stub"><slot /></span>' },
-      },
-    },
-  })
-}
-
-// 首页那个"立即预约"点了要跳到产品详情并带上 book=1，这组就盯着这一个行为
-describe('Dashboard booking CTA (F-NAV-002)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('routes 立即预约 to /services/{id}?book=1 without legacy order query', async () => {
-    const wrapper = mountDashboard()
-    // 首页一进来会连着发好几个请求，一次 flush 只够推完第一轮，所以要等两轮才稳
-    await flushPromises()
-    await flushPromises()
-
-    const cta = wrapper.find('.db-card__book')
-    expect(cta.exists()).toBe(true)
-    await cta.trigger('click')
-
-    expect(state.router.push).toHaveBeenCalledWith({ path: '/services/7', query: { book: '1' } })
-    expect(JSON.stringify(state.router.push.mock.calls)).not.toContain('/orders')
-    expect(JSON.stringify(state.router.push.mock.calls)).not.toContain('create')
-  })
+it('缺少服务编号时不提供预约链接', () => {
+  const card = mount(ServiceCard, { props: { service: { name_wsh: '寄养服务' } }, global: { stubs } })
+  expect(card.get('[aria-label="立即预约：寄养服务"]').element.tagName).toBe('SPAN')
+  expect(card.findComponent(RouterLinkStub).exists()).toBe(false)
 })

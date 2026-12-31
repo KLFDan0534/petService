@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { formatServiceDistance, formatDistanceKm, useServiceDistance } from '@/composables/useServiceDistance'
+import { formatDistanceKm, useServiceDistance } from '@/composables/useServiceDistance'
+import { formatDistance } from '@/petcare/lib/format'
 
 const amapMocks = vi.hoisted(() => ({
   getCurrentAddress: vi.fn(),
@@ -9,20 +10,20 @@ const amapMocks = vi.hoisted(() => ({
 vi.mock('@/composables/useAmapLocation', () => amapMocks)
 
 // 距离显示分两档：不到 1 公里按米说，够 1 公里就换成公里并留一位小数
-describe('formatServiceDistance', () => {
+describe('formatDistance', () => {
   it('小于 1km 显示米，只保留数字', () => {
-    expect(formatServiceDistance(850)).toBe('850m')
-    expect(formatServiceDistance(999)).toBe('999m')
+    expect(formatDistance(850)).toBe('850m')
+    expect(formatDistance(999)).toBe('999m')
   })
 
   it('不小于 1km 显示公里（保留 1 位小数）', () => {
-    expect(formatServiceDistance(1000)).toBe('1.0km')
-    expect(formatServiceDistance(2460)).toBe('2.5km')
+    expect(formatDistance(1000)).toBe('1.0km')
+    expect(formatDistance(2460)).toBe('2.5km')
   })
 
   it('非法值返回空字符串', () => {
-    expect(formatServiceDistance(null)).toBe('')
-    expect(formatServiceDistance(-1)).toBe('')
+    expect(formatDistance(null)).toBe('')
+    expect(formatDistance(-1)).toBe('')
   })
 })
 

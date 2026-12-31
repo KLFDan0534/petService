@@ -45,7 +45,7 @@
             </div>
           </div>
 
-          <!-- 看护人不在这里指定：支付后由看护者抢单 / 商家指派 / 超时自动分配 -->
+          <!-- 看护人不在这里指定：支付成功后由系统自动派单，商家可改派 -->
           <div class="readonly-field">
             <span class="readonly-label">看护人</span>
             <div class="readonly-value-row">
@@ -111,17 +111,16 @@
 
       <section class="booking-section">
         <h3 class="booking-section__title">到店交接</h3>
-        <!-- 地址固定为门店，值由 fillDeliveryFromMerchant() 写入，客户不可改 -->
         <label>
-          <span>宠物送达地址</span>
+          <span>门店地址</span>
           <input
             class="form-control"
             type="text"
-            :value="form.delivery_address_wsh || '请先选择门店'"
+            :value="selectedMerchant?.address_wsh || '门店地址待确认'"
             readonly
             data-testid="delivery-address"
           >
-          <span class="field-hint">宠物统一送至门店，由您当面交给看护者并出示交接码</span>
+          <span class="field-hint">请自行送宠到店，向看护者出示交接码。服务结束后凭接走码到店接回。</span>
         </label>
       </section>
 
@@ -129,12 +128,12 @@
         <h3 class="booking-section__title">联系信息与备注</h3>
         <div class="booking-grid">
           <label>
-            紧急联系人
-            <input v-model="form.emergency_contact_name_wsh" class="form-control" placeholder="联系人姓名">
+            联系人
+            <input v-model.trim="contact" maxlength="50" class="form-control" placeholder="联系人姓名">
           </label>
           <label>
-            紧急联系电话
-            <input v-model="form.emergency_contact_phone_wsh" class="form-control" placeholder="联系人手机号" type="tel">
+            联系电话
+            <input v-model.trim="phone" maxlength="20" class="form-control" placeholder="手机号或座机号码" type="tel">
           </label>
           <!-- 后端已按门槛过滤并排序，首张即最优；用户手动改过后不再自动覆盖 -->
           <label class="booking-grid__wide">
@@ -197,11 +196,13 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { ensureProfileRequirement, PROFILE_ACTIONS } from '@/utils/profileRequirements'
+import { isValidCoordinate } from '@/utils/geo'
 import { getPets } from '@/api/pet'
 import { getMerchants, getMerchant } from '@/api/merchant'
 import { getServiceDetail, getServiceAvailability } from '@/api/service'
 import { createOrder, previewOrder as fetchOrderQuote } from '@/api/order'
 import { getAvailableCoupons } from '@/api/coupon'
+import { isContactPhone, useBookingContact } from '@/composables/useBookingContact'
 import { unitLabel, standardCheckoutDate, isStandardUnit } from '@/domain/BookingUnit'
 import { AVAILABILITY_REQUEST_WINDOW_DAYS } from '@/domain/BookingWindow'
 
@@ -215,6 +216,7 @@ const emit = defineEmits(['close', 'created'])
 const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const { contact, phone } = useBookingContact(() => props.visible)
 
 // 基础状态
 const submitting = ref(false)
@@ -269,18 +271,12 @@ const merchantNameFromService = ref('')
 const form = reactive({
   pet_id_wsh: '',
   merchant_id_wsh: '',
-  delivery_address_wsh: '',
-  delivery_location_source_wsh: '',
-  delivery_latitude_wsh: null,
-  delivery_longitude_wsh: null,
   delivery_date_wsh: '',
   delivery_slot_wsh: '',
   pickup_date_wsh: '',
   pickup_slot_wsh: '',
   // 按夜寄养：用户选夜数，离店日由它推导，不能直接编辑
   nights_wsh: 1,
-  emergency_contact_name_wsh: '',
-  emergency_contact_phone_wsh: '',
   user_coupon_id_wsh: '',
   remark_wsh: '',
 })
@@ -469,14 +465,8 @@ function buildSharedPayload() {
     user_coupon_id_wsh: form.user_coupon_id_wsh ? Number(form.user_coupon_id_wsh) : null,
     billing_unit_wsh: serviceUnit.value,
     expected_unit_price_wsh: Number(price.value || 0),
-    delivery_address_wsh: form.delivery_address_wsh,
-    delivery_location_source_wsh: form.delivery_location_source_wsh || 'merchant',
-    delivery_latitude_wsh: form.delivery_latitude_wsh,
-    delivery_longitude_wsh: form.delivery_longitude_wsh,
-    pickup_address_wsh: form.delivery_address_wsh,
-    pickup_location_source_wsh: form.delivery_location_source_wsh || 'merchant',
-    emergency_contact_name_wsh: form.emergency_contact_name_wsh,
-    emergency_contact_phone_wsh: form.emergency_contact_phone_wsh,
+    emergency_contact_name_wsh: contact.value,
+    emergency_contact_phone_wsh: phone.value,
     remark_wsh: form.remark_wsh,
   }
 }
@@ -611,7 +601,7 @@ function onCouponChange() {
 
 // 生命周期：打开弹窗时初始化
 
-// 打开弹窗 → 重置表单 → 拉宠物/商家 → 拉服务详情 → 回填商家地址 → 拉券
+// 打开弹窗 → 重置表单 → 拉宠物/商家 → 拉服务详情 → 拉券
 watch(
   () => props.visible,
   async (val) => {
@@ -652,7 +642,6 @@ watch(
           }
           if (merchant) {
             form.merchant_id_wsh = merchant.id_wsh
-            fillDeliveryFromMerchant()
             await refreshCoupons()
           }
         }
@@ -759,17 +748,11 @@ function resetForm() {
   Object.assign(form, {
     pet_id_wsh: '',
     merchant_id_wsh: '',
-    delivery_address_wsh: '',
-    delivery_location_source_wsh: '',
-    delivery_latitude_wsh: null,
-    delivery_longitude_wsh: null,
     delivery_date_wsh: '',
     delivery_slot_wsh: '',
     pickup_date_wsh: '',
     pickup_slot_wsh: '',
     nights_wsh: 1,
-    emergency_contact_name_wsh: '',
-    emergency_contact_phone_wsh: '',
     user_coupon_id_wsh: '',
     remark_wsh: '',
   })
@@ -863,8 +846,13 @@ const submitBlockReason = computed(() => {
 
   if (!bookableDates.value.includes(form.delivery_date_wsh)) return '所选日期不可预约，请重新选择'
   if (!isSlot && !bookableDates.value.includes(form.pickup_date_wsh)) return '所选日期不可预约，请重新选择'
-  if (!hasLoadedMerchant(form.merchant_id_wsh)) return '请选择可接单商家'
-  if (!form.emergency_contact_name_wsh || !form.emergency_contact_phone_wsh) return '请填写紧急联系人和联系电话'
+  const merchant = selectedMerchant.value
+  if (!merchant) return '请选择可接单商家'
+  if (!merchant.address_wsh?.trim() || !isValidCoordinate(merchant.latitude_wsh, merchant.longitude_wsh)) {
+    return '该门店未配置地址或位置坐标，暂不可下单'
+  }
+  if (!contact.value || !phone.value) return '请填写联系人和联系电话'
+  if (!isContactPhone(phone.value)) return '请填写至少含 6 位数字的有效联系电话'
   if (deliveryTime.getTime() < nowTick.value) return '送达时间不能早于当前时间'
   if (!isSlot && pickupTime.getTime() <= deliveryTime.getTime()) return '接回时间必须晚于送达时间'
   return ''
@@ -885,9 +873,7 @@ async function submitOrder() {
     appStore.addToast(reason, isError ? 'error' : 'warning')
     return
   }
-  // 3. 兜底填充送达地址（避免商家信息异步未就绪时提交空地址）
-  if (!ensureDeliveryLocation()) return
-  // 4. 提交；finally 保证 submitting 一定复位
+  // 3. 提交；finally 保证 submitting 一定复位
   submitting.value = true
   try {
     await submitSingleOrder()
@@ -962,7 +948,6 @@ const BOOKING_ERROR_MESSAGES = {
   MERCHANT_NOT_APPROVED: '商家未通过审核，暂不能预约',
   SERVICE_NOT_FOUND: '服务不存在或已下架，请刷新后重试',
   SERVICE_OFF_SHELF: '服务已下架，请选择其他服务',
-  SERVICE_MERCHANT_MISMATCH: '服务与所选商家不一致，请刷新后重试',
   UNSUPPORTED_SERVICE_UNIT: '该服务暂不支持当前预约方式，请更换服务或时段',
   MERCHANT_REST_DAY: '商家当日休息，请更换日期',
 }
@@ -1024,41 +1009,6 @@ async function reloadServiceState() {
   couponLoadedAmount = null
   await loadAvailability()
   scheduleQuote()
-}
-
-// 到店交接（地址固定取门店）
-function hasDeliveryLocation() {
-  const hasCoords = form.delivery_latitude_wsh != null && form.delivery_longitude_wsh != null
-  return Boolean(form.delivery_address_wsh && hasCoords
-    && isConfirmedDeliverySource(form.delivery_location_source_wsh))
-}
-
-/** 配送地址来源是否确认过（非空） */
-function isConfirmedDeliverySource(source) {
-  const text = String(source || '').trim()
-  return text === 'merchant' || text.startsWith('amap')
-}
-
-/** 送达地址固定取门店地址与门店坐标，客户不可修改 */
-function fillDeliveryFromMerchant() {
-  const merchant = selectedMerchant.value
-  if (!merchant) return false
-  form.delivery_address_wsh = merchant.address_wsh || ''
-  form.delivery_location_source_wsh = form.delivery_address_wsh ? 'merchant' : ''
-  form.delivery_latitude_wsh = merchant.latitude_wsh ?? null
-  form.delivery_longitude_wsh = merchant.longitude_wsh ?? null
-  return hasDeliveryLocation()
-}
-
-/** 提交前确保已按所选商家填好地址与坐标 */
-function ensureDeliveryLocation() {
-  if (hasDeliveryLocation()) return true
-  const filled = !form.delivery_address_wsh && fillDeliveryFromMerchant()
-  if (!filled) {
-    appStore.addToast('该门店未配置地址或位置坐标，暂不可下单', 'warning')
-    return false
-  }
-  return true
 }
 
 // 展示辅助

@@ -9,9 +9,7 @@ enableAutoUnmount(afterEach)
 
 const mocks = vi.hoisted(() => ({
   getMyKeeperInfo: vi.fn(),
-  scrollPoolOrders: vi.fn(),
   scrollKeeperOrders: vi.fn(),
-  claimOrder: vi.fn(),
   rejectOrder: vi.fn(),
   markReceived: vi.fn(),
   startService: vi.fn(),
@@ -35,9 +33,7 @@ vi.mock('@/api/attendance', () => ({
 }))
 
 vi.mock('@/api/order', () => ({
-  scrollPoolOrders: mocks.scrollPoolOrders,
   scrollKeeperOrders: mocks.scrollKeeperOrders,
-  claimOrder: mocks.claimOrder,
   rejectOrder: mocks.rejectOrder,
   markReceived: mocks.markReceived,
   startService: mocks.startService,
@@ -56,12 +52,11 @@ vi.mock('@/api/chat', () => ({
 
 const OrdersTabStub = {
   name: 'KeeperOrdersTab',
-  props: ['subTab', 'poolOrders', 'activeOrders', 'loading'],
-  emits: ['claim', 'reject', 'receive', 'start', 'checkout'],
+  props: ['activeOrders', 'loading'],
+  emits: ['reject', 'receive', 'start', 'checkout'],
   template: `
-    <div class="orders-stub" :data-subtab="subTab">
+    <div class="orders-stub">
       <slot v-for="order in activeOrders" name="order-extra" :order="order" />
-      <button class="t-claim" @click="$emit('claim', { order_no_wsh: 'ORD-1' })">claim</button>
       <button class="t-reject" @click="$emit('reject', { order_no_wsh: 'ORD-1' })">reject</button>
       <button class="t-receive" @click="$emit('receive', { order_no_wsh: 'ORD-1', code: '1234' })">receive</button>
       <button class="t-start" @click="$emit('start', 'ORD-1', { name: 'a.jpg', type: 'image/jpeg' })">start</button>
@@ -121,6 +116,7 @@ function mountPage(stubOverrides = {}, props = {}) {
         KeeperDailyTab: DailyTabStub,
         KeeperAttendancePanel: AttendancePanelStub,
         AppDialog: AppDialogStub,
+        MessageIndicator: true,
         RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
         ...stubOverrides,
       },
@@ -190,10 +186,6 @@ describe('照护师工作台', () => {
         completed_amount_wsh: '900.50',
       },
     })
-    mocks.scrollPoolOrders.mockResolvedValue({
-      code: 200,
-      data: { list_wsh: [{ order_no_wsh: 'ORD-1' }], next_cursor_wsh: '', has_more_wsh: false },
-    })
     mocks.scrollKeeperOrders.mockResolvedValue({
       code: 200,
       data: {
@@ -229,12 +221,11 @@ describe('照护师工作台', () => {
   })
 
   // ── 初始化与信息架构 ──
-  it('初始化：只拉看护者信息、抢单池与我的订单', async () => {
+  it('初始化：只拉看护者信息与我的订单', async () => {
     mountPage()
     await flushPromises()
 
     expect(mocks.getMyKeeperInfo).toHaveBeenCalledTimes(1)
-    expect(mocks.scrollPoolOrders).toHaveBeenCalledTimes(1)
     expect(mocks.scrollKeeperOrders).toHaveBeenCalledTimes(1)
   })
 
@@ -258,33 +249,26 @@ describe('照护师工作台', () => {
     expect(wrapper.get('.keeper-crumb').text()).toContain('个人中心')
   })
 
-  it('一级导航可直接打开订单、照护和本人档案', async () => {
+  it('一级导航可直接打开我的订单、照护和本人档案', async () => {
     const { wrapper } = mountPage()
     await flushPromises()
 
     const items = wrapper.findAll('.kw-nav-item')
-    expect(items).toHaveLength(4)
-    expect(items[3].attributes('href')).toBe('/keeper/profile')
-    expect(items[0].text()).toContain('可抢订单')
-    expect(items[1].text()).toContain('我的订单')
+    expect(items).toHaveLength(3)
+    expect(items[2].attributes('href')).toBe('/keeper/profile')
+    expect(items[0].text()).toBe('我的订单')
+    expect(items[1].text()).toContain('照护中')
+    expect(wrapper.text()).not.toContain('可抢订单')
     expect(wrapper.text()).not.toContain('订单工作区')
     expect(wrapper.text()).not.toContain('订单对话')
     expect(wrapper.text()).not.toContain('上传动态')
-    // 我的订单按分类分页，当前页条数不能当作总数
-    expect(items[0].text()).toContain('1')
-    expect(items[1].text()).toBe('我的订单')
-    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('可抢订单')
-
-    // 默认只渲染抢单列表，不再纵向叠着「我的订单」
-    expect(wrapper.find('[data-subtab="pool"]').exists()).toBe(true)
-    expect(wrapper.find('[data-subtab="active"]').exists()).toBe(false)
+    expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('我的订单')
+    expect(wrapper.find('.orders-stub').exists()).toBe(true)
 
     await goTo(wrapper, '我的订单')
 
     expect(wrapper.text()).toContain('累计完成 18 单 · 订单实付 ¥900.50')
     expect(wrapper.get('.kw-nav-item.is-active').text()).toContain('我的订单')
-    expect(wrapper.find('[data-subtab="active"]').exists()).toBe(true)
-    expect(wrapper.find('[data-subtab="pool"]').exists()).toBe(false)
 
     await goTo(wrapper, '订单工作区')
 
@@ -336,36 +320,6 @@ describe('照护师工作台', () => {
     expect(wrapper.findAll('a').some(a => a.attributes('href') === '/keeper-apply')).toBe(true)
   })
 
-  // ── 抢单 ──
-  it('抢单成功：调用 claimOrder({order_no_wsh})、提示成功并刷新两个列表', async () => {
-    mocks.claimOrder.mockResolvedValue({ code: 200 })
-    const { wrapper, addToast } = mountPage()
-    await flushPromises()
-
-    await wrapper.get('.t-claim').trigger('click')
-    await flushPromises()
-
-    expect(mocks.claimOrder).toHaveBeenCalledWith({ order_no_wsh: 'ORD-1' })
-    expect(addToast).toHaveBeenCalledWith('抢单成功', 'success')
-    expect(mocks.scrollPoolOrders).toHaveBeenCalledTimes(2)
-    expect(mocks.scrollKeeperOrders).toHaveBeenCalledTimes(2)
-  })
-
-  it('抢单失败(400)：把后端原因提示出来，并刷新列表', async () => {
-    mocks.claimOrder.mockRejectedValue({
-      response: { data: { message: '排班已满' } },
-    })
-    const { wrapper, addToast } = mountPage()
-    await flushPromises()
-
-    await wrapper.get('.t-claim').trigger('click')
-    await flushPromises()
-
-    // 400 的具体原因在 response.data.message 里，不能只显示 "Request failed with status code 400"
-    expect(addToast).toHaveBeenCalledWith('排班已满', 'error')
-    expect(mocks.scrollPoolOrders).toHaveBeenCalledTimes(2)
-  })
-
   // ── 拒单 ──
   it('拒单：调用 rejectOrder、提示「已拒单」', async () => {
     mocks.rejectOrder.mockResolvedValue({ code: 200 })
@@ -393,17 +347,20 @@ describe('照护师工作台', () => {
   })
 
   // ── 履约动作 ──
-  it('确认收宠：原样透传 payload 给 markReceived', async () => {
+  it('确认收宠后按最新档案显示满员时的忙碌状态', async () => {
     mocks.markReceived.mockResolvedValue({ code: 200 })
     const { wrapper, addToast } = mountPage()
     await flushPromises()
     await goTo(wrapper, '我的订单')
+    expect(wrapper.get('.kw-status-pill').text()).toBe('在线')
+    mocks.getMyKeeperInfo.mockResolvedValueOnce({ code: 200, data: { id_wsh: 9, status_wsh: 4 } })
 
     await wrapper.get('.t-receive').trigger('click')
     await flushPromises()
 
     expect(mocks.markReceived).toHaveBeenCalledWith({ order_no_wsh: 'ORD-1', code: '1234' })
     expect(addToast).toHaveBeenCalledWith('已确认收宠', 'success')
+    expect(wrapper.get('.kw-status-pill').text()).toBe('忙碌')
   })
 
   it('开始服务：把订单号与图片装进 FormData 交给 startService', async () => {
@@ -926,58 +883,6 @@ describe('照护师工作台', () => {
     await flushPromises()
 
     expect(mocks.sendMessage).not.toHaveBeenCalled()
-  })
-
-  // ── 游标分页（抢单池） ──
-  it('局部刷新仅请求抢单池，保留列表、禁用连点，成功替换第一页及游标', async () => {
-    const { wrapper } = mountPage()
-    await flushPromises()
-    const pending = deferred()
-    mocks.scrollPoolOrders.mockReturnValueOnce(pending.promise)
-    const refresh = wrapper.get('.kw-refresh')
-    await refresh.trigger('click')
-    await refresh.trigger('click')
-    expect(refresh.element.disabled).toBe(true)
-    expect(refresh.text()).toBe('刷新中…')
-    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')[0].order_no_wsh).toBe('ORD-1')
-    expect(mocks.scrollPoolOrders).toHaveBeenCalledTimes(2)
-    expect(mocks.scrollPoolOrders).toHaveBeenLastCalledWith({ size: 50 })
-    pending.resolve({ code: 200, data: { list_wsh: [{ id_wsh: 9 }], next_cursor_wsh: 'new', has_more_wsh: true } })
-    await flushPromises()
-    expect(refresh.element.disabled).toBe(false)
-    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')).toEqual([{ id_wsh: 9 }])
-    for (const fn of [mocks.getMyKeeperInfo, mocks.getCurrentAttendance, mocks.scrollKeeperOrders, mocks.getUnreadMessages]) {
-      expect(fn).toHaveBeenCalledTimes(1)
-    }
-    mocks.scrollPoolOrders.mockRejectedValueOnce(new Error('network'))
-    await refresh.trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain('刷新失败')
-    expect(wrapper.getComponent(OrdersTabStub).props('poolOrders')).toEqual([{ id_wsh: 9 }])
-    await wrapper.get('.kw-load-more button').trigger('click')
-    expect(mocks.scrollPoolOrders).toHaveBeenLastCalledWith({ size: 50, cursor: 'new' })
-  })
-
-  it('加载更多：按游标继续拉取抢单池', async () => {
-    mocks.scrollPoolOrders
-      .mockResolvedValueOnce({
-        code: 200,
-        data: { list_wsh: [{ order_no_wsh: 'ORD-1' }], next_cursor_wsh: 'c1', has_more_wsh: true },
-      })
-      .mockResolvedValue({
-        code: 200,
-        data: { list_wsh: [{ order_no_wsh: 'ORD-2' }], next_cursor_wsh: '', has_more_wsh: false },
-      })
-    const { wrapper } = mountPage()
-    await flushPromises()
-
-    const more = wrapper.findAll('button').find(button => button.text() === '加载更多可抢订单')
-    expect(more).toBeTruthy()
-    await more.trigger('click')
-    await flushPromises()
-
-    expect(mocks.scrollPoolOrders).toHaveBeenLastCalledWith({ size: 50, cursor: 'c1' })
-    expect(wrapper.findAll('button').some(button => button.text() === '加载更多可抢订单')).toBe(false)
   })
 
   it('接口 list_wsh 非数组时按空列表处理，不炸页面', async () => {

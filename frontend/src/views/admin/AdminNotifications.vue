@@ -4,9 +4,9 @@
     <div class="admin-filters">
       <select v-model="filters.type_wsh" class="form-control" @change="applyFilters">
         <option value="">全部类型</option>
-        <option value="system">系统</option>
-        <option value="order">订单</option>
-        <option value="notice">公告</option>
+        <option v-for="option in NotificationTypeOptions" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
       </select>
       <select v-model="filters.is_read_wsh" class="form-control" @change="applyFilters">
         <option value="">全部状态</option>
@@ -50,7 +50,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { getAdminNotifications } from '@/api/notification'
-import { NotificationTypeMap, ReadStatus, enrichWithStatus } from '@/constants/statusMaps'
+import { NotificationTypeMap, NotificationTypeOptions, ReadStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 // 通知是只读的，管理员只能看和筛，改不了内容
 const notifications = ref([])

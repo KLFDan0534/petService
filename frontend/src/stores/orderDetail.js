@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import {
   getOrder, getTimeline, cancelOrder as cancelOrderApi,
 } from '@/api/order'
-import { getOrderReport, getBoardingReport } from '@/api/ai'
+import { getOrderReport } from '@/api/ai'
 
 export const useOrderDetailStore = defineStore('orderDetail', () => {
   const order = ref(null)
@@ -65,13 +65,6 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     }
   }
 
-  async function regenerate(orderId) {
-    if (!order.value) return null
-    const response = await getBoardingReport({ order_id_wsh: order.value.id_wsh })
-    if (response.code === 200) await fetchReports(orderId)
-    return response
-  }
-
   async function cancel(id) {
     const response = await cancelOrderApi({ order_id_wsh: id })
     if (response.code === 200) {
@@ -106,7 +99,6 @@ export const useOrderDetailStore = defineStore('orderDetail', () => {
     fetchOrderDetail,
     fetchTimeline,
     fetchReports,
-    regenerate,
     cancel,
     $reset
   }

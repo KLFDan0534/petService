@@ -270,22 +270,22 @@ async function initialize() {
   loading.value = true
   profile.value = null
 
-  if (type.value !== 'paymentPassword') {
-    try {
-      const response = await getCurrentUser()
-      if (currentRequestId !== requestId) return
-      if (response.code !== 200 || !response.data) {
-        throw new Error(response.message || '无法读取当前资料')
-      }
-      profile.value = response.data
+  try {
+    const response = await getCurrentUser()
+    if (currentRequestId !== requestId) return
+    if (response.code !== 200 || !response.data) {
+      throw new Error(response.message || '无法读取当前资料')
+    }
+    profile.value = response.data
+    if (type.value === 'realName') {
       Object.assign(form, {
         real_name_wsh: response.data.real_name_wsh || '',
         id_card_no_wsh: response.data.id_card_no_wsh || '',
       })
-    } catch (caught) {
-      if (currentRequestId !== requestId) return
-      loadError.value = caught?.response?.data?.message || caught?.message || '请稍后重试'
     }
+  } catch (caught) {
+    if (currentRequestId !== requestId) return
+    loadError.value = caught?.response?.data?.message || caught?.message || '请稍后重试'
   }
 
   if (currentRequestId === requestId) loading.value = false
@@ -363,6 +363,10 @@ async function submit() {
     appStore.addToast('保存成功', 'success')
     done.value = true
   } catch (caught) {
+    if (type.value === 'paymentPassword' && ['ECONNABORTED', 'ETIMEDOUT'].includes(caught?.code)) {
+      appStore.addToast('保存超时，结果未确认。请关闭多余的本站标签页后刷新。', 'error')
+      return
+    }
     appStore.addToast(caught?.response?.data?.message || '保存失败', 'error')
   } finally {
     submitting.value = false

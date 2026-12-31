@@ -10,7 +10,7 @@
 
     <PageHeader
       title="余额充值"
-      description="充值即时到账，可用于寄养下单与上门服务。余额不会过期。"
+      description="充值即时到账，可用于支付到店服务订单。余额不会过期。"
     >
       <router-link to="/wallet" class="btn btn-secondary">返回钱包</router-link>
     </PageHeader>

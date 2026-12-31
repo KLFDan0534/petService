@@ -17,16 +17,7 @@
       <div class="detail-head">
         <router-link to="/services" class="detail-back">← 返回全部服务</router-link>
 
-        <PageHeader :title="service.name_wsh">
-          <div class="d-actions">
-            <button ref="bookButtonEl" type="button" class="btn btn-primary btn-lg" @click="createOrder">立即预约</button>
-            <FavoriteToggleButton
-              class="btn-sm"
-              :target-id="service.id_wsh"
-              :target-type="FAVORITE_TARGET_TYPES.SERVICE"
-            />
-          </div>
-        </PageHeader>
+        <PageHeader :title="service.name_wsh" />
       </div>
 
       <section class="card service-overview" aria-label="服务概览">
@@ -62,13 +53,31 @@
         </div>
 
         <div class="d-info">
-          <span class="d-cat">{{ service.category_name_wsh || '未分类' }}</span>
-          <p class="d-desc text-break">{{ service.description_wsh || '暂无服务描述' }}</p>
-
-          <div v-if="service.service_rating_count_wsh" class="d-rating">
-            ★ {{ Number(service.service_rating_wsh || 0).toFixed(1) }}
-            <span>（{{ service.service_rating_count_wsh }} 条评价）</span>
+          <div class="d-info-top">
+            <span class="d-cat">{{ service.category_name_wsh || '未分类' }}</span>
+            <div class="d-info-actions">
+              <button
+                v-if="service.merchant_id_wsh"
+                type="button"
+                class="btn btn-secondary btn-sm d-contact-btn"
+                :disabled="contactingCs"
+                @click="contactMerchantService(service.merchant_id_wsh)"
+              >
+                <HeadsetIcon :size="16" :stroke-width="2.2" aria-hidden="true" />
+                {{ contactingCs ? '正在接入…' : '联系客服' }}
+              </button>
+              <router-link
+                v-if="service.merchant_id_wsh"
+                :to="{ name: 'MerchantDetail', params: { id: service.merchant_id_wsh } }"
+                class="d-merchant-icon"
+                :aria-label="`进入商家 ${service.merchant_name_wsh || '首页'}`"
+                :title="`${service.merchant_name_wsh || '进入商家'}主页`"
+              >
+                <StoreIcon :size="18" :stroke-width="2.2" aria-hidden="true" />
+              </router-link>
+            </div>
           </div>
+          <p class="d-desc text-break">{{ service.description_wsh || '暂无服务描述' }}</p>
 
           <div class="d-price-row">
             <p class="d-price">
@@ -76,89 +85,65 @@
               <span class="d-amount">{{ money(service.price_wsh) }}</span>
               <span class="d-unit">/ {{ unitLabel(service.unit_wsh) }}</span>
             </p>
+            <div class="d-actions">
+              <button ref="bookButtonEl" type="button" class="btn btn-primary btn-lg" @click="createOrder">立即预约</button>
+              <FavoriteToggleButton
+                class="btn-sm"
+                :target-id="service.id_wsh"
+                :target-type="FAVORITE_TARGET_TYPES.SERVICE"
+              />
+            </div>
           </div>
 
           <p v-if="bookableReasonText" class="d-notice" role="status">{{ bookableReasonText }}</p>
         </div>
       </section>
 
-      <section v-if="service.merchant_name_wsh" class="card d-card">
-        <h2 class="d-card-title">商家信息</h2>
-        <button
-          type="button"
-          class="provider-link d-provider"
-          :aria-label="`查看商家 ${service.merchant_name_wsh}`"
-          @click="goToMerchant(service.merchant_id_wsh)"
-        >
-          <span class="d-avatar" aria-hidden="true">{{ service.merchant_name_wsh.charAt(0) }}</span>
-          <span class="d-provider-info">
-            <strong>{{ service.merchant_name_wsh }}</strong>
-            <span>{{ merchant?.address_wsh || '查看门店详情' }}</span>
-            <span v-if="service.service_rating_count_wsh">
-              ★ {{ Number(service.service_rating_wsh || 0).toFixed(1) }}（{{ service.service_rating_count_wsh }} 条）
-            </span>
-          </span>
-          <span class="d-arrow" aria-hidden="true">›</span>
-        </button>
-
-        <div v-if="keepers.length" class="d-keepers">
-          <h3>看护员（{{ keepers.length }}）</h3>
-          <div class="d-keeper-list">
-            <button
-              v-for="keeper in keepers"
-              :key="keeper.id_wsh"
-              type="button"
-              class="keeper-link d-keeper"
-              :aria-label="`查看看护员 ${keeper.name_wsh}`"
-              @click="goToKeeper(keeper.id_wsh)"
-            >
-              <MediaWithFallback
-                class="d-keeper-avatar"
-                :src="keeper.avatar_wsh"
-                :alt="`${keeper.name_wsh || '看护员'}的头像`"
-                :placeholder="keeper.name_wsh?.charAt(0) || '看'"
-              />
-              <span class="d-keeper-info">
-                <strong>{{ keeper.name_wsh }}</strong>
-                <span>{{ keeper.experience_years_wsh || 0 }} 年经验</span>
-              </span>
-              <span class="d-arrow" aria-hidden="true">›</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section class="card d-card" aria-labelledby="service-ratings-title">
+      <section class="card d-card" aria-label="服务评论">
         <div class="d-card-heading">
-          <h2 id="service-ratings-title" class="d-card-title">用户评价</h2>
-          <span v-if="!ratingsLoading && !ratingsError">{{ ratings.length }} 条</span>
+          <h2 class="d-card-title">服务评论（{{ comments.length }}）</h2>
         </div>
 
-        <div v-if="ratingsError" class="inline-alert" role="alert">
-          <span>{{ ratingsError }}</span>
-          <button type="button" class="btn btn-sm btn-secondary" @click="loadRatings()">重试</button>
-        </div>
-        <p v-else-if="ratingsLoading" class="section-note" role="status">正在加载评价…</p>
+        <LoadingSpinner v-if="commentsLoading" text="正在加载评论…" />
+
         <EmptyState
-          v-else-if="!ratings.length"
-          class="d-empty-state"
+          v-else-if="!comments.length"
           icon="评"
-          title="暂无评价"
-          description="服务完成并评价后，会显示在这里。"
+          title="暂无评论"
+          description="用户完成服务后的评价会显示在这里。"
         />
-        <div v-else class="d-reviews">
-          <article v-for="rating in ratings" :key="rating.id_wsh" class="d-review">
-            <header>
-              <span class="d-review-user">用户 #{{ rating.user_id_wsh }}</span>
-              <span class="d-review-stars">★ {{ rating.score_wsh }}</span>
-              <time>{{ formatDate(rating.created_at_wsh) }}</time>
-            </header>
-            <p>{{ rating.content_wsh }}</p>
-            <div v-if="rating.reply_wsh" class="d-reply">
-              <strong>商家回复：</strong>{{ rating.reply_wsh }}
+
+        <ul v-else class="d-comments">
+          <li v-for="c in pagedComments" :key="c.id_wsh" class="d-comment">
+            <div class="d-comment__head">
+              <span class="d-comment__avatar" aria-hidden="true">
+                <img v-if="c.user_avatar_wsh" :src="normalizeMediaUrl(c.user_avatar_wsh)" alt="">
+                <template v-else>{{ (c.user_nickname_wsh || '匿').slice(0, 1) }}</template>
+              </span>
+              <div class="d-comment__meta">
+                <strong>{{ c.user_nickname_wsh || '匿名用户' }}</strong>
+                <span class="d-comment__stars" :aria-label="`${Number(c.score_wsh) || 0} 分`">
+                  {{ '★'.repeat(Math.min(5, Math.max(0, Number(c.score_wsh) || 0))) }}{{ '☆'.repeat(Math.max(0, 5 - (Number(c.score_wsh) || 0))) }}
+                </span>
+              </div>
+              <time class="d-comment__time">{{ formatDateTime(c.created_at_wsh) }}</time>
             </div>
-          </article>
-        </div>
+            <p v-if="c.content_wsh" class="d-comment__content">{{ c.content_wsh }}</p>
+            <div v-if="c.reply_wsh" class="d-comment__reply">
+              <strong>商家回复</strong>
+              <p>{{ c.reply_wsh }}</p>
+            </div>
+          </li>
+        </ul>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="评论列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
       </section>
     </template>
 
@@ -174,14 +159,16 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getServiceDetail } from '@/api/service'
-import { getRatings } from '@/api/rating'
+import { HeadsetIcon, StoreIcon } from 'lucide-vue-next'
+import { getServiceComments, getServiceDetail } from '@/api/service'
 import { unitLabel } from '@/domain/BookingUnit'
-import { formatLocalDate, formatMoney } from '@/utils/format'
+import { formatDateTime, formatMoney } from '@/utils/format'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
+import { normalizeMediaUrl } from '@/utils/media'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import * as merchantService from '@/services/merchantService'
-import * as keeperService from '@/services/keeperService'
+import { useMerchantCs } from '@/composables/useMerchantCs'
 import EmptyState from '@/components/common/EmptyState.vue'
 import FavoriteToggleButton from '@/components/common/FavoriteToggleButton.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
@@ -196,6 +183,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const { contacting: contactingCs, contactMerchantService } = useMerchantCs()
 
 const service = ref(null)
 const loading = ref(true)
@@ -204,15 +192,12 @@ const showBookingDialog = ref(false)
 const bookButtonEl = ref(null)
 const mediaList = ref([])
 const activeIndex = ref(0)
-const ratings = ref([])
-const ratingsLoading = ref(false)
-const ratingsError = ref('')
-const merchant = ref(null)
-const keepers = ref([])
+const comments = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedComments, setPage, setPageSize } = usePagination(comments)
+const commentsLoading = ref(false)
 
 let requestSequence = 0
-let providerSequence = 0
-let ratingsSequence = 0
+let commentsSequence = 0
 
 const activeMediaUrl = computed(() => mediaList.value[activeIndex.value]?.url_wsh || '')
 const listFallbackImage = computed(() => localFallbackForService(service.value))
@@ -235,28 +220,19 @@ function money(value) {
   return formatMoney(value)
 }
 
-function formatDate(value) {
-  return formatLocalDate(value, '')
-}
-
 function setActive(index) {
   if (index >= 0 && index < mediaList.value.length) activeIndex.value = index
 }
 
 async function loadDetail() {
   const requestId = ++requestSequence
-  providerSequence += 1
-  ratingsSequence += 1
   loading.value = true
   loadError.value = null
   service.value = null
   mediaList.value = []
   activeIndex.value = 0
-  ratings.value = []
-  ratingsLoading.value = false
-  ratingsError.value = ''
-  merchant.value = null
-  keepers.value = []
+  comments.value = []
+  commentsLoading.value = false
 
   try {
     const response = await getServiceDetail(route.params.id)
@@ -284,8 +260,7 @@ async function loadDetail() {
     if (detail.bookable_wsh === false && bookableReasonText.value) {
       appStore.addToast(bookableReasonText.value, 'warning')
     }
-    if (detail.merchant_id_wsh) void loadProviderInfo(detail.merchant_id_wsh)
-    void loadRatings(detail.id_wsh)
+    void loadComments(route.params.id)
   } catch {
     if (requestId !== requestSequence) return
     loadError.value = {
@@ -298,37 +273,20 @@ async function loadDetail() {
   }
 }
 
-async function loadProviderInfo(merchantId) {
-  const requestId = ++providerSequence
-  const [merchantResult, keeperResult] = await Promise.allSettled([
-    merchantService.getById(merchantId),
-    keeperService.getByMerchant(merchantId),
-  ])
-  if (requestId !== providerSequence) return
-
-  merchant.value = merchantResult.status === 'fulfilled' ? merchantResult.value : null
-  keepers.value = keeperResult.status === 'fulfilled' && Array.isArray(keeperResult.value)
-    ? keeperResult.value
-    : []
-}
-
-async function loadRatings(targetId = service.value?.id_wsh || route.params.id) {
-  if (!targetId) return
-  const requestId = ++ratingsSequence
-  ratingsLoading.value = true
-  ratingsError.value = ''
-
+async function loadComments(serviceId) {
+  const requestId = ++commentsSequence
+  commentsLoading.value = true
   try {
-    const response = await getRatings({ targetId, targetType: 'service' })
-    if (requestId !== ratingsSequence) return
-    if (response?.code !== 200) throw new Error(response?.message || '评价加载失败')
-    ratings.value = Array.isArray(response.data) ? response.data : []
-  } catch (error) {
-    if (requestId !== ratingsSequence) return
-    ratings.value = []
-    ratingsError.value = '评价加载失败，请稍后重试'
+    const response = await getServiceComments(serviceId)
+    if (requestId !== commentsSequence) return
+    if (response?.code === 200 && Array.isArray(response.data)) {
+      comments.value = response.data
+    }
+  } catch {
+    if (requestId !== commentsSequence) return
+    comments.value = []
   } finally {
-    if (requestId === ratingsSequence) ratingsLoading.value = false
+    if (requestId === commentsSequence) commentsLoading.value = false
   }
 }
 
@@ -386,14 +344,6 @@ async function handleBookingResume() {
   router.replace({ path: route.path, query: {} })
 }
 
-function goToMerchant(merchantId) {
-  if (merchantId) router.push(`/merchants/${merchantId}`)
-}
-
-function goToKeeper(keeperId) {
-  if (keeperId) router.push(`/keepers/${keeperId}`)
-}
-
 function goToCatalog() {
   router.push('/services')
 }
@@ -439,6 +389,7 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .service-overview {
@@ -485,10 +436,142 @@ onMounted(() => {
   align-self: center;
 }
 
+.d-info-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
 .d-cat {
   color: var(--ref-muted);
   font-size: var(--text-xs);
   font-weight: 500;
+}
+
+.d-info-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.d-contact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.d-merchant-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  color: var(--ref-ink-soft);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-control);
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.d-merchant-icon:hover {
+  color: var(--ref-brand-deep);
+  border-color: var(--ref-brand);
+}
+
+.d-comments {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.d-comment {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--ref-line);
+}
+
+.d-comment:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.d-comment__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.d-comment__avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ref-brand-deep);
+  background: var(--ref-sand);
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.d-comment__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.d-comment__meta {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.d-comment__meta strong {
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+}
+
+.d-comment__stars {
+  color: var(--ref-brand);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+}
+
+.d-comment__time {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.d-comment__content {
+  margin-top: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+}
+
+.d-comment__reply {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  background: var(--ref-cream);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+}
+
+.d-comment__reply strong {
+  color: var(--ref-ink);
+}
+
+.d-comment__reply p {
+  margin-top: var(--space-1);
+  color: var(--ref-ink-soft);
+  line-height: var(--leading-relaxed);
 }
 
 .d-desc {
@@ -497,21 +580,6 @@ onMounted(() => {
   font-size: var(--text-sm);
   line-height: var(--leading-relaxed);
   white-space: pre-wrap;
-}
-
-.d-rating {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
-  color: var(--ref-brand-deep);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.d-rating span {
-  color: var(--ref-muted);
-  font-weight: 400;
 }
 
 .d-price-row {
@@ -580,8 +648,7 @@ onMounted(() => {
   margin-bottom: var(--space-4);
 }
 
-.provider-link,
-.keeper-link {
+.provider-link {
   width: 100%;
   color: inherit;
   text-align: left;
@@ -616,8 +683,7 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.d-provider-info,
-.d-keeper-info {
+.d-provider-info {
   display: flex;
   min-width: 0;
   flex: 1;
@@ -625,15 +691,13 @@ onMounted(() => {
   gap: var(--space-1);
 }
 
-.d-provider-info strong,
-.d-keeper-info strong {
+.d-provider-info strong {
   color: var(--ref-ink);
   font-size: var(--text-sm);
   font-weight: 600;
 }
 
-.d-provider-info span,
-.d-keeper-info span {
+.d-provider-info span {
   color: var(--ref-muted);
   font-size: var(--text-xs);
 }
@@ -641,46 +705,6 @@ onMounted(() => {
 .d-arrow {
   color: var(--ref-muted);
   font-size: var(--text-xl);
-}
-
-.d-keepers {
-  margin-top: var(--space-5);
-}
-
-.d-keepers h3 {
-  margin-bottom: var(--space-2);
-  color: var(--ref-ink);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.d-keeper-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-1) var(--space-2);
-}
-
-.d-keeper {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--ref-line);
-  transition: border-color var(--transition-fast);
-}
-
-.d-keeper:hover {
-  border-bottom-color: color-mix(in srgb, var(--ref-ink) 30%, var(--ref-line));
-}
-
-.d-keeper-avatar {
-  width: var(--control-height);
-  height: var(--control-height);
-  flex: 0 0 var(--control-height);
-  overflow: hidden;
-  background: var(--ref-sand);
-  border: 1px solid var(--ref-line);
-  border-radius: var(--radius-full);
 }
 
 .section-note {
@@ -698,68 +722,6 @@ onMounted(() => {
   background: color-mix(in srgb, var(--ref-danger) 8%, var(--ref-surface));
   border: 1px solid color-mix(in srgb, var(--ref-danger) 28%, var(--ref-line));
   border-radius: var(--radius-control);
-}
-
-.d-empty-state {
-  padding: var(--space-4);
-}
-
-.d-reviews {
-  display: grid;
-}
-
-.d-review {
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--ref-line);
-}
-
-.d-review:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.d-review header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-.d-review-user {
-  color: var(--ref-ink);
-  font-weight: 600;
-}
-
-.d-review-stars {
-  color: var(--ref-brand-deep);
-}
-
-.d-review time {
-  margin-left: auto;
-  color: var(--ref-muted);
-}
-
-.d-review > p {
-  color: var(--ref-ink-soft);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.d-reply {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  color: var(--ref-ink-soft);
-  background: var(--ref-sand);
-  border-left: 2px solid var(--ref-line);
-  font-size: var(--text-xs);
-  line-height: var(--leading-relaxed);
-}
-
-.d-reply strong {
-  color: var(--ref-ink);
 }
 
 .text-break {
@@ -782,15 +744,10 @@ onMounted(() => {
   .d-card {
     padding: var(--space-4);
   }
-
-  .d-keeper-list {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .d-provider,
-  .d-keeper {
+  .d-provider {
     transition: none;
   }
 }

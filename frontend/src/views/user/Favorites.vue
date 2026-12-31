@@ -94,7 +94,7 @@
                 :src="item.image_url_wsh"
                 :alt="item.title_wsh || '收藏内容'"
                 :placeholder="getTypeInitial(item.target_type_wsh)"
-                :fallback-src="HERO_IMAGE"
+                :fallback-src="ART.hero"
               />
               <span v-else class="favorite-media__fallback">{{ getTypeInitial(item.target_type_wsh) }}</span>
             </button>
@@ -159,7 +159,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { HERO_IMAGE } from '@/data/localPhotos'
+import { ART } from '@/petcare/art'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import { useAppStore } from '@/stores/app'
 import { getPage, getTypes, toggle } from '@/services/favoriteService'

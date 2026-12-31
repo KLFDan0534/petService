@@ -35,6 +35,13 @@
         <router-link v-if="entry.to" :to="entry.to" class="btn btn-secondary">
           {{ entry.cta }}
         </router-link>
+        <router-link
+          v-if="entry.key === 'cs' && authStore.isCs"
+          to="/merchant/support/chat"
+          class="btn btn-secondary"
+        >
+          进入客服会话
+        </router-link>
       </article>
     </section>
   </div>
@@ -49,7 +56,9 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { getMyMerchant } from '@/api/merchant'
 import { getMyKeeperApplication } from '@/api/keeper'
 import { getMyCustomerServiceApplications } from '@/api/merchantCustomerService'
+import { useAuthStore } from '@/stores/auth'
 
+const authStore = useAuthStore()
 const loading = ref(true)
 const loadError = ref('')
 const merchantStatus = ref(null)
@@ -139,7 +148,7 @@ function keeperEntry(status) {
   }
   return {
     title: '申请成为照护师',
-    desc: '加入商户，为宠物提供寄养与上门照护。',
+    desc: '加入商户，在门店为宠物提供寄养与日常照护。',
     to: '/keeper-apply',
     cta: '去申请',
   }

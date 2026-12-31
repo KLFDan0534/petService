@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { getGeoConfig } from '@/api/geo'
+import { isValidCoordinate } from '@/utils/geo'
 
 const amapRest = axios.create({
   baseURL: 'https://restapi.amap.com/v3',
@@ -24,6 +25,8 @@ async function loadGeoConfig() {
         securityCode: data.securityCode || '',
         handoverRadiusMeters: data.handoverRadiusMeters || 500,
         attendanceRadiusMeters: data.attendanceRadiusMeters || 300,
+        // 交接距离校验调试开关：true 时后端已"取消定位判断"，前端也统一取消定位调用
+        handoverDebugSkip: data.handoverDebugSkip === true,
       }
     })
   }
@@ -83,7 +86,46 @@ export async function loadAmap() {
   return loaderPromise
 }
 
+/**
+ * 把高德定位插件返回的英文错误信息转成中文提示。
+ * 插件原始文案形如 "Get ipLocation failed.Geolocation permission denied."。
+ */
+function localizeGeolocationError(raw) {
+  const text = String(raw || '')
+  if (/permission denied/i.test(text)) {
+    return '定位权限被拒绝，请在浏览器地址栏左侧的「网站设置」中允许「位置」权限后重试'
+  }
+  if (/ipLocation failed/i.test(text)) {
+    return '无法通过 IP 获取当前位置，请检查网络后重试'
+  }
+  if (/timeout/i.test(text)) {
+    return '定位超时，请稍后重试'
+  }
+  if (/not support|insecure|not available/i.test(text)) {
+    return '当前浏览器不支持定位，或页面不是 HTTPS/localhost，无法获取当前位置'
+  }
+  return text ? '定位失败，请检查浏览器定位权限后重试' : '无法获取当前位置，请允许浏览器定位'
+}
+
+/**
+ * 交接距离校验调试开关是否已开启（后端 order.handover.allow-debug-skip=true）。
+ * 开启后前端统一取消定位调用，不再触发浏览器权限弹窗与定位失败提示。
+ */
+export async function isHandoverDebugSkip() {
+  try {
+    const config = await loadGeoConfig()
+    return config.handoverDebugSkip === true
+  } catch (error) {
+    return false
+  }
+}
+
 export async function getCurrentAddress() {
+  await loadGeoConfig()
+  // 非 HTTPS 且非 localhost 时浏览器会直接拒绝定位，提前给出中文提示
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    throw new Error('当前页面不是 HTTPS 或 localhost，浏览器禁止定位，请改用 localhost 访问')
+  }
   const AMap = await loadAmap()
   await loadPlugin(AMap, ['AMap.Geolocation', 'AMap.Geocoder'])
   return new Promise((resolve, reject) => {
@@ -97,7 +139,7 @@ export async function getCurrentAddress() {
     })
     geolocation.getCurrentPosition(async (status, result) => {
       if (status !== 'complete' || !result?.position) {
-        reject(new Error(result?.message || '无法获取当前位置，请允许浏览器定位'))
+        reject(new Error(localizeGeolocationError(result?.message)))
         return
       }
       const point = normalizePoint(result.position)
@@ -557,7 +599,7 @@ function cleanText(value) {
 function normalizePoint(value) {
   if (!value) return null
   if (typeof value === 'string') {
-    const [lng, lat] = value.split(',').map(item => Number(item))
+    const [lng, lat] = value.split(',')
     return normalizeNumbers(lat, lng)
   }
   const lat = typeof value.getLat === 'function' ? value.getLat() : value.lat ?? value.latitude ?? value.latitude_wsh
@@ -566,10 +608,8 @@ function normalizePoint(value) {
 }
 
 function normalizeNumbers(latitude, longitude) {
-  const lat = Number(latitude)
-  const lng = Number(longitude)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  return { latitude_wsh: lat, longitude_wsh: lng }
+  if (!isValidCoordinate(latitude, longitude)) return null
+  return { latitude_wsh: Number(latitude), longitude_wsh: Number(longitude) }
 }
 
 function numberOrNull(value) {

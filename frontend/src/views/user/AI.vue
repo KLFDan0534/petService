@@ -18,58 +18,6 @@
       </article>
     </section>
 
-    <section class="card report-panel" aria-labelledby="report-title">
-      <header class="panel-heading">
-        <div>
-          <h2 id="report-title">宠物健康报告</h2>
-          <p>选择一只宠物和它的已完成订单，生成寄养总结或照护建议。历史报告仍可在宠物档案中查看。</p>
-        </div>
-        <router-link to="/pets" class="btn btn-secondary btn-sm">打开宠物档案</router-link>
-      </header>
-
-      <div v-if="optionsLoading" class="loading">正在加载宠物和订单…</div>
-      <div v-else-if="optionsError" class="inline-alert" role="alert">
-        <span>{{ optionsError }}</span>
-        <button class="btn btn-sm btn-secondary" type="button" @click="loadOptions">重试</button>
-      </div>
-      <div v-else class="report-form">
-        <div class="form-group">
-          <label for="ai-pet">宠物</label>
-          <select id="ai-pet" v-model="selectedPetId" :disabled="reportLoading" @change="onPetChange">
-            <option value="">请选择宠物</option>
-            <option v-for="pet in pets" :key="pet.id_wsh" :value="pet.id_wsh">{{ pet.name_wsh || pet.pet_name_wsh }}</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="ai-order">已完成订单</label>
-          <select id="ai-order" v-model="selectedOrderId" :disabled="!selectedPetId || reportLoading">
-            <option value="">{{ selectedPetId ? '请选择订单' : '先选择宠物' }}</option>
-            <option v-for="order in completedOrders" :key="order.id_wsh" :value="order.id_wsh">
-              #{{ order.id_wsh }} · {{ formatDate(order.created_at_wsh) }}
-            </option>
-          </select>
-          <p v-if="selectedPetId && !completedOrders.length" class="field-hint">这只宠物还没有可用于生成报告的已完成订单。</p>
-        </div>
-        <div class="report-actions">
-          <button class="btn btn-secondary" type="button" :disabled="!canGenerate" @click="generateReport('care_suggestion')">
-            {{ reportLoading && reportType === 'care_suggestion' ? '生成中…' : '照护建议' }}
-          </button>
-          <button class="btn btn-primary" type="button" :disabled="!canGenerate" @click="generateReport('boarding_report')">
-            {{ reportLoading && reportType === 'boarding_report' ? '生成中…' : '寄养报告' }}
-          </button>
-        </div>
-      </div>
-
-      <div v-if="reportError" class="inline-alert report-feedback" role="alert">{{ reportError }}</div>
-      <article v-if="reportContent" class="report-result" aria-live="polite">
-        <header>
-          <span class="badge badge-primary">{{ reportType === 'care_suggestion' ? '照护建议' : '寄养报告' }}</span>
-          <time>生成于 {{ generatedAt }}</time>
-        </header>
-        <p>{{ reportContent }}</p>
-      </article>
-    </section>
-
     <section class="card boundary-panel" aria-labelledby="boundary-title">
       <h2 id="boundary-title">能力边界</h2>
       <dl class="boundary-list">
@@ -83,17 +31,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { getPets } from '@/api/pet'
-import { getOrders } from '@/api/order'
-import { getCareSuggestion, getBoardingReport } from '@/api/ai'
-import { formatDate } from '@/utils/format'
 
 const tools = [
   {
     key: 'chat', type: '照护问答', title: '照护助手', primary: true, to: '/ai/chat', action: '进入照护助手',
-    description: '解答寄养准备、饮食、应激和日常照护问题，答复会说明依据，没有把握时会建议转人工。',
+    description: '解答寄养准备、饮食、应激和日常照护问题，答复会说明依据，没有把握时会提示联系管理员。',
     examples: ['柯基第一次寄养要准备什么？', '猫到新环境不吃饭怎么办？'],
   },
   {
@@ -105,77 +48,8 @@ const tools = [
 const limits = [
   { title: '不做诊断，不给用药建议', description: '出现持续呕吐、不吃东西或精神萎靡时，请直接联系宠物医院。' },
   { title: '付款由本人确认', description: '助手可以准备预约和打开支付页面，不能代替你输入支付密码。' },
-  { title: '不确定时转人工', description: '无法确认答案时会明确说明，并提供人工客服入口。' },
+  { title: '不确定时给提示', description: '无法确认答案时会明确说明，并提示联系管理员。' },
 ]
-
-const pets = ref([])
-const orders = ref([])
-const selectedPetId = ref('')
-const selectedOrderId = ref('')
-const optionsLoading = ref(true)
-const optionsError = ref('')
-const reportLoading = ref(false)
-const reportType = ref('')
-const reportContent = ref('')
-const reportError = ref('')
-const generatedAt = ref('')
-
-const completedOrders = computed(() => {
-  if (!selectedPetId.value) return []
-  return orders.value.filter(order => order.status_wsh === 'completed' && String(order.pet_id_wsh) === String(selectedPetId.value))
-})
-const canGenerate = computed(() => Boolean(selectedPetId.value && selectedOrderId.value && !reportLoading.value))
-
-function responseError(response, fallback) { return response?.message || fallback }
-function thrownError(error, fallback) { return error?.response?.data?.message || error?.message || fallback }
-
-async function loadOptions() {
-  if (optionsLoading.value && (pets.value.length || orders.value.length)) return
-  optionsLoading.value = true
-  optionsError.value = ''
-  const errors = []
-  try {
-    const [petsResult, ordersResult] = await Promise.allSettled([getPets(), getOrders()])
-    if (petsResult.status === 'fulfilled' && petsResult.value?.code === 200) {
-      pets.value = Array.isArray(petsResult.value.data) ? petsResult.value.data : []
-    } else {
-      errors.push(petsResult.status === 'fulfilled' ? responseError(petsResult.value, '宠物加载失败') : thrownError(petsResult.reason, '宠物加载失败'))
-    }
-    if (ordersResult.status === 'fulfilled' && ordersResult.value?.code === 200) {
-      orders.value = Array.isArray(ordersResult.value.data) ? ordersResult.value.data : []
-    } else {
-      errors.push(ordersResult.status === 'fulfilled' ? responseError(ordersResult.value, '订单加载失败') : thrownError(ordersResult.reason, '订单加载失败'))
-    }
-    optionsError.value = errors.join('；')
-  } finally {
-    optionsLoading.value = false
-  }
-}
-
-function onPetChange() {
-  selectedOrderId.value = ''
-}
-
-async function generateReport(type) {
-  if (!canGenerate.value) return
-  reportLoading.value = true
-  reportType.value = type
-  reportContent.value = ''
-  reportError.value = ''
-  try {
-    const request = type === 'care_suggestion' ? getCareSuggestion : getBoardingReport
-    const response = await request({ pet_id_wsh: Number(selectedPetId.value), order_id_wsh: Number(selectedOrderId.value) })
-    if (response.code !== 200) throw new Error(response.message || '报告生成失败')
-    reportContent.value = response.data?.content_wsh || '报告已生成'
-    generatedAt.value = new Date().toLocaleString('zh-CN')
-  } catch (error) {
-    reportError.value = thrownError(error, '报告生成失败，请稍后重试。')
-  } finally {
-    reportLoading.value = false
-  }
-}
-
-onMounted(loadOptions)
 </script>
 
 <style scoped>

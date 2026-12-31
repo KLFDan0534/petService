@@ -18,6 +18,7 @@ vi.mock('@/utils/profileRequirements', () => ({
 }))
 
 vi.mock('@/api/pet', () => ({ getPets: vi.fn() }))
+vi.mock('@/api/address', () => ({ getAddresses: async () => ({ code: 200, data: [] }) }))
 vi.mock('@/api/merchant', () => ({ getMerchants: vi.fn(), getMerchant: vi.fn() }))
 vi.mock('@/api/service', () => ({ getServiceDetail: vi.fn(), getServiceAvailability: vi.fn() }))
 vi.mock('@/api/order', () => ({
@@ -109,7 +110,7 @@ describe('CreateOrderDialog.vue', () => {
       code: 200,
       data: {
         id_wsh: 7,
-        name_wsh: '上门寄养',
+        name_wsh: '到店寄养',
         price_wsh: 199,
         merchant_id_wsh: 1,
         service_version_wsh: '2026-08-11T10:00:00',
@@ -154,7 +155,7 @@ describe('CreateOrderDialog.vue', () => {
       code: 200,
       data: {
         id_wsh: 7,
-        name_wsh: '上门寄养',
+        name_wsh: '到店寄养',
         price_wsh: 199,
         merchant_id_wsh: 1,
         service_version_wsh: '2026-08-11T10:00:00',
@@ -194,7 +195,7 @@ describe('CreateOrderDialog.vue', () => {
       code: 200,
       data: {
         id_wsh: 7,
-        name_wsh: '上门寄养',
+        name_wsh: '到店寄养',
         price_wsh: 199,
         merchant_id_wsh: 1,
         service_version_wsh: '2026-08-11T10:00:00',
@@ -227,7 +228,7 @@ describe('CreateOrderDialog.vue', () => {
     expect(wrapper.find('[data-testid="checkout-date"]').element.value).toBe(restDay)
     await flushPromises()
     await wrapper.find('input[placeholder="联系人姓名"]').setValue('张三')
-    await wrapper.find('input[placeholder="联系人手机号"]').setValue('13800000000')
+    await wrapper.find('input[type="tel"]').setValue('13800000000')
 
     const submitButton = wrapper.findAll('button[type="button"]').find(b => b.text().includes('确认下单'))
     await submitButton.trigger('click')
@@ -247,7 +248,7 @@ describe('CreateOrderDialog.vue', () => {
       code: 200,
       data: {
         id_wsh: 7,
-        name_wsh: '上门遛狗',
+        name_wsh: '门店遛狗',
         price_wsh: 88,
         merchant_id_wsh: 1,
         service_version_wsh: 'v1',
@@ -364,7 +365,7 @@ describe('CreateOrderDialog.vue', () => {
       code: 200,
       data: {
         id_wsh: 7,
-        name_wsh: '上门遛狗',
+        name_wsh: '门店遛狗',
         price_wsh: 88,
         merchant_id_wsh: 1,
         service_version_wsh: 'v1',
@@ -496,13 +497,6 @@ function mountDialog(props = {}) {
     props: { visible: true, ...props },
     global: {
       plugins: [pinia],
-      stubs: {
-        AmapAddressPicker: {
-          props: ['modelValue'],
-          emits: ['update:modelValue', 'update:source'],
-          template: '<input class="address-stub" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-        },
-      },
     },
   })
 }
@@ -517,7 +511,7 @@ function mockServiceForBooking({ unit = 'night' } = {}) {
     code: 200,
     data: {
       id_wsh: 7,
-      name_wsh: '上门寄养',
+      name_wsh: '到店寄养',
       price_wsh: 199,
       merchant_id_wsh: 1,
       merchant_name_wsh: '服务商家',
@@ -557,13 +551,8 @@ async function submitValidForm(wrapper) {
   await findSelectWithOption(wrapper, deliverySlotValue).setValue(deliverySlotValue)
   await findSelectWithOption(wrapper, pickupSlotValue).setValue(pickupSlotValue)
 
-  const addresses = wrapper.findAll('input.address-stub')
-  if (addresses.length > 0) await addresses.at(0).setValue('测试地址')
-
-  const emergencyName = wrapper.findAll('input').filter(i => i.attributes('placeholder') === '联系人姓名').at(0)
-  await emergencyName.setValue('张三')
-  const emergencyPhone = wrapper.findAll('input').filter(i => i.attributes('placeholder') === '联系人手机号').at(0)
-  await emergencyPhone.setValue('13800000000')
+  await wrapper.get('input[placeholder="联系人姓名"]').setValue('张三')
+  await wrapper.get('input[type="tel"]').setValue('13800000000')
 
   await flushPromises()
   const submitButton = wrapper.findAll('button[type="button"]').find(b => b.text().includes('确认下单'))
@@ -599,13 +588,8 @@ async function submitSlotForm(wrapper, options = {}) {
     await flushPromises()
   }
 
-  const addresses = wrapper.findAll('input.address-stub')
-  if (addresses.length > 0) await addresses.at(0).setValue('测试地址')
-
-  const emergencyName = wrapper.findAll('input').filter(i => i.attributes('placeholder') === '联系人姓名').at(0)
-  if (emergencyName.exists()) await emergencyName.setValue('张三')
-  const emergencyPhone = wrapper.findAll('input').filter(i => i.attributes('placeholder') === '联系人手机号').at(0)
-  if (emergencyPhone.exists()) await emergencyPhone.setValue('13800000000')
+  await wrapper.get('input[placeholder="联系人姓名"]').setValue('张三')
+  await wrapper.get('input[type="tel"]').setValue('13800000000')
 
   await flushPromises()
   const submitButton = wrapper.findAll('button[type="button"]').find(b => b.text().includes('确认下单'))

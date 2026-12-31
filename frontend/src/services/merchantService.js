@@ -8,41 +8,12 @@ export async function getById(id) {
   return unwrapResult(await api.getMerchant(id))
 }
 
-export async function getList() {
-  return unwrapResult(await api.getMerchants())
-}
-
 export async function getMy() {
   return unwrapResult(await api.getMyMerchant())
 }
 
-// 附近商家要传经纬度，参数由页面自己组好直接往下传
-export async function getNearby(params) {
-  return unwrapResult(await api.getNearbyMerchants(params))
-}
-
-export async function create(data) {
-  return unwrapResult(await api.createMerchant(data))
-}
-
 export async function update(id, data) {
   return unwrapResult(await api.updateMerchant(id, data))
-}
-
-export async function remove(id) {
-  return unwrapResult(await api.deleteMerchant(id))
-}
-
-export async function approve(id) {
-  return unwrapResult(await api.approveMerchant(id))
-}
-
-export async function reject(id) {
-  return unwrapResult(await api.rejectMerchant(id))
-}
-
-export async function updateStatus(id, status) {
-  return unwrapResult(await api.updateMerchantStatus(id, status))
 }
 
 export async function updateStoreMode(id, storeMode) {

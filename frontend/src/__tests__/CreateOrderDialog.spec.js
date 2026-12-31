@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   keeperCalls: [],
   detailCalls: [],
   coupons: [],
+  getAddresses: vi.fn(),
 }))
 
 const merchant = { id_wsh: 10, name_wsh: 'M1', address_wsh: '测试路1号', latitude_wsh: 31.24, longitude_wsh: 121.48 }
@@ -85,12 +86,7 @@ vi.mock('@/stores/app', () => ({
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }))
-vi.mock('@/components/common/AmapAddressPicker.vue', () => ({
-  default: { name: 'AmapAddressPicker', template: '<input class="amap-picker" />' },
-}))
-vi.mock('@/composables/useAmapLocation', () => ({
-  getCurrentAddress: vi.fn(() => Promise.resolve({ latitude_wsh: 31.23, longitude_wsh: 121.47, address_wsh: '当前位置' })),
-}))
+vi.mock('@/api/address', () => ({ getAddresses: state.getAddresses }))
 
 async function settle() {
   await flushPromises()
@@ -172,6 +168,7 @@ describe('CreateOrderDialog booking', () => {
     state.keeperCalls.length = 0
     state.detailCalls.length = 0
     state.coupons = []
+    state.getAddresses.mockResolvedValue({ code: 200, data: [] })
     vi.clearAllMocks()
   })
 
@@ -251,6 +248,10 @@ describe('CreateOrderDialog booking', () => {
   it('F-BKG-008: double submit sends one POST', async () => {
     const { createOrder } = await import('@/api/order')
     createOrder.mockReturnValue(new Promise(() => {}))
+    state.getAddresses.mockResolvedValueOnce({ code: 200, data: [
+      { is_default_wsh: 0, name_wsh: '备用', phone_wsh: '0000001' },
+      { is_default_wsh: 1, name_wsh: '默认', phone_wsh: '0000002' },
+    ] })
 
     const wrapper = await mountDialog({ visible: true, initialServiceId: '5' })
 
@@ -265,15 +266,46 @@ describe('CreateOrderDialog booking', () => {
     await pickSelectByValue(wrapper, `${dateStr(2)}T10:00:00`)
 
     const nameInput = wrapper.find('input[placeholder="联系人姓名"]')
-    const phoneInput = wrapper.find('input[placeholder="联系人手机号"]')
-    await nameInput.setValue('张三')
-    await phoneInput.setValue('13800000000')
+    const phoneInput = wrapper.find('input[type="tel"]')
+    expect(nameInput.element.value).toBe('默认')
+    expect(phoneInput.element.value).toBe('0000002')
+    await nameInput.setValue(' 本次联系人 ')
+    const savedPhone = phoneInput.element.value
+    await phoneInput.setValue('1-2-3-4-5')
+    await submitButton(wrapper).trigger('click')
+    await settle()
+    expect(createOrder).not.toHaveBeenCalled()
+    expect(state.app.addToast).toHaveBeenCalledWith(expect.stringContaining('联系电话'), 'warning')
+    await phoneInput.setValue(savedPhone)
 
     const button = submitButton(wrapper)
     await button.trigger('click')
     await button.trigger('click')
 
     expect(createOrder).toHaveBeenCalledTimes(1)
+    const payload = createOrder.mock.calls[0][0]
+    expect(payload.emergency_contact_name_wsh).toBe('本次联系人')
+    expect(payload.emergency_contact_phone_wsh).toBe('0000002')
+    expect(Object.keys(payload).filter(k => /address|latitude|longitude|location_source/.test(k))).toEqual([])
+  })
+
+  it('默认联系人加载较慢时保留手填信息，重新打开读取最新默认值', async () => {
+    let resolve
+    state.getAddresses.mockReturnValueOnce(new Promise(done => { resolve = done }))
+    const wrapper = await mountDialog({ visible: true, initialServiceId: '5' })
+    const name = wrapper.get('input[placeholder="联系人姓名"]')
+    const phone = wrapper.get('input[type="tel"]')
+    await name.setValue('手填')
+    resolve({ code: 200, data: [{ is_default_wsh: 1, name_wsh: '旧', phone_wsh: '0000001' }] })
+    await settle()
+    expect(name.element.value).toBe('手填')
+    expect(phone.element.value).toBe('')
+    await wrapper.setProps({ visible: false })
+    state.getAddresses.mockResolvedValueOnce({ code: 200, data: [{ is_default_wsh: 1, name_wsh: '新', phone_wsh: '0000002' }] })
+    await wrapper.setProps({ visible: true })
+    await settle()
+    expect(name.element.value).toBe('新')
+    expect(phone.element.value).toBe('0000002')
   })
 
   it('F-BKG-009: PRICE_CHANGED reloads product/quote and requires reconfirmation', async () => {
@@ -296,7 +328,7 @@ describe('CreateOrderDialog booking', () => {
     await pickSelectByValue(wrapper, `${dateStr(2)}T10:00:00`)
     await settle()
     await wrapper.find('input[placeholder="联系人姓名"]').setValue('张三')
-    await wrapper.find('input[placeholder="联系人手机号"]').setValue('13800000000')
+    await wrapper.find('input[type="tel"]').setValue('13800000000')
 
     await submitButton(wrapper).trigger('click')
     await settle()
@@ -345,7 +377,7 @@ describe('CreateOrderDialog booking', () => {
     expect(address.attributes('readonly')).toBeDefined()
     expect(address.element.value).toBe('测试路1号')
     // 地图选点与距离提示均已下线
-    expect(wrapper.find('.amap-picker').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'AmapAddressPicker' }).exists()).toBe(false)
     expect(wrapper.find('.delivery-distance').exists()).toBe(false)
   })
 
@@ -365,7 +397,7 @@ describe('CreateOrderDialog booking', () => {
     await pickSelectByValue(wrapper, `${dateStr(1)}T10:00:00`)
     await pickSelectByValue(wrapper, `${dateStr(2)}T10:00:00`)
     await wrapper.find('input[placeholder="联系人姓名"]').setValue('张三')
-    await wrapper.find('input[placeholder="联系人手机号"]').setValue('13800000000')
+    await wrapper.find('input[type="tel"]').setValue('13800000000')
 
     await submitButton(wrapper).trigger('click')
     await settle()

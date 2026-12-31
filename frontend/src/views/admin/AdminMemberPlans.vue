@@ -125,7 +125,7 @@
 
     <AppDialog :visible="!!pendingDelete" size="sm" title="删除会员套餐" @close="closeDelete">
       <p class="confirm-text">
-        确定删除会员套餐「{{ pendingDelete?.name_wsh }}」吗？已有会员或订单引用时后端会拒绝删除。
+        确定删除会员套餐「{{ pendingDelete?.name_wsh }}」吗？已有会员引用时后端会拒绝删除。
       </p>
       <template #footer>
         <button class="btn btn-outline" type="button" :disabled="submitting" @click="closeDelete">取消</button>
@@ -328,7 +328,7 @@ function closeDelete() {
   pendingDelete.value = null
 }
 
-// 删之前用统一确认弹窗；后端会因为有关联会员或订单拒绝删除，错误提示原样透出
+// 删之前用统一确认弹窗；后端会因为有关联会员拒绝删除，错误提示原样透出
 async function confirmDelete() {
   if (!pendingDelete.value || submitting.value) return
   submitting.value = true

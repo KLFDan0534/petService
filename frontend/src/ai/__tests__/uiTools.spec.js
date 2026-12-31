@@ -40,6 +40,7 @@ describe('通用界面原语（与业务无关）', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     delete document.elementFromPoint
   })
@@ -127,14 +128,15 @@ describe('通用界面原语（与业务无关）', () => {
   })
 
   it('ui_type 下拉框按文字或第 N 个选择，日期框支持口语换算', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(2026, 11, 31, 12))
     document.body.innerHTML = `
       <label>选项<select><option value="">请选择</option><option value="a">A</option><option value="b">B</option></select></label>
       <label>日期<input type="date"></label>`
     const tools = createUiTools(mockRouter())
     expect(await tools.execute('ui_type', { text: '选项', value: '第二个' })).toContain('选择「B」')
     expect(document.querySelector('select').value).toBe('b')
-    expect(await tools.execute('ui_type', { text: '日期', value: '明天' })).toContain('填入「2026-')
-    expect(document.querySelector('input[type=date]').value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(await tools.execute('ui_type', { text: '日期', value: '明天' })).toContain('填入「2027-01-01」')
+    expect(document.querySelector('input[type=date]').value).toBe('2027-01-01')
   })
 
   it('ui_type 拒绝点击类控件并给通用指引', async () => {

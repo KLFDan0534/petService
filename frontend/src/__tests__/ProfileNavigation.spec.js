@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('vue-router', () => ({
+  useRoute: () => ({ path: '/dashboard', meta: {} }),
   useRouter: () => ({
     push: mocks.routerPush,
     replace: mocks.routerReplace,
@@ -111,7 +112,7 @@ describe('优惠券和会员入口', () => {
       },
     })
 
-    const navigation = wrapper.get('.user-nav')
+    const navigation = wrapper.get('header')
     expect(navigation.text()).not.toContain('优惠券')
     expect(navigation.text()).not.toContain('会员')
   })
@@ -134,13 +135,10 @@ describe('优惠券和会员入口', () => {
 
     await flushPromises()
 
-    // 页面改版后：订单与收藏下沉为「我的服务」主卡，工单/投诉/浏览服务为一行的次要入口，
-    // 会员与优惠券仍在 02 会员权益区。这里按路由把四个权益入口挑出来，文案与跳转要一一对应
-    const benefitTos = ['/tickets', '/complaints', '/membership', '/coupons']
+    // 这里按路由把权益入口挑出来，文案与跳转要一一对应
+    const benefitTos = ['/membership', '/coupons']
     const benefitLinks = wrapper.findAllComponents(RouterLinkStub).filter(link => benefitTos.includes(link.props('to')))
     expect(benefitLinks.map(link => link.text())).toEqual([
-      expect.stringContaining('我的工单'),
-      expect.stringContaining('我的投诉'),
       expect.stringContaining('会员中心'),
       expect.stringContaining('我的优惠券'),
     ])
@@ -157,7 +155,7 @@ describe('优惠券和会员入口', () => {
     expect(mocks.requestGet).not.toHaveBeenCalledWith('/withdrawals/me')
   })
 
-  it('订单与收藏在个人中心有主入口（顶部导航已移除）', async () => {
+  it('个人中心提供订单、收藏、联系方式和唯一的投诉入口', async () => {
     const pinia = createAuthenticatedPinia()
     const wrapper = mount(Profile, {
       global: {
@@ -178,6 +176,12 @@ describe('优惠券和会员入口', () => {
     const links = wrapper.findAllComponents(RouterLinkStub)
     const orders = links.find(link => link.props('to') === '/orders')
     const favorites = links.find(link => link.props('to') === '/favorites')
+    const contacts = links.find(link => link.props('to') === '/contacts')
+    const support = links.filter(link => ['/tickets', '/complaints'].includes(link.props('to')))
+    expect(support.map(link => link.props('to'))).toEqual(['/tickets'])
+    expect(support[0].text()).toContain('我的投诉')
+    expect(contacts.text()).toContain('联系方式')
+    expect(links.some(link => link.props('to') === '/addresses')).toBe(false)
     expect(orders).toBeTruthy()
     expect(favorites).toBeTruthy()
     expect(orders.text()).toContain('我的订单')

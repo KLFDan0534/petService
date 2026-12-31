@@ -96,7 +96,7 @@ const todos = computed(() => {
   const refunding = Number(statusCounts.value?.refunding) || 0
   const list = [
     { label: '等着接单', count: paid, to: '/merchant/orders' },
-    { label: '退款申请', count: refunding, to: '/merchant/orders' },
+    { label: '退款申请', count: refunding, to: '/merchant/refunds' },
     { label: '照护师申请', count: pendingKeepers.value, to: '/merchant/keepers' },
     { label: '客服申请', count: pendingStaff.value, to: '/merchant/customer-service' },
   ]

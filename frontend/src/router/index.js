@@ -5,12 +5,12 @@ import { isTokenExpired } from '@/utils/jwt'
 import { captureScroll, createScrollBehavior } from '@/utils/scrollRestore'
 
 // ═══════════════ 角色分区常量（供 meta.roles 权限校验使用）═══════════════
-// 用户区角色：宠物主 / 照护师 / 商家 / 管理员
-const USER_AREA_ROLES = [ROLES.OWNER, ROLES.KEEPER, ROLES.MERCHANT, ROLES.ADMIN]
-// 账户区角色：用户区角色 + 客服（个人中心等账户设置页使用）
-const ACCOUNT_AREA_ROLES = [...USER_AREA_ROLES, ROLES.CUSTOMER_SERVICE]
-// 支持区角色：商家 / 管理员 / 客服（工单、客诉等工作台使用）
-const SUPPORT_AREA_ROLES = [ROLES.MERCHANT, ROLES.ADMIN, ROLES.CUSTOMER_SERVICE]
+// 用户区角色：宠物主 / 照护师 / 商家 / 管理员 / 客服
+const USER_AREA_ROLES = [ROLES.OWNER, ROLES.KEEPER, ROLES.MERCHANT, ROLES.ADMIN, ROLES.CUSTOMER_SERVICE]
+// 账户区角色：个人中心等账户设置页，所有角色可用
+const ACCOUNT_AREA_ROLES = [...USER_AREA_ROLES]
+// 客服台只对客服角色开放，管理员使用 /admin 监管页。
+const SUPPORT_AREA_ROLES = [ROLES.CUSTOMER_SERVICE]
 
 // ═══════════════ 静态公共路由（constantRoutes）═══════════════
 // 说明：以下路由始终注册；是否需要登录由 meta.requiresAuth 声明，
@@ -24,13 +24,14 @@ export const constantRoutes = [
     path: '/dashboard',
     name: 'Dashboard',
     component: () => import('@/views/user/Dashboard.vue'),
-    meta: { layout: 'user', requiresAuth: false },
+    meta: { layout: 'user', requiresAuth: false, bleed: true },
   },
   {
     path: '/services',
     name: 'Services',
     component: () => import('@/views/user/Services.vue'),
-    meta: { layout: 'user', requiresAuth: false },
+    // bleed：预约服务页自带横幅与容器，不套用户端内容区留白（同首页）
+    meta: { layout: 'user', requiresAuth: false, bleed: true },
   },
 
   // ── 登录 / 注册 / 找回密码 ──
@@ -100,12 +101,6 @@ export const constantRoutes = [
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
   {
-    path: '/keepers',
-    name: 'Keepers',
-    component: () => import('@/views/user/Keepers.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
-  },
-  {
     path: '/keepers/:id',
     name: 'KeeperDetail',
     component: () => import('@/views/user/KeeperDetail.vue'),
@@ -130,7 +125,8 @@ export const constantRoutes = [
     path: '/orders',
     name: 'Orders',
     component: () => import('@/views/user/Orders.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES, keepAlive: true },
+    // bleed：我的订单页自带 Container（导出稿 UserPage 结构），不套用户端内容区留白
+    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES, keepAlive: true, bleed: true },
   },
   {
     path: '/orders/:id',
@@ -170,7 +166,8 @@ export const constantRoutes = [
     path: '/keeper-workflow',
     name: 'KeeperWorkflow',
     component: () => import('@/views/user/KeeperWorkflow.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: [ROLES.KEEPER, ROLES.ADMIN] },
+    // workbench：页面自带 Linear 工作台外壳（仿管理员端），不套用户端顶栏
+    meta: { layout: 'user', workbench: true, requiresAuth: true, roles: [ROLES.KEEPER, ROLES.ADMIN] },
   },
   // ── 支付与钱包 ──
   {
@@ -242,9 +239,10 @@ export const constantRoutes = [
     component: () => import('@/views/user/Refunds.vue'),
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
+  { path: '/addresses', redirect: '/contacts' },
   {
-    path: '/addresses',
-    name: 'Addresses',
+    path: '/contacts',
+    name: 'Contacts',
     component: () => import('@/views/user/Addresses.vue'),
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
@@ -255,7 +253,7 @@ export const constantRoutes = [
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
 
-  // ── 消息通知与工单 ──
+  // ── 消息通知与投诉 ──
   {
     path: '/notifications',
     name: 'Notifications',
@@ -275,6 +273,12 @@ export const constantRoutes = [
     meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
   },
   {
+    path: '/my-reviews',
+    name: 'MyReviews',
+    component: () => import('@/views/user/MyReviews.vue'),
+    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
+  },
+  {
     path: '/tickets',
     name: 'Tickets',
     component: () => import('@/views/user/Tickets.vue'),
@@ -283,29 +287,24 @@ export const constantRoutes = [
   {
     path: '/tickets/:id',
     name: 'TicketDetail',
-    component: () => import('@/views/user/TicketDetail.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: ACCOUNT_AREA_ROLES },
+    redirect: to => ({ name: 'Tickets', query: { ...to.query, ticketId: to.params.id } }),
   },
   {
     path: '/complaints',
     name: 'Complaints',
-    component: () => import('@/views/user/Complaints.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
+    redirect: { name: 'Tickets' },
   },
   {
-    path: '/ratings',
-    name: 'Ratings',
-    component: () => import('@/views/user/Ratings.vue'),
-    meta: { layout: 'user', requiresAuth: true, roles: USER_AREA_ROLES },
+    path: '/merchant/support/:legacy(dashboard|tickets|complaints)',
+    redirect: { path: '/merchant/support/chat', query: {} },
   },
-
   // ── 异常处理 ──
   {
     path: '/anomaly',
     name: 'Anomaly',
     component: () => import('@/views/user/KeeperWorkflow.vue'),
     props: { startOnAnomaly: true },
-    meta: { layout: 'user', requiresAuth: true, roles: [ROLES.KEEPER, ROLES.ADMIN] },
+    meta: { layout: 'user', workbench: true, requiresAuth: true, roles: [ROLES.KEEPER, ROLES.ADMIN] },
   },
 
   // ── AI 能力 ──
@@ -335,7 +334,7 @@ export const constantRoutes = [
 // ── 商家端路由（商家 / 管理员可见）──
 export const merchantRoutes = [
   // 进入商家端时重定向到商家仪表盘
-  { path: '/merchant', redirect: '/merchant/dashboard' },
+  { path: '/merchant', name: 'MerchantRoot', redirect: '/merchant/dashboard', meta: { roles: [ROLES.MERCHANT, ROLES.ADMIN] } },
   {
     path: '/merchant/dashboard',
     name: 'MerchantDashboard',
@@ -373,6 +372,12 @@ export const merchantRoutes = [
     meta: { layout: 'merchant', requiresAuth: true, roles: [ROLES.MERCHANT, ROLES.ADMIN] },
   },
   {
+    path: '/merchant/refunds',
+    name: 'MerchantRefunds',
+    component: () => import('@/views/merchant/MerchantRefunds.vue'),
+    meta: { layout: 'merchant', requiresAuth: true, roles: [ROLES.MERCHANT, ROLES.ADMIN] },
+  },
+  {
     path: '/merchant/keepers',
     name: 'MerchantKeepers',
     component: () => import('@/views/merchant/MerchantKeepers.vue'),
@@ -392,26 +397,7 @@ export const merchantRoutes = [
   },
 ]
 
-// ── 商家客服支持路由（商家 / 管理员 / 客服可见，复用工单与客诉页面）──
 export const merchantSupportRoutes = [
-  {
-    path: '/merchant/support/dashboard',
-    name: 'MerchantSupportDashboard',
-    component: () => import('@/views/cs/CsWorkbench.vue'),
-    meta: { layout: 'merchant', requiresAuth: true, roles: SUPPORT_AREA_ROLES },
-  },
-  {
-    path: '/merchant/support/tickets',
-    name: 'MerchantSupportTickets',
-    component: () => import('@/views/admin/AdminTickets.vue'),
-    meta: { layout: 'merchant', requiresAuth: true, roles: SUPPORT_AREA_ROLES },
-  },
-  {
-    path: '/merchant/support/complaints',
-    name: 'MerchantSupportComplaints',
-    component: () => import('@/views/admin/AdminComplaints.vue'),
-    meta: { layout: 'merchant', requiresAuth: true, roles: SUPPORT_AREA_ROLES },
-  },
   {
     path: '/merchant/support/chat',
     name: 'MerchantSupportChat',
@@ -423,7 +409,7 @@ export const merchantSupportRoutes = [
 // ── 管理后台路由（仅管理员可见）──
 export const adminRoutes = [
   // 进入管理端时重定向到管理仪表盘
-  { path: '/admin', redirect: '/admin/dashboard' },
+  { path: '/admin', name: 'AdminRoot', redirect: '/admin/dashboard', meta: { roles: [ROLES.ADMIN] } },
   {
     path: '/admin/dashboard',
     name: 'AdminDashboard',
@@ -494,12 +480,6 @@ export const adminRoutes = [
     path: '/admin/membership-users',
     name: 'AdminMembershipUsers',
     component: () => import('@/views/admin/AdminMembershipUsers.vue'),
-    meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
-  },
-  {
-    path: '/admin/membership-orders',
-    name: 'AdminMembershipOrders',
-    component: () => import('@/views/admin/AdminMembershipOrders.vue'),
     meta: { layout: 'admin', requiresAuth: true, roles: [ROLES.ADMIN] },
   },
   {
@@ -602,49 +582,23 @@ const router = createRouter({
   scrollBehavior: createScrollBehavior(),
 })
 
-// 标记动态路由是否已注入，避免重复添加
-let dynamicRoutesLoaded = false
+const dynamicRoutes = [...merchantRoutes, ...merchantSupportRoutes, ...adminRoutes]
 
 // ═══════════════ 按用户角色注入动态路由 ═══════════════
 export function addDynamicRoutes(roles) {
-  // 已注入过则直接返回，保证幂等
-  if (dynamicRoutesLoaded) return
-  // 去掉后端角色名中的 'ROLE_' 前缀，统一成前端 ROLES 常量的形式
-  const normalizedRoles = (roles || []).map(r => r.replace('ROLE_', ''))
-  const allRoutes = []
-  // 商家 / 管理员：注入商家端路由
-  if (normalizedRoles.includes(ROLES.MERCHANT) || normalizedRoles.includes(ROLES.ADMIN)) {
-    allRoutes.push(...merchantRoutes)
+  // 使用与路由守卫相同的权限声明，角色变更时一并移除已失效的路由。
+  const normalizedRoles = new Set((roles || []).map(r => r.replace(/^ROLE_/, '')))
+  for (const route of dynamicRoutes) {
+    const allowed = route.meta.roles.some(role => normalizedRoles.has(role))
+    const registered = router.hasRoute(route.name)
+    if (allowed && !registered) router.addRoute(route)
+    if (!allowed && registered) router.removeRoute(route.name)
   }
-  // 商家 / 管理员 / 客服：注入客服支持路由
-  if (normalizedRoles.includes(ROLES.MERCHANT) || normalizedRoles.includes(ROLES.ADMIN) || normalizedRoles.includes(ROLES.CUSTOMER_SERVICE)) {
-    allRoutes.push(...merchantSupportRoutes)
-  }
-  // 管理员：注入管理后台路由
-  if (normalizedRoles.includes(ROLES.ADMIN)) {
-    allRoutes.push(...adminRoutes)
-  }
-  // 逐条注册，跳过已存在的同名路由，防止重复注册报错
-  allRoutes.forEach(route => {
-    if (route.name && !router.hasRoute(route.name)) {
-      router.addRoute(route)
-    }
-  })
-  dynamicRoutesLoaded = true
 }
 
 // ═══════════════ 退出登录时移除所有动态路由 ═══════════════
 export function resetDynamicRoutes() {
-  const allDynamic = [...merchantRoutes, ...merchantSupportRoutes, ...adminRoutes]
-  // 收集所有动态路由的 name（排除重定向等无名路由），逐个移除
-  const names = new Set(allDynamic.map(r => r.name).filter(Boolean))
-  names.forEach(name => {
-    if (router.hasRoute(name)) {
-      router.removeRoute(name)
-    }
-  })
-  // 复位标记，下次登录可重新注入
-  dynamicRoutesLoaded = false
+  addDynamicRoutes([])
 }
 
 // ═══════════════ 滚动位置记录 ═══════════════
@@ -672,8 +626,11 @@ router.beforeEach((to, from, next) => {
   if (!to.matched.length) {
     // 商家端 / 管理端路径：尝试按本地用户角色注入动态路由后重试
     if (to.path.startsWith('/merchant') || to.path.startsWith('/admin')) {
-      if (rawToken && user?.roles_wsh?.length) {
+      if (token && user?.roles_wsh?.length) {
         addDynamicRoutes(user.roles_wsh)
+        if (merchantSupportRoutes.some(route => route.path === to.path && !router.hasRoute(route.name))) {
+          return next({ path: '/403', replace: true })
+        }
         if (router.resolve(to.fullPath).matched.length) {
           // 注入后能匹配到了：用 replace 方式重新导航一次
           return next({ path: to.path, query: to.query, hash: to.hash, replace: true })

@@ -5,7 +5,9 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import App from './App.vue'
 import router, { addDynamicRoutes } from './router'
 import { useAppStore } from './stores/app'
+import './petcare/index.css'
 import './assets/css/app.css'
+import './assets/css/linear-workbench.css'
 
 const app = createApp(App)
 

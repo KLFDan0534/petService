@@ -4,6 +4,7 @@
       <button class="btn btn-secondary" type="button" :disabled="loading || refreshing" @click="loadAll(true)">
         {{ loading || refreshing ? '同步中…' : '刷新' }}
       </button>
+      <router-link to="/refunds" class="btn btn-secondary">退款</router-link>
       <router-link to="/recharge" class="btn btn-primary">去充值</router-link>
     </PageHeader>
 
@@ -61,7 +62,7 @@
           <button class="btn btn-sm btn-secondary" type="button" @click="loadTransactionsOnly">重试</button>
         </div>
         <ul class="ledger-list card">
-          <li v-for="item in transactions" :key="item.id_wsh" class="ledger-row">
+          <li v-for="item in pagedTransactions" :key="item.id_wsh" class="ledger-row">
             <div class="ledger-row__main">
               <strong>{{ typeLabel(item) }}</strong>
               <p>{{ item.description_wsh || '账户余额变动' }} · {{ formatDateTime(item.created_at_wsh) }}</p>
@@ -74,6 +75,15 @@
             </div>
           </li>
         </ul>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="交易记录分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
       </template>
     </section>
   </div>
@@ -86,9 +96,12 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { getMyWallet, getMyTransactions } from '@/api/wallet'
 import { formatDateTime, formatMoney } from '@/utils/format'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const wallet = ref({})
 const transactions = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedTransactions, setPage, setPageSize } = usePagination(transactions)
 const loading = ref(true)
 const refreshing = ref(false)
 const walletError = ref('')

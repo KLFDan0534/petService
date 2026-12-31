@@ -84,10 +84,17 @@ function submitText() {
 <style scoped>
 .voice-agent {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  /* 让出右下角回到顶部按钮的位置（48px 按钮 + 24px 边距 + 12px 间隙） */
+  right: 84px;
+  bottom: 24px;
   z-index: 9990;
   font-family: inherit;
+}
+@media (max-width: 720px) {
+  .voice-agent {
+    right: 76px;
+    bottom: 16px;
+  }
 }
 .va-fab {
   padding: 10px 16px;
@@ -103,7 +110,7 @@ function submitText() {
 .va-panel {
   display: grid;
   gap: 10px;
-  width: min(340px, calc(100vw - 40px));
+  width: min(340px, calc(100vw - 104px));
   padding: 14px;
   background: var(--color-card, #fff);
   border: 1px solid var(--color-border, #e2e8f0);

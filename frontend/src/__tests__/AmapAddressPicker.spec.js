@@ -70,6 +70,21 @@ describe('AmapAddressPicker.vue', () => {
     vi.useRealTimers()
   })
 
+  it('只有文字地址时搜索门店，不把缺省坐标当成已选定的零点', async () => {
+    const { AMap } = createFakeAmap()
+    window.AMap = AMap
+    loadAmap.mockResolvedValue(AMap)
+    const wrapper = mount(AmapAddressPicker, {
+      props: { modelValue: '测试门店', showLocateButton: false },
+      global: { stubs: { AppIcon: true, teleport: true } },
+    })
+    await wrapper.get('.picker-actions button').trigger('click')
+    await flushPromises()
+    expect(searchAmapAddress).toHaveBeenCalledWith('测试门店', expect.any(Object))
+    expect(wrapper.get('.map-actions .btn-primary').element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
   // 在地图上点一下，地址先回填到搜索框；搜索要等 500 毫秒才发，而且只发一次
   it('syncs the map search input and queues one search after manual picking', async () => {
     const { AMap, handlers } = createFakeAmap()

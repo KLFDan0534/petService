@@ -6,7 +6,7 @@
 
     <DataTable
       :columns="columns"
-      :data="templates"
+      :data="pagedTemplates"
       row-key="id_wsh"
       :loading="loading"
       :error="errorMessage"
@@ -37,6 +37,15 @@
         </div>
       </template>
     </DataTable>
+    <PaginationBar
+      :page="currentPage"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      label="优惠券列表分页"
+      @update:page="setPage"
+      @update:page-size="setPageSize"
+    />
 
     <AppDialog :visible="showCreate" size="lg" title="新建优惠券" @close="closeCreate">
       <div class="form-grid">
@@ -227,6 +236,8 @@ import {
   updateCouponTemplateStatus,
 } from '@/api/coupon'
 import { getUsers } from '@/api/admin'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const appStore = useAppStore()
 // 页面开关：列表加载、提交中、新建弹窗、发放弹窗指向哪张券
@@ -235,6 +246,7 @@ const errorMessage = ref('')
 const submitting = ref(false)
 const showCreate = ref(false)
 const templates = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedTemplates, setPage, setPageSize } = usePagination(templates)
 const grantTarget = ref(null)
 const grantMode = ref('selected')
 const grantAllConfirming = ref(false)

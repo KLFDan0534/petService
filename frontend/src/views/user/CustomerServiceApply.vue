@@ -2,7 +2,7 @@
   <div class="customer-service-apply-page page-shell section-stack">
     <PageHeader
       title="申请成为商家客服"
-      description="客服负责处理某个商家的用户工单与投诉。通过审核后，你会获得该商家的客服工作台权限。"
+      description="通过审核后，你可以代表商家回复用户消息。"
     >
       <span class="badge badge-info">
         已提交 {{ loading ? '—' : applications.length }} 份申请
@@ -72,7 +72,7 @@
               {{ errors.merchant }}
             </p>
             <p v-else id="csa-merchant-hint" class="field-hint">
-              客服权限按商家隔离，你只能处理所服务商家的工单与投诉。
+              你只能接待已通过审核的商家的用户。
             </p>
           </div>
 
@@ -162,9 +162,9 @@ import {
 const appStore = useAppStore()
 
 const steps = [
-  { label: '选择商家', detail: '客服权限按商家授予，你只会看到该商家的工单与投诉。' },
+  { label: '选择商家', detail: '选择你要提供在线咨询的商家。' },
   { label: '说明经验', detail: '写清楚你的服务经验与可投入时间，这是商家判断的主要依据。' },
-  { label: '等待审核', detail: '商家或平台管理员审核通过后，客服工作台会自动开放。' },
+  { label: '等待审核', detail: '商家或平台管理员审核通过后，即可进入客服会话。' },
 ]
 
 const merchants = ref([])

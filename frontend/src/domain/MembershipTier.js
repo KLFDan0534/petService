@@ -14,9 +14,6 @@ const DAY = 86400000
 /** 徽记尺寸：身份卡 / 套餐卡 / 行内 */
 export const EMBLEM = { hero: 56, card: 40, inline: 20 }
 
-/** 三档共用的一张噪点：内联 SVG，不走图片文件 */
-export const GRAIN_URL = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`
-
 export const TIERS = {
   1: {
     key: 'companion',
@@ -44,23 +41,6 @@ export const TIERS = {
     metal: ['#FBFCFD', '#C3CAD3', '#8D97A3'],
     facet: 'rgba(60, 70, 82, 0.22)',
     brushed: 'linear-gradient(116deg, #b2bac3, #e2e6e9 20%, #f4f5f5 32%, #c9cfd5 54%, #b4bdc6 73%, #e1e5e8 96%)',
-    light: {
-      rgb: '255, 255, 255',
-      contrast: 1,
-      field: 1.3,
-      glow: 0.55,
-      glowR: 0.72,
-      glowMid: 0.3,
-      glowEnd: 50,
-      tilt: 1.6,
-      streakFrom: 96,
-      streakTo: 134,
-      streak: 0.28,
-      band: 12,
-      rim: 0.3,
-      ambient: 0.08,
-      grain: 0.03,
-    },
   },
   2: {
     key: 'guardian',
@@ -88,23 +68,6 @@ export const TIERS = {
     metal: ['#FFF4D8', '#DDB66E', '#9C7330'],
     facet: 'rgba(110, 76, 22, 0.28)',
     brushed: 'linear-gradient(116deg, #b59a67, #e3c995 20%, #f6e7c6 33%, #dfc18b 53%, #c6a46a 74%, #f1dfb9 96%)',
-    light: {
-      rgb: '255, 236, 196',
-      contrast: 0.78,
-      field: 1.3,
-      glow: 0.55,
-      glowR: 0.72,
-      glowMid: 0.3,
-      glowEnd: 50,
-      tilt: 2.2,
-      streakFrom: 96,
-      streakTo: 134,
-      streak: 0.28,
-      band: 12,
-      rim: 0.32,
-      ambient: 0.1,
-      grain: 0.04,
-    },
   },
   3: {
     key: 'beloved',
@@ -133,23 +96,6 @@ export const TIERS = {
     metal: ['#F4FAFF', '#9FCBF0', '#3F78B3'],
     facet: 'rgba(210, 234, 255, 0.34)',
     brushed: 'linear-gradient(116deg, #172333, #304359 20%, #3e536b 31%, #203349 53%, #142438 72%, #30455a 97%)',
-    light: {
-      rgb: '200, 228, 255',
-      contrast: 0.4,
-      field: 1,
-      glow: 0.35,
-      glowR: 0.9,
-      glowMid: 0.25,
-      glowEnd: 60,
-      tilt: 2.8,
-      streakFrom: 96,
-      streakTo: 134,
-      streak: 0.3,
-      band: 18,
-      rim: 0.35,
-      ambient: 0.12,
-      grain: 0.05,
-    },
   },
 }
 
@@ -162,7 +108,6 @@ const PLAIN = {
   fallbackName: '',
   tagline: '',
   metal: ['#FBFCFD', '#D7DCE3', '#A6AEB9'],
-  light: { ...TIERS[1].light, tilt: 0 },
 }
 
 export function tierOf(level) {
@@ -200,27 +145,6 @@ export function tierVars(tier) {
     '--t-cta-ink': tier.ctaInk,
     '--t-cta-hover': tier.ctaHover,
     '--t-facet': tier.facet,
-  }
-}
-
-/** 身份卡保留跟随指针的光照，套餐卡使用独立的拉丝底色。 */
-export function lightVars(tier) {
-  const l = tier.light
-  return {
-    '--l-rgb': l.rgb,
-    '--l-a0': l.streakFrom,
-    '--l-a1': l.streakTo,
-    '--l-streak': +(l.streak * (0.6 + 0.8 * l.contrast)).toFixed(3),
-    '--l-shoulder': +(l.streak * l.contrast * 0.5).toFixed(3),
-    '--l-band': `${l.band / 2}%`,
-    '--l-glow': +Math.min(1, l.glow / 0.7).toFixed(3),
-    '--l-rim': Math.min(0.35, l.rim),
-    '--l-rest': 0.7,
-    '--l-contrast': l.contrast,
-    '--l-ellipse': `${56 * l.field}% ${72 * l.field}%`,
-    '--l-ambient': l.ambient,
-    '--l-grain': l.grain,
-    '--l-glow-image': `radial-gradient(circle var(--l-r, 240px) at var(--ms-mx, 72%) var(--ms-my, 24%), rgba(${l.rgb}, 1) 0%, rgba(${l.rgb}, ${l.glowMid}) 30%, rgba(${l.rgb}, 0) ${l.glowEnd}%)`,
   }
 }
 
@@ -277,10 +201,6 @@ export function money(value) {
 /** 日期统一写成 2026/11/19；缺失时返回「—」 */
 export function fmtDate(value) {
   return value ? String(value).slice(0, 10).replace(/-/g, '/') : '—'
-}
-
-export function fmtDateTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
 }
 
 export function planExtras(plan) {

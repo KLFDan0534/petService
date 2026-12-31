@@ -8,7 +8,7 @@
 
     <DataTable
       :columns="columns"
-      :data="merchants"
+      :data="pagedMerchants"
       row-key="id_wsh"
       :loading="loading"
       :error="errorMessage"
@@ -58,6 +58,15 @@
         </div>
       </template>
     </DataTable>
+    <PaginationBar
+      :page="currentPage"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      label="门店列表分页"
+      @update:page="setPage"
+      @update:page-size="setPageSize"
+    />
 
     <AppDialog
       :visible="!!pendingAction"
@@ -96,11 +105,14 @@ import {
   deleteMerchant as deleteMerchantApi,
 } from '@/api/merchant'
 import { MerchantStatus, enrichWithStatus } from '@/constants/statusMaps'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const appStore = useAppStore()
 const route = useRoute()
 // 商家状态就三种：待审核 / 已通过 / 已拒绝
 const merchants = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedMerchants, setPage, setPageSize } = usePagination(merchants)
 const loading = ref(false)
 const errorMessage = ref('')
 const submitting = ref(false)

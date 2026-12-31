@@ -1,6 +1,5 @@
 import { computed, nextTick, ref } from 'vue'
-import { getCsConversations } from '@/api/csWorkbench'
-import { getConversations, sendChatMessage, markConversationRead } from '@/api/chat'
+import { getMyConversations, getConversations, sendChatMessage, markConversationRead } from '@/api/chat'
 import { uploadFileToDirectory } from '@/api/file'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -8,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 // 同一联系人可以同时有普通私聊和多笔订单对话。
 export const chatKey = c => `${c.other_user_id_wsh}/${c.order_id_wsh || ''}`
 
-export function useChat() {
+export function useChat(fetchConversations = getMyConversations) {
   const app = useAppStore()
   const auth = useAuthStore()
   const conversations = ref([])
@@ -32,7 +31,7 @@ export function useChat() {
     convLoading.value = true
     convError.value = ''
     try {
-      const r = await getCsConversations()
+      const r = await fetchConversations()
       if (r.code !== 200) throw new Error(r.message || '会话加载失败')
       const list = r.data || []
       // 新接入的客服还没有第一条消息，刷新也应保留输入框。

@@ -37,7 +37,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { getCurrentAddress } from '@/composables/useAmapLocation'
+import { getCurrentAddress, isHandoverDebugSkip } from '@/composables/useAmapLocation'
 import { formatDateTime as utilFormatDateTime } from '@/utils/format'
 import { checkIn, checkOut, getCurrentAttendance, getTodayAttendance } from '@/api/attendance'
 
@@ -86,6 +86,21 @@ async function submitAttendance(action, successText) {
   if (submitting.value) return
   submitting.value = true
   try {
+    // 调试开关打开：不校验距离，无条件打卡（不取定位，坐标填 0）
+    if (await isHandoverDebugSkip()) {
+      const res = await action({
+        latitude_wsh: 0,
+        longitude_wsh: 0,
+        address_wsh: '调试模式（未定位）',
+        accuracy_wsh: null,
+        location_source_wsh: 'debug_skip',
+      })
+      if (res.code === 200) {
+        appStore.addToast(successText, 'success')
+        await loadAttendance()
+      }
+      return
+    }
     // 为什么打卡前要先拿定位？后端要靠经纬度算出离店多远，顺便记下地址
     const location = await getCurrentAddress()
     const res = await action({
@@ -124,8 +139,8 @@ function formatMeters(value) {
   gap: 10px;
   padding: 14px 16px;
   margin-bottom: 16px;
-  background: #fff;
-  border: 1px solid #dee0e3;
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
   border-radius: var(--radius-inline);
 }
 .attendance-main {
@@ -138,26 +153,26 @@ function formatMeters(value) {
   margin: 0 0 4px;
   font-size: 15px;
   font-weight: 600;
-  color: #1f2329;
+  color: var(--ref-ink);
 }
 .attendance-meta,
 .attendance-address {
   margin: 0;
   font-size: 12px;
-  color: #646a73;
+  color: var(--ref-muted);
 }
 .attendance-records {
   display: grid;
   gap: 6px;
   padding-top: 8px;
-  border-top: 1px solid #eff0f2;
+  border-top: 1px solid var(--ref-line);
 }
 .attendance-record {
   display: grid;
   grid-template-columns: 1fr 1fr 72px;
   gap: 8px;
   font-size: 12px;
-  color: #646a73;
+  color: var(--ref-muted);
 }
 @media (max-width: 640px) {
   .attendance-main {

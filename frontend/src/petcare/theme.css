@@ -1,0 +1,163 @@
+/* 全站唯一的主题：颜色、字号、间距、圆角、层级都从这里取。由各设计的 index.css 引入。 */
+
+/*
+ * 底色、文字、品牌色取自「01-品牌规范」；其余色块与插画同色。
+ *   outline 所有描边，和插画的线同色
+ *   action  只用于“预约 / 重试”；比品牌色略深，白字对比度才够
+ *   sun / blush / leaf / sky / clay  五类服务各一块颜色，上面一律用 on-tint 深字
+ */
+:root {
+  --gutter: 16px;
+}
+
+:root,
+[data-theme='light'] {
+  --page: #fbf7f0;
+  --surface: #ffffff;
+  --sunken: #f1e9db;
+  --ink: #241c14;
+  --ink-2: #55463a;
+  --ink-3: #6f5f50;
+  --line: #e9dfcd;
+  --outline: #241c14;
+  --action: #b45325;
+  --action-hover: #9a411a;
+  --danger: #a8321f;
+  --on-tint: #241c14;
+  --sun: #f6d27c;
+  --blush: #f4c6b5;
+  --leaf: #bfcea4;
+  --sky: #b8d4db;
+  --clay: #e2a27c;
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --page: #171310;
+  --surface: #201b15;
+  --sunken: #2a241d;
+  --ink: #f2ebdd;
+  --ink-2: #d8cebb;
+  --ink-3: #b6a892;
+  --line: #393129;
+  --outline: #d8cebb;
+  --action: #b45325;
+  --action-hover: #c4632a;
+  --danger: #ff9e8a;
+  --on-tint: #f2ebdd;
+  --sun: #3a3220;
+  --blush: #3a2a26;
+  --leaf: #263a2e;
+  --sky: #22363d;
+  --clay: #3d2e24;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-danger: var(--danger);
+  --color-on-tint: var(--on-tint);
+  --color-sun: var(--sun);
+  --color-blush: var(--blush);
+  --color-leaf: var(--leaf);
+  --color-sky: var(--sky);
+  --color-clay: var(--clay);
+
+  /* 页面左右边距：手机 16，平板起 32 */
+  --spacing-gutter: var(--gutter);
+  /* 浮起来的东西（菜单、弹窗、提示）下沿加厚，不用模糊阴影 */
+  --shadow-float: 0 4px 0 var(--outline);
+}
+
+@theme {
+  --color-on-action: #ffffff;
+
+  --font-sans: Nunito, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-cute: 'ZCOOL KuaiLe', 'Noto Sans SC', 'PingFang SC', sans-serif;
+
+  --text-note: 13px;
+  --text-note--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-item: 17px;
+  --text-item--line-height: 26px;
+  --text-price: 24px;
+  --text-price--line-height: 28px;
+  --text-section: 24px;
+  --text-section--line-height: 32px;
+  --text-title: 36px;
+  --text-title--line-height: 46px;
+
+  /* 控件高度：小 36，常规 44，主操作 52 */
+  --spacing-control-sm: 36px;
+  --spacing-control: 44px;
+  --spacing-control-lg: 52px;
+  /* 段落之间的大间隔 */
+  --spacing-section: 56px;
+  /* 内容最宽 */
+  --container-page: 1240px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+/* 层级从低到高；弹窗用原生 dialog，永远在最上面 */
+@utility z-sticky {
+  z-index: 10;
+}
+@utility z-menu {
+  z-index: 20;
+}
+@utility z-notice {
+  z-index: 30;
+}
+
+/* 四角不一样圆，像手画的框 */
+@utility wobble {
+  border-radius: 22px 30px 20px 32px / 30px 20px 32px 22px;
+}
+@utility wobble-sm {
+  border-radius: 12px 17px 11px 18px / 17px 11px 18px 12px;
+}
+
+@layer base {
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--action);
+    outline-offset: 2px;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+/* 加载时小爪印一步一步走过去 */
+@keyframes paw-step {
+  0%, 60%, 100% { opacity: 0.2; }
+  20% { opacity: 1; }
+}
+.paw-step {
+  animation: paw-step 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paw-step { animation: none; }
+}

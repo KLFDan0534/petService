@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { routeLocationKey } from 'vue-router'
+import AdminTickets from '@/views/admin/AdminTickets.vue'
 import AdminDashboard from '@/views/admin/AdminDashboard.vue'
 import AdminUsers from '@/views/admin/AdminUsers.vue'
 import AdminMerchants from '@/views/admin/AdminMerchants.vue'
@@ -13,6 +15,8 @@ import { useAppStore } from '@/stores/app'
  * 覆盖分页与筛选回第一页、提交防重复、确认弹窗、失败状态与重试。
  */
 const mocks = vi.hoisted(() => ({
+  getTickets: vi.fn(),
+  getTicketMessages: vi.fn(),
   getAdminStatistics: vi.fn(),
   getUsers: vi.fn(),
   updateUserStatus: vi.fn(),
@@ -37,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   updateMemberPlanStatus: vi.fn(),
 }))
 
+vi.mock('@/api/ticket', () => ({ getTickets: mocks.getTickets, getTicketMessages: mocks.getTicketMessages }))
 vi.mock('@/api/statistics', () => ({ getAdminStatistics: mocks.getAdminStatistics }))
 vi.mock('@/api/admin', () => ({ getUsers: mocks.getUsers, updateUserStatus: mocks.updateUserStatus }))
 vi.mock('@/api/merchant', () => ({
@@ -94,6 +99,27 @@ const ORDER = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+})
+
+describe('AdminTickets', () => {
+  it('历史工单只读，保留原文、处理结果和留言', async () => {
+    const row = { id_wsh: 7, user_id_wsh: 6, title_wsh: '历史咨询', content_wsh: '原始问题', result_wsh: '处理结论', status_wsh: 'pending' }
+    mocks.getTickets.mockResolvedValue({ code: 200, data: { list: [row], total: 1 } })
+    mocks.getTicketMessages.mockResolvedValue({ code: 200, data: [{ id_wsh: 1, user_id_wsh: 6, content_wsh: '补充说明', file_url_wsh: '/minio/archive.jpg' }] })
+    const wrapper = mount(AdminTickets, { global: { plugins: [createPinia()], provide: { [routeLocationKey]: { query: {} } } } })
+    await flushPromises()
+    expect(wrapper.findAll('tbody button').map(b => b.text())).toEqual(['查看详情'])
+    await wrapper.get('tbody button').trigger('click')
+    await flushPromises()
+    expect(mocks.getTicketMessages).toHaveBeenCalledWith(7)
+    const detail = wrapper.get('[role="dialog"]')
+    expect(detail.text()).toContain('原始问题')
+    expect(detail.text()).toContain('处理结论')
+    expect(detail.text()).toContain('补充说明')
+    expect(detail.get('a').attributes('href')).toBe('/minio/archive.jpg')
+    expect(detail.find('textarea').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })
 
 describe('AdminDashboard', () => {
@@ -316,7 +342,7 @@ describe('AdminMemberPlans', () => {
     expect(wrapper.text()).toContain('GOLD_MONTH')
 
     await buttonByText(wrapper, 'tbody button', '删除').trigger('click')
-    expect(wrapper.text()).toContain('已有会员或订单引用时后端会拒绝删除')
+    expect(wrapper.text()).toContain('已有会员引用时后端会拒绝删除')
     await buttonByText(wrapper, '.app-dialog__footer button', '确认删除').trigger('click')
     await flushPromises()
     expect(mocks.deleteMemberPlan).toHaveBeenCalledWith(3)

@@ -1,12 +1,5 @@
 <template>
   <div class="page-shell order-detail">
-    <ReviewDialog
-      v-if="reviewOpen && order"
-      :order="order"
-      @close="reviewOpen = false"
-      @reviewed="refreshOrder"
-    />
-
     <div v-if="loading" class="order-state card" aria-busy="true">
       <LoadingSpinner text="正在加载订单…" />
     </div>
@@ -21,33 +14,40 @@
     </EmptyState>
 
     <template v-else>
-      <PageHeader
-        :title="order.service_name_wsh || '寄养订单'"
-        :description="order.merchant_name_wsh ? `由 ${order.merchant_name_wsh} 承接` : '查看订单状态、照护记录与费用。'"
-      >
-        <router-link to="/orders" class="btn btn-outline">返回订单</router-link>
-        <span class="badge" :class="statusToneClass(meta.tone)">{{ meta.label }}</span>
-      </PageHeader>
+      <section class="card order-hero" aria-label="订单摘要">
+        <div class="order-hero__top">
+          <div class="order-hero__title">
+            <span class="order-hero__eyebrow">订单详情</span>
+            <div class="order-hero__heading">
+              <h1>{{ order.service_name_wsh || '寄养订单' }}</h1>
+              <span class="badge" :class="statusToneClass(meta.tone)">{{ meta.label }}</span>
+            </div>
+            <p>{{ order.merchant_name_wsh ? `由 ${order.merchant_name_wsh} 承接` : '查看订单状态、照护记录与费用。' }}</p>
+          </div>
+          <router-link to="/orders" class="btn btn-outline order-hero__back">返回订单</router-link>
+        </div>
 
-      <section class="card order-summary" aria-label="订单摘要">
-        <dl class="order-facts">
-          <div class="order-fact">
-            <dt>实付金额</dt>
-            <dd class="order-fact__amount">¥{{ formatMoney(finalAmount) }}</dd>
+        <div class="order-hero__main">
+          <div class="order-hero__amount">
+            <span>实付金额</span>
+            <strong>¥{{ formatMoney(finalAmount) }}</strong>
+            <p>服务周期 {{ [order.start_date_wsh, order.end_date_wsh].filter(Boolean).join(' → ') || '—' }}</p>
           </div>
-          <div class="order-fact">
-            <dt>宠物</dt>
-            <dd>{{ order.pet_name_wsh || '—' }}</dd>
-          </div>
-          <div class="order-fact">
-            <dt>照护师</dt>
-            <dd>{{ order.keeper_name_wsh || '待分配' }}</dd>
-          </div>
-          <div class="order-fact">
-            <dt>服务周期</dt>
-            <dd>{{ [order.start_date_wsh, order.end_date_wsh].filter(Boolean).join(' → ') || '—' }}</dd>
-          </div>
-        </dl>
+          <dl class="order-hero__facts">
+            <div>
+              <dt>宠物</dt>
+              <dd>{{ order.pet_name_wsh || '—' }}</dd>
+            </div>
+            <div>
+              <dt>照护师</dt>
+              <dd>{{ order.keeper_name_wsh || '待分配' }}</dd>
+            </div>
+            <div>
+              <dt>门店</dt>
+              <dd>{{ order.merchant_name_wsh || '—' }}</dd>
+            </div>
+          </dl>
+        </div>
 
         <div class="order-reference">
           <span>订单号 <strong>{{ order.order_no_wsh || '—' }}</strong></span>
@@ -178,7 +178,7 @@
                     </div>
                     <div>
                       <dt>门店地址</dt>
-                      <dd>{{ order.merchant_address_wsh || order.delivery_address_wsh || '—' }}</dd>
+                      <dd>{{ order.merchant_address_wsh || '—' }}</dd>
                     </div>
                   </dl>
                 </div>
@@ -201,20 +201,12 @@
                 </div>
                 <dl class="detail-list order-card-body">
                   <div>
-                    <dt>紧急联系人</dt>
-                    <dd>
-                      <template v-if="order.emergency_contact_name_wsh">
-                        {{ order.emergency_contact_name_wsh }}
-                        <template v-if="order.emergency_contact_phone_wsh">
-                          · {{ order.emergency_contact_phone_wsh }}
-                        </template>
-                      </template>
-                      <template v-else>未填写</template>
-                    </dd>
+                    <dt>联系人</dt>
+                    <dd>{{ order.emergency_contact_name_wsh || '未填写' }}</dd>
                   </div>
                   <div>
-                    <dt>服务反馈</dt>
-                    <dd>{{ order.has_feedback_wsh ? '已评价' : '未评价' }}</dd>
+                    <dt>联系电话</dt>
+                    <dd>{{ order.emergency_contact_phone_wsh || '未填写' }}</dd>
                   </div>
                 </dl>
                 <figure v-if="order.start_photo_wsh" class="order-inline-photo">
@@ -269,7 +261,7 @@
               服务进行中。接走宠物时由照护师输入接走码。
             </p>
 
-            <div class="order-actions">
+            <div class="order-actions order-actions--primary">
               <template v-if="order.status_wsh === 'pending'">
                 <router-link
                   class="btn btn-primary"
@@ -287,7 +279,7 @@
                 </button>
               </template>
               <button
-                v-else-if="['confirmed', 'paid'].includes(order.status_wsh)"
+                v-else-if="['confirmed', 'paid', 'received', 'in_progress'].includes(order.status_wsh)"
                 class="btn btn-danger"
                 type="button"
                 :disabled="busy === 'refund'"
@@ -295,18 +287,12 @@
               >
                 申请退款
               </button>
-              <button
-                v-else-if="order.status_wsh === 'completed' && !order.has_feedback_wsh"
-                type="button"
-                class="btn btn-primary"
-                @click="reviewOpen = true"
-              >
-                去评价
-              </button>
+            </div>
 
+            <nav class="order-secondary-links" aria-label="其他操作">
               <button
-                class="btn btn-outline"
                 type="button"
+                class="order-link-btn"
                 :disabled="refreshing"
                 @click="refreshOrder"
               >
@@ -315,14 +301,35 @@
               <router-link
                 v-if="order.keeper_id_wsh && order.owner_id_wsh === auth.user?.id_wsh"
                 :to="{ path: '/chat', query: { orderId, name: order.keeper_name_wsh } }"
-                class="btn btn-outline"
+                class="order-link-btn"
               >
                 联系照护师
               </router-link>
-              <router-link to="/chat" class="btn btn-outline">联系客服</router-link>
-              <router-link to="/ai" class="btn btn-outline">照护助手</router-link>
-              <button class="btn btn-outline" type="button" @click="openComplaint">发起投诉</button>
-            </div>
+              <button
+                v-if="order.merchant_id_wsh && order.owner_id_wsh === auth.user?.id_wsh"
+                type="button"
+                class="order-link-btn"
+                :disabled="contactingCs"
+                @click="contactMerchantService(order.merchant_id_wsh, order.id_wsh)"
+              >
+                {{ contactingCs ? '正在接入…' : '联系商家客服' }}
+              </button>
+              <router-link to="/ai" class="order-link-btn">照护助手</router-link>
+              <button
+                v-if="order.owner_id_wsh === auth.user?.id_wsh"
+                type="button"
+                class="order-link-btn"
+                @click="router.push({ name: 'Tickets', query: { orderId: order.id_wsh } })"
+              >发起投诉</button>
+              <button
+                v-if="order.status_wsh === 'completed' && order.owner_id_wsh === auth.user?.id_wsh && !alreadyRated"
+                type="button"
+                class="order-link-btn"
+                @click="openRate"
+              >
+                评价服务
+              </button>
+            </nav>
           </section>
 
           <section class="card order-money-card">
@@ -409,12 +416,17 @@
           v-model="refundDetail"
           rows="3"
           maxlength="200"
-          :placeholder="refundReason === 'other' ? '请具体说明退款原因，至少 5 个字' : '可补充说明，帮助商家更快审核'"
+          :placeholder="refundReason === 'other' ? '请具体说明退款原因，至少 5 个字' : '可补充说明，帮助审核处理'"
         />
         <p class="refund-count">{{ refundDetail.length }}/200</p>
       </div>
 
-      <p class="refund-tip">提交后订单进入「退款中」，由商家审核，期间不能重复申请；若被驳回，订单会恢复到当前状态。</p>
+      <p v-if="refundNeedsAudit" class="refund-tip">
+        宠物已送达门店或服务中，提交后订单进入「退款中」，由平台管理员审核；商家可查看退款原因并提交申诉理由，管理员通过后立即退款。审核期间不能重复申请，若被驳回订单会恢复到当前状态。
+      </p>
+      <p v-else class="refund-tip">
+        当前订单尚未送达门店，提交后立即原路退回账户余额，无需人工审核。
+      </p>
 
       <template #footer>
         <button class="btn btn-outline" type="button" :disabled="busy === 'refund'" @click="closeRefund">再想想</button>
@@ -424,7 +436,53 @@
           :disabled="busy === 'refund' || !canSubmitRefund"
           @click="doRefund"
         >
-          {{ busy === 'refund' ? '提交中…' : '提交退款申请' }}
+          {{ busy === 'refund' ? '提交中…' : (refundNeedsAudit ? '提交退款申请' : '确认退款') }}
+        </button>
+      </template>
+    </AppDialog>
+
+    <AppDialog
+      :visible="rateOpen"
+      title="评价服务"
+      description="评价针对本次服务，商家评分由旗下服务的评价汇总计算。"
+      @close="rateOpen = false"
+    >
+      <div class="form-group">
+        <span class="rate-label">评分</span>
+        <div class="rate-stars" role="radiogroup" aria-label="评分">
+          <button
+            v-for="n in 5"
+            :key="n"
+            type="button"
+            role="radio"
+            :aria-checked="rateScore === n"
+            :aria-label="`${n} 星`"
+            :class="{ 'is-active': n <= rateScore }"
+            @click="rateScore = n"
+          >
+            ★
+          </button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="order-rate-content">评价内容 <span>选填</span></label>
+        <textarea
+          id="order-rate-content"
+          v-model="rateContent"
+          rows="4"
+          maxlength="500"
+          placeholder="说说这次服务体验，帮助其他宠物主做选择"
+        />
+      </div>
+      <template #footer>
+        <button class="btn btn-outline" type="button" :disabled="busy === 'rate'" @click="rateOpen = false">取消</button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          :disabled="busy === 'rate' || !rateScore"
+          @click="doRate"
+        >
+          {{ busy === 'rate' ? '提交中…' : '提交评价' }}
         </button>
       </template>
     </AppDialog>
@@ -438,20 +496,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useOrderDetailStore } from '@/stores/orderDetail'
+import { useMerchantCs } from '@/composables/useMerchantCs'
 import { createRefund } from '@/api/refund'
-import ReviewDialog from '@/components/order/ReviewDialog.vue'
+import { createServiceComment, isServiceCommentRated } from '@/api/service'
 import CareTimeline from '@/components/order/CareTimeline.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
-import PageHeader from '@/components/common/PageHeader.vue'
 import { billingText } from '@/domain/BookingUnit'
 import { PAYMENT_TIMEOUT_REFRESH_INTERVAL_MS, isPaymentTimeoutExpired } from '@/utils/orderPaymentTimeout'
 import { formatMoney } from '@/utils/format'
 
 /**
- * 退款原因：这是商家唯一可依据的判断材料，所以必须由用户选，不能由前端写死。
+ * 退款原因：这是商家与平台审核退款的主要判断材料，所以必须由用户选，不能由前端写死。
  * 选项按「最常见 → 最少见」排列，最后一档要求补充说明。
  */
 const REFUND_REASONS = [
@@ -469,11 +527,14 @@ const appStore = useAppStore()
 const store = useOrderDetailStore()
 
 const orderId = ref(Number(route.params.id))
-const reviewOpen = ref(false)
 const cancelOpen = ref(false)
 const refundOpen = ref(false)
 const refundReason = ref('')
 const refundDetail = ref('')
+const rateOpen = ref(false)
+const rateScore = ref(0)
+const rateContent = ref('')
+const alreadyRated = ref(false)
 const copied = ref(false)
 const busy = ref('')
 const refreshing = ref(false)
@@ -481,6 +542,7 @@ let timeoutTimer = null
 let nextRefreshAt = 0
 
 const order = computed(() => store.order)
+const { contacting: contactingCs, contactMerchantService } = useMerchantCs()
 const loading = computed(() => store.loading && !order.value)
 const error = computed(() => store.error)
 
@@ -558,9 +620,22 @@ watch(() => route.params.id, (nextId) => {
 })
 
 async function init() {
-  reviewOpen.value = false
   store.$reset()
   await store.fetchOrderDetail(orderId.value)
+  await loadRated()
+}
+
+// 该订单是否已评价：一次 COUNT 查询（走唯一索引），已评价就不再显示评价按钮
+async function loadRated() {
+  const o = order.value
+  alreadyRated.value = false
+  if (!o || o.status_wsh !== 'completed' || !o.service_id_wsh) return
+  try {
+    const res = await isServiceCommentRated(o.service_id_wsh, o.id_wsh)
+    alreadyRated.value = res?.data === true
+  } catch {
+    alreadyRated.value = false
+  }
 }
 
 /* 交互 */
@@ -616,6 +691,9 @@ const canSubmitRefund = computed(() => {
   return true
 })
 
+/** 已接收/服务中：宠物已交接，退款需平台管理员审核；未交接订单直接退款。 */
+const refundNeedsAudit = computed(() => ['received', 'in_progress'].includes(order.value?.status_wsh))
+
 /** 拼成商家能直接读的一句话：原因 +（补充说明） */
 function buildRefundReason() {
   const label = REFUND_REASONS.find(item => item.value === refundReason.value)?.label || '其他原因'
@@ -649,7 +727,11 @@ async function doRefund() {
     // 原因由用户填写，不再用「用户主动申请退款」这类空话占位
     const res = await createRefund({ order_id_wsh: orderId.value, reason_wsh: buildRefundReason() })
     if (res?.code !== 200) throw new Error(res?.message || '退款申请提交失败')
-    appStore.addToast('退款申请已提交，等待商家审核', 'success')
+    const refundedDirectly = res?.data?.status_wsh === 'completed'
+    appStore.addToast(
+      refundedDirectly ? '退款已到账，金额已退回账户余额' : '退款申请已提交，等待平台管理员审核',
+      'success',
+    )
     refundOpen.value = false
     refundReason.value = ''
     refundDetail.value = ''
@@ -661,14 +743,30 @@ async function doRefund() {
   }
 }
 
-function openComplaint() {
-  const o = order.value
-  if (!o) return
-  const targetType = o.keeper_id_wsh ? 'keeper' : 'merchant'
-  router.push({
-    name: 'Complaints',
-    query: { orderId: o.id_wsh, orderNo: o.order_no_wsh || '', targetType, targetId: o.keeper_id_wsh || o.merchant_id_wsh || '' },
-  })
+function openRate() {
+  rateScore.value = 0
+  rateContent.value = ''
+  rateOpen.value = true
+}
+
+async function doRate() {
+  if (busy.value === 'rate' || !rateScore.value) return
+  busy.value = 'rate'
+  try {
+    const res = await createServiceComment(order.value.service_id_wsh, {
+      order_id_wsh: order.value.id_wsh,
+      score_wsh: rateScore.value,
+      content_wsh: rateContent.value.trim(),
+    })
+    if (res?.code !== 200) throw new Error(res?.message || '评价提交失败')
+    appStore.addToast('评价已提交', 'success')
+    rateOpen.value = false
+    alreadyRated.value = true
+  } catch (error) {
+    appStore.addToast(error?.response?.data?.message || error?.message || '评价提交失败', 'error')
+  } finally {
+    busy.value = ''
+  }
 }
 
 /* 工具 */
@@ -691,8 +789,111 @@ function dateTime(value) {
   place-items: center;
 }
 
-.order-summary {
+/* 顶部重点区：状态 + 服务名 + 实付金额，先回答「这是哪一单、花了多少、现在怎样」 */
+.order-hero {
   padding: var(--space-6);
+  background: linear-gradient(180deg, var(--ref-cream) 0%, var(--ref-surface) 68%);
+}
+
+.order-hero__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.order-hero__eyebrow {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.order-hero__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.order-hero__heading h1 {
+  color: var(--ref-ink);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.02em;
+}
+
+.order-hero__title p {
+  margin-top: var(--space-2);
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
+}
+
+.order-hero__back {
+  flex: 0 0 auto;
+}
+
+.order-hero__main {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 1.6fr);
+  gap: var(--space-5);
+  align-items: center;
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: var(--radius-card);
+}
+
+.order-hero__amount {
+  padding-right: var(--space-5);
+  border-right: 1px solid var(--ref-line);
+}
+
+.order-hero__amount > span {
+  display: block;
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.order-hero__amount strong {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ref-brand-deep);
+  font-size: calc(var(--text-xl) * 1.5);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.order-hero__amount p {
+  margin-top: var(--space-2);
+  color: var(--ref-ink-soft);
+  font-size: var(--text-xs);
+}
+
+.order-hero__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.order-hero__facts dt {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.order-hero__facts dd {
+  margin-top: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .order-facts {
@@ -1052,13 +1253,37 @@ function dateTime(value) {
   line-height: var(--leading-relaxed);
 }
 
-.order-actions {
-  display: grid;
-  gap: var(--space-2);
+.order-actions--primary .btn {
+  width: 100%;
 }
 
-.order-actions .btn {
-  width: 100%;
+.order-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ref-line);
+}
+
+.order-link-btn {
+  padding: 0;
+  color: var(--ref-muted);
+  background: transparent;
+  border: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 2;
+}
+
+.order-link-btn:hover:not(:disabled) {
+  color: var(--ref-brand-deep);
+  text-decoration: underline;
+}
+
+.order-link-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .money-list {
@@ -1216,10 +1441,50 @@ function dateTime(value) {
 }
 
 @media (max-width: 720px) {
+  .order-hero__main {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .order-hero__amount {
+    padding-right: 0;
+    padding-bottom: var(--space-4);
+    border-right: 0;
+    border-bottom: 1px solid var(--ref-line);
+  }
+
+  .order-hero__facts,
   .order-facts,
   .order-codes,
   .order-two-col {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.rate-label {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--ref-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.rate-stars {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.rate-stars button {
+  padding: 0 var(--space-1);
+  color: var(--ref-line);
+  background: transparent;
+  border: 0;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rate-stars button.is-active {
+  color: var(--ref-brand);
 }
 </style>

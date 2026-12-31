@@ -8,7 +8,7 @@
       { key: 'summary_wsh', label: '说明' },
       { key: 'status_wsh', label: '状态' },
       { key: 'created_at_wsh', label: '提交时间' },
-    ]" :data="list">
+    ]" :data="pagedList">
       <template #default="{ row }">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
           <template v-if="row.file_url_wsh">
@@ -19,6 +19,15 @@
         </div>
       </template>
     </DataTable>
+    <PaginationBar
+      :page="currentPage"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      label="资质列表分页"
+      @update:page="setPage"
+      @update:page-size="setPageSize"
+    />
     <div v-if="!list.length" style="text-align:center;padding:40px;color:var(--color-muted-foreground)">暂无待审核资质</div>
     <Teleport to="body">
       <AppDialog
@@ -46,9 +55,12 @@ import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { getPendingQualifications, approveQualification, rejectQualification } from '@/api/qualification'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const appStore = useAppStore()
 const list = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedList, setPage, setPageSize } = usePagination(list)
 const showRejectDialog = ref(false)
 const rejectTarget = ref(null)
 const rejectRemark = ref('')

@@ -48,14 +48,25 @@
           >
         </div>
         <div class="form-group">
-          <label for="merchant-address">地址</label>
-          <textarea
-            id="merchant-address"
-            v-model.trim="form.address_wsh"
-            rows="3"
-            required
-            placeholder="写到门牌号，方便主人送宠物过来"
+          <label for="merchant-address">门店地址</label>
+          <AmapAddressPicker
+            input-id="merchant-address"
+            v-model="form.address_wsh"
+            v-model:latitude="form.latitude_wsh"
+            v-model:longitude="form.longitude_wsh"
+            placeholder="搜索门店或在地图上选址"
           />
+          <p class="location-help">主人在这里送宠和接回。选址会自动填入坐标，也可手动填写。</p>
+          <div class="coordinates">
+            <div>
+              <label for="merchant-longitude">经度</label>
+              <input id="merchant-longitude" v-model.number="form.longitude_wsh" type="number" min="-180" max="180" step="any">
+            </div>
+            <div>
+              <label for="merchant-latitude">纬度</label>
+              <input id="merchant-latitude" v-model.number="form.latitude_wsh" type="number" min="-90" max="90" step="any">
+            </div>
+          </div>
         </div>
         <div class="form-group">
           <label for="merchant-description">门店介绍<span class="optional">选填</span></label>
@@ -93,10 +104,6 @@
           <dd><span :class="['badge', storeStatusBadge]">{{ storeStatusLabel }}</span></dd>
         </div>
         <div class="info-row">
-          <dt>评分</dt>
-          <dd>{{ merchant.rating_wsh ?? '-' }}</dd>
-        </div>
-        <div class="info-row">
           <dt>门店编号</dt>
           <dd>{{ merchant.id_wsh }}</dd>
         </div>
@@ -115,6 +122,8 @@ import { useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import AmapAddressPicker from '@/components/common/AmapAddressPicker.vue'
+import { isValidCoordinate } from '@/utils/geo'
 import { getMy, update as updateMerchant } from '@/services/merchantService'
 import { createMerchant } from '@/api/merchant'
 import { MerchantStatus, MerchantStoreMode, MerchantStoreStatus, getStatusLabel, getStatusBadge } from '@/constants/statusMaps'
@@ -135,6 +144,8 @@ const form = reactive({
   name_wsh: '',
   phone_wsh: '',
   address_wsh: '',
+  latitude_wsh: null,
+  longitude_wsh: null,
   description_wsh: '',
 })
 
@@ -149,6 +160,8 @@ function fillForm(source) {
   form.name_wsh = source?.name_wsh || ''
   form.phone_wsh = source?.phone_wsh || ''
   form.address_wsh = source?.address_wsh || ''
+  form.latitude_wsh = source?.latitude_wsh ?? null
+  form.longitude_wsh = source?.longitude_wsh ?? null
   form.description_wsh = source?.description_wsh || ''
 }
 
@@ -176,8 +189,12 @@ async function loadProfile() {
 
 async function submit() {
   if (saving.value) return
-  if (!form.name_wsh || !form.phone_wsh || !form.address_wsh) {
+  if (!form.name_wsh || !form.phone_wsh || !form.address_wsh.trim()) {
     formError.value = '店名、联系电话和地址都需要填写。'
+    return
+  }
+  if (!isValidCoordinate(form.latitude_wsh, form.longitude_wsh)) {
+    formError.value = '请重新选择门店位置，或填写有效的经纬度。'
     return
   }
   formError.value = ''
@@ -186,7 +203,9 @@ async function submit() {
     const payload = {
       name_wsh: form.name_wsh,
       phone_wsh: form.phone_wsh,
-      address_wsh: form.address_wsh,
+      address_wsh: form.address_wsh.trim(),
+      latitude_wsh: Number(form.latitude_wsh),
+      longitude_wsh: Number(form.longitude_wsh),
       description_wsh: form.description_wsh,
     }
     if (merchant.value?.id_wsh) {
@@ -231,7 +250,20 @@ onMounted(loadProfile)
 }
 
 .profile-form {
+  min-width: 0;
   max-width: 560px;
+}
+
+.coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.location-help {
+  margin: var(--space-2) 0;
+  color: var(--ref-ink-soft);
+  font-size: var(--text-note);
 }
 
 .form-group {

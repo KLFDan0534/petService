@@ -28,7 +28,7 @@ import { useAppStore } from '@/stores/app'
 import DataTable from '@/components/common/DataTable.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { getReviews, approveReview, rejectReview } from '@/api/rating'
+import { getReviews, approveReview, rejectReview } from '@/api/review'
 import { ReviewStatus, enrichWithStatus } from '@/constants/statusMaps'
 
 

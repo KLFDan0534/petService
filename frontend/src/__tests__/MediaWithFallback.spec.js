@@ -36,4 +36,18 @@ describe('MediaWithFallback.vue', () => {
     await wrapper.setProps({ src: '/images/second.jpg' })
     expect(wrapper.get('img').attributes('src')).toBe('/images/second.jpg')
   })
+
+  it('优先显示用户照片，缺失或加载失败时只试一次备用图', async () => {
+    const wrapper = mountMedia({ fallbackSrc: '/photos/dog.jpg' })
+    expect(wrapper.get('img').attributes('src')).toBe('/photos/dog.jpg')
+    await wrapper.setProps({ src: '/minio/pet.jpg' })
+    expect(wrapper.get('img').attributes('src')).toBe('/minio/pet.jpg')
+    await wrapper.get('img').trigger('error')
+    expect(wrapper.get('img').attributes('src')).toBe('/photos/dog.jpg')
+    await wrapper.get('img').trigger('error')
+    expect(wrapper.find('img').exists()).toBe(false)
+    await wrapper.setProps({ src: '/photos/dog.jpg' })
+    await wrapper.get('img').trigger('error')
+    expect(wrapper.find('img').exists()).toBe(false)
+  })
 })

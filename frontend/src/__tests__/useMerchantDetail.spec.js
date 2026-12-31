@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mockMerchant, mockServices, mockBusinessHours, mockRatings } from '@/services/__tests__/mockData'
+import { mockMerchant, mockServices, mockBusinessHours } from '@/services/__tests__/mockData'
 
 vi.mock('@/domain/MerchantDomain', () => ({
   getFullProfile: vi.fn(),
-  toggleFavorite: vi.fn(),
 }))
 
 vi.mock('@/constants/statusMaps', () => ({
@@ -34,9 +33,8 @@ describe('useMerchantDetail', () => {
       merchant: mockMerchant,
       services: mockServices,
       hours: mockBusinessHours,
-      ratings: mockRatings,
       dayLabels: {},
-      stats: { avgScore: '4.5', serviceCount: 2, ratingCount: 2 },
+      stats: { serviceCount: 2 },
       qualifications: [],
     })
 
@@ -53,7 +51,6 @@ describe('useMerchantDetail', () => {
     expect(composable.data.value).not.toBe(null)
     expect(composable.merchant.value.name_wsh).toBe('PetCare宠物生活馆')
     expect(composable.services.value.length).toBe(2)
-    expect(composable.avgScore.value).toBe('4.5')
   })
 
   // 出错时要把数据清干净，不然页面上会残留上一家商家的信息，看着像加载成功了
@@ -73,8 +70,8 @@ describe('useMerchantDetail', () => {
     MerchantDomain.getFullProfile
       .mockRejectedValueOnce(new Error('第一次失败'))
       .mockResolvedValueOnce({
-        merchant: mockMerchant, services: [], hours: [], ratings: [],
-        dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+        merchant: mockMerchant, services: [], hours: [],
+        dayLabels: {}, stats: { serviceCount: 0 }, qualifications: [],
       })
 
     const composable = useMerchantDetail(1)
@@ -105,8 +102,8 @@ describe('useMerchantDetail', () => {
       .mockReturnValueOnce(first)
       .mockResolvedValueOnce({
         merchant: { ...mockMerchant, id_wsh: 2, name_wsh: '第二家店' },
-        services: [], hours: [], ratings: [],
-        dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+        services: [], hours: [],
+        dayLabels: {}, stats: { serviceCount: 0 }, qualifications: [],
       })
 
     const composable = useMerchantDetail(1)
@@ -114,8 +111,8 @@ describe('useMerchantDetail', () => {
     await composable.load()
     resolveFirst({
       merchant: mockMerchant,
-      services: [], hours: [], ratings: [],
-      dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+      services: [], hours: [],
+      dayLabels: {}, stats: { serviceCount: 0 }, qualifications: [],
     })
     await oldLoad
 
@@ -133,8 +130,8 @@ describe('useMerchantDetail', () => {
   // 状态文案和颜色都是拿状态码去状态表里查出来的，文件顶部那张表已经换成了固定的那一份
   it('computed statusLabel reflects merchant status', async () => {
     MerchantDomain.getFullProfile.mockResolvedValue({
-      merchant: mockMerchant, services: [], hours: [], ratings: [],
-      dayLabels: {}, stats: { avgScore: '-', serviceCount: 0, ratingCount: 0 }, qualifications: [],
+      merchant: mockMerchant, services: [], hours: [],
+      dayLabels: {}, stats: { serviceCount: 0 }, qualifications: [],
     })
 
     const composable = useMerchantDetail(1)

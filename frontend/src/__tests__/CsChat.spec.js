@@ -2,168 +2,98 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import CsChat from '@/views/cs/CsChat.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useAppStore } from '@/stores/app'
+import { useCsChatStore } from '@/stores/csChat'
+import { getCsConversations } from '@/api/csWorkbench'
+import { getConversations, sendChatMessage, markConversationRead } from '@/api/chat'
+import { uploadFileToDirectory } from '@/api/file'
 
-const mocks = vi.hoisted(() => ({
-  getCsThreads: vi.fn(),
-  markCsThreadRead: vi.fn(),
-  getComplaintMessages: vi.fn(),
-  sendComplaintMessage: vi.fn(),
-  getComplaintEvidence: vi.fn(),
-  getTicketMessages: vi.fn(),
-  sendTicketMessage: vi.fn(),
-  uploadFileToDirectory: vi.fn(),
+const route = vi.hoisted(() => ({ query: {} }))
+vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('@/api/csWorkbench', () => ({ getCsConversations: vi.fn() }))
+vi.mock('@/api/chat', () => ({
+  getMyConversations: vi.fn(), getConversations: vi.fn(), sendChatMessage: vi.fn(), markConversationRead: vi.fn(),
 }))
+vi.mock('@/api/file', () => ({ uploadFileToDirectory: vi.fn() }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-}))
+const ok = data => ({ code: 200, data })
+const chat = { other_user_id_wsh: 5, order_id_wsh: 42, other_user_name_wsh: '宠物主人' }
+let wrapper, stream
 
-vi.mock('@/composables/useChat', async () => {
-  const { ref } = await import('vue')
-  return {
-    chatKey: c => `${c.other_user_id_wsh}/${c.order_id_wsh || ''}`,
-    useChat: () => ({
-      conversations: ref([]),
-      convLoading: ref(false),
-      loadConversations: vi.fn(() => Promise.resolve()),
-      active: ref(null),
-      activeUserName: ref(''),
-      openConversation: vi.fn(),
-      closeConversation: vi.fn(),
-      messages: ref([]),
-      messageBox: ref(null),
-      scrollToBottom: vi.fn(),
-      draft: ref(''),
-      sending: ref(false),
-      photoUrls: ref([]),
-      fileInput: ref(null),
-      handlePhoto: vi.fn(),
-      send: vi.fn(),
-      receive: vi.fn(),
-    }),
-  }
+beforeEach(() => {
+  vi.clearAllMocks()
+  route.query = {}
+  setActivePinia(createPinia())
+  const auth = useAuthStore()
+  auth.user = { id_wsh: 9, roles_wsh: ['CUSTOMER_SERVICE'] }
+  auth.token = 'test'
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    constructor() { super(); stream = this }
+    close() {}
+  })
+  getCsConversations.mockResolvedValue(ok([{ ...chat }]))
+  getConversations.mockResolvedValue(ok([]))
+  markConversationRead.mockResolvedValue(ok(null))
 })
 
-vi.mock('@/api/csWorkbench', () => ({
-  getCsThreads: mocks.getCsThreads,
-  markCsThreadRead: mocks.markCsThreadRead,
-}))
+afterEach(() => {
+  wrapper.unmount()
+  useCsChatStore().disconnect()
+  vi.unstubAllGlobals()
+})
 
-vi.mock('@/api/complaint', () => ({
-  getComplaintMessages: mocks.getComplaintMessages,
-  sendComplaintMessage: mocks.sendComplaintMessage,
-  getComplaintEvidence: mocks.getComplaintEvidence,
-}))
+it('旧业务链接不打开投诉、工单或私人对话，客服只接收会话提醒', async () => {
+  route.query = { bizType: 'complaint', bizId: '3', userId: '5' }
+  wrapper = mount(CsChat)
+  await flushPromises()
+  expect(getCsConversations).toHaveBeenCalledOnce()
+  expect(getConversations).not.toHaveBeenCalled()
+  expect(wrapper.text()).not.toMatch(/投诉|工单|证据/)
+  expect(wrapper.find('.chat-input').exists()).toBe(false)
 
-vi.mock('@/api/ticket', () => ({
-  getTicketMessages: mocks.getTicketMessages,
-  sendTicketMessage: mocks.sendTicketMessage,
-}))
+  const data = JSON.stringify({ from_user_id_wsh: 5, to_user_id_wsh: 9, order_id_wsh: 42, content_wsh: '你好' })
+  stream.dispatchEvent(new MessageEvent('thread-message', { data }))
+  expect(useCsChatStore().incomingNotice).toBeNull()
+  stream.dispatchEvent(new MessageEvent('chat-message', { data }))
+  expect(useCsChatStore().incomingNotice).toMatchObject({ userId: 5, orderId: 42, preview: '你好' })
+})
 
-vi.mock('@/api/file', () => ({
-  uploadFileToDirectory: mocks.uploadFileToDirectory,
-}))
+it('当前订单的会话直接已读，同一用户另一单的消息单独提醒', async () => {
+  route.query = { userId: '5', orderId: '42' }
+  wrapper = mount(CsChat)
+  await flushPromises()
+  const sendEvent = order => stream.dispatchEvent(new MessageEvent('chat-message', {
+    data: JSON.stringify({ from_user_id_wsh: 5, to_user_id_wsh: 9, order_id_wsh: order, content_wsh: `消息${order}` }),
+  }))
+  sendEvent(42)
+  expect(useCsChatStore().incomingNotice).toBeNull()
+  sendEvent(43)
+  await flushPromises()
+  expect(markConversationRead).toHaveBeenCalledOnce()
+  expect(markConversationRead).toHaveBeenCalledWith({ other_user_id_wsh: 5, order_id_wsh: 42 })
+  expect(useCsChatStore().incomingNotice).toMatchObject({ userId: 5, orderId: 43 })
+  expect(wrapper.get('.message-box').text()).toContain('消息42')
+  expect(wrapper.get('.message-box').text()).not.toContain('消息43')
+})
 
-const ticketThread = {
-  type_wsh: 'ticket',
-  biz_id_wsh: 8,
-  title_wsh: '照护时间有疑问',
-  other_user_id_wsh: 5,
-  other_user_name_wsh: '宠物主人',
-  status_wsh: 'pending',
-}
-
-function mountChat() {
-  const pinia = createPinia()
-  setActivePinia(pinia)
-  const authStore = useAuthStore()
-  authStore.token = ''
-  authStore.user = { id_wsh: 9, nickname_wsh: '客服小王' }
-  return mount(CsChat, {
-    global: { plugins: [pinia] },
-  })
-}
-
-function findButton(wrapper, text) {
-  return wrapper.findAll('button').find(button => button.text().includes(text))
-}
-
-describe('CsChat thread reliability', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    mocks.getCsThreads.mockResolvedValue({ code: 200, data: [{ ...ticketThread }] })
-    mocks.markCsThreadRead.mockResolvedValue({ code: 200 })
-    mocks.getTicketMessages.mockResolvedValue({ code: 200, data: [] })
-    mocks.uploadFileToDirectory.mockResolvedValue({ code: 200, data: { url_wsh: '/photo.png' } })
-  })
-
-  it('shows thread loading and error states, then retries successfully', async () => {
-    let rejectMessages
-    mocks.getTicketMessages.mockReturnValueOnce(new Promise((resolve, reject) => { rejectMessages = reject }))
-    const wrapper = mountChat()
-    await flushPromises()
-
-    await wrapper.get('.conv-item').trigger('click')
-    expect(wrapper.text()).toContain('正在加载会话')
-
-    rejectMessages(new Error('网络错误'))
-    await flushPromises()
-    expect(wrapper.text()).toContain('网络错误')
-    expect(findButton(wrapper, '重试')).toBeTruthy()
-
-    mocks.getTicketMessages.mockResolvedValueOnce({
-      code: 200,
-      data: [{ id_wsh: 1, user_id_wsh: 5, content_wsh: '请帮忙确认时间', created_at_wsh: '2026-01-01 10:00:00' }],
-    })
-    await findButton(wrapper, '重试').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('请帮忙确认时间')
-    expect(wrapper.text()).not.toContain('网络错误')
-  })
-
-  it('clears only sent photos and text after a partial send failure', async () => {
-    mocks.uploadFileToDirectory
-      .mockResolvedValueOnce({ code: 200, data: { url_wsh: '/first.png' } })
-      .mockResolvedValueOnce({ code: 200, data: { url_wsh: '/second.png' } })
-    mocks.sendTicketMessage.mockImplementation(async (_bizId, payload) => {
-      if (payload.file_url_wsh === '/first.png') {
-        return { code: 200, data: { id_wsh: 11, content_wsh: '', file_url_wsh: '/first.png' } }
-      }
-      if (payload.file_url_wsh === '/second.png') {
-        return { code: 500, message: '第二张发送失败' }
-      }
-      return { code: 200, data: { id_wsh: 12, content_wsh: payload.content_wsh, file_url_wsh: null } }
-    })
-
-    const wrapper = mountChat()
-    await flushPromises()
-    await wrapper.get('.conv-item').trigger('click')
-    await flushPromises()
-
-    const fileInput = wrapper.get('.chat-file-input')
-    Object.defineProperty(fileInput.element, 'files', {
-      configurable: true,
-      value: [
-        new File(['one'], 'one.png', { type: 'image/png' }),
-        new File(['two'], 'two.png', { type: 'image/png' }),
-      ],
-    })
-    await fileInput.trigger('change')
-    await flushPromises()
-
-    const draft = wrapper.get('.chat-input input.form-control')
-    await draft.setValue('文字发送成功')
-    await findButton(wrapper, '发送').trigger('click')
-    await flushPromises()
-
-    expect(mocks.sendTicketMessage).toHaveBeenCalledTimes(3)
-    expect(wrapper.findAll('.photo-preview-item')).toHaveLength(1)
-    expect(wrapper.get('.photo-preview-item img').attributes('src')).toBe('/second.png')
-    expect(draft.element.value).toBe('')
-    expect(wrapper.text()).toContain('文字发送成功')
-    expect(useAppStore().toasts.some(toast => toast.message.includes('第二张发送失败'))).toBe(true)
-  })
+it('客服通过会话发送图片和文字，保留订单号', async () => {
+  uploadFileToDirectory.mockResolvedValue(ok({ url_wsh: '/photo.png' }))
+  sendChatMessage.mockImplementation(async body => ok({ ...body, id_wsh: body.type_wsh === 'image' ? 1 : 2 }))
+  wrapper = mount(CsChat)
+  await flushPromises()
+  await wrapper.get('.conv-item').trigger('click')
+  await flushPromises()
+  expect(getConversations).toHaveBeenCalledWith({ otherUserId: 5, orderId: 42 })
+  const input = wrapper.get('.chat-file-input')
+  Object.defineProperty(input.element, 'files', { value: [new File(['one'], 'one.png', { type: 'image/png' })] })
+  await input.trigger('change')
+  await flushPromises()
+  await wrapper.get('.chat-input input.form-control').setValue('请查收')
+  await wrapper.get('.chat-input .btn-primary').trigger('click')
+  await flushPromises()
+  const to = { order_id_wsh: 42, to_user_id_wsh: 5 }
+  expect(sendChatMessage.mock.calls.map(([body]) => body)).toMatchObject([
+    { ...to, type_wsh: 'image', file_url_wsh: '/photo.png' },
+    { ...to, type_wsh: 'text', content_wsh: '请查收' },
+  ])
+  expect(wrapper.get('.message-box').text()).toContain('请查收')
 })

@@ -24,7 +24,6 @@ const state = vi.hoisted(() => ({
       qualifications: [],
     },
   },
-  ratings: { code: 200, data: [] },
 }))
 
 vi.mock('vue-router', () => ({
@@ -45,10 +44,7 @@ vi.mock('@/composables/useKeeperDetail', () => ({
     keeper: state.keeper.data,
     loading: false,
     loadKeeper: vi.fn(),
-    ratingSummary: vi.fn(() => ({})),
-    ratings: [],
     qualifications: [],
-    avgScore: 0,
     onlineLabel: '',
     onlineBadge: '',
     load: vi.fn(),
@@ -63,10 +59,6 @@ vi.mock('@/composables/useFavoriteState', () => ({
     refresh: vi.fn(),
     toggle: vi.fn(),
   }),
-}))
-
-vi.mock('@/api/rating', () => ({
-  getRatings: vi.fn(() => Promise.resolve(state.ratings)),
 }))
 
 function mountDetail() {
@@ -85,6 +77,16 @@ function mountDetail() {
 describe('KeeperDetail page (F-NAV-004)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('缺少历史接待上限时不显示为不限', () => {
+    const keeper = state.keeper.data
+    try {
+      state.keeper.data = { ...keeper, max_pets_wsh: null }
+      expect(mountDetail().text()).toContain('1 / — 只')
+    } finally {
+      state.keeper.data = keeper
+    }
   })
 
   // 页面上所有"选择服务"按钮都该跳到这位看护员所在的商家，一个都不能漏到下单页去

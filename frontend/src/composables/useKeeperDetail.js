@@ -9,10 +9,7 @@ export function useKeeperDetail(id, mine = false) {
 
   // 详情接口一次返回好几块，这里拆开给页面用
   const keeper = computed(() => data.value?.keeper ?? null)
-  const ratings = computed(() => data.value?.ratings ?? [])
   const qualifications = computed(() => data.value?.qualifications ?? [])
-  const stats = computed(() => data.value?.stats ?? {})
-  const avgScore = computed(() => stats.value.avgScore ?? '-')
 
   // 在线状态查不到时给个占位，别让徽章空着
   const onlineLabel = computed(() => {
@@ -20,7 +17,7 @@ export function useKeeperDetail(id, mine = false) {
     return k ? getStatusLabel(KeeperOnlineStatus, k.status_wsh) : '-'
   })
 
-  // 拉看护者的基本信息和他的评价列表
+  // 拉看护者的基本信息
   let version = 0
   async function load() {
     const request = ++version
@@ -45,7 +42,7 @@ export function useKeeperDetail(id, mine = false) {
 
   return {
     loading, error, data,
-    keeper, ratings, qualifications, stats, avgScore,
+    keeper, qualifications,
     onlineLabel,
     load,
   }

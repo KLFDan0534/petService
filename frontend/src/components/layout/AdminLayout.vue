@@ -42,7 +42,6 @@
     </template>
 
     <template #header-actions>
-      <ThemeToggle />
       <MessageIndicator />
     </template>
 
@@ -55,7 +54,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import WorkbenchLayout from '@/components/layout/WorkbenchLayout.vue'
 import MessageIndicator from '@/components/common/MessageIndicator.vue'
-import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import { resetDynamicRoutes } from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { getCurrentUser } from '@/api/auth'
@@ -85,7 +83,6 @@ const navGroups = [
       { route: '/admin/coupons', label: '优惠券管理' },
       { route: '/admin/member-plans', label: '会员套餐管理' },
       { route: '/admin/membership-users', label: '会员用户管理' },
-      { route: '/admin/membership-orders', label: '会员订单管理' },
       { route: '/admin/wallets', label: '钱包管理' },
       { route: '/admin/transactions', label: '交易记录' },
       { route: '/admin/payments', label: '支付记录' },
@@ -106,8 +103,8 @@ const navGroups = [
   {
     label: '客服与审核',
     items: [
-      { route: '/admin/tickets', label: '工单管理' },
-      { route: '/admin/complaints', label: '投诉处理' },
+      { route: '/admin/tickets', label: '历史工单' },
+      { route: '/admin/complaints', label: '投诉管理' },
       { route: '/admin/reviews', label: '内容审核' },
     ],
   },
@@ -127,8 +124,8 @@ const navGroups = [
 ]
 
 const csNavItems = [
-  { route: '/admin/tickets', label: '工单管理' },
-  { route: '/admin/complaints', label: '投诉处理' },
+  { route: '/admin/tickets', label: '历史工单' },
+  { route: '/admin/complaints', label: '投诉管理' },
   { route: '/admin/reviews', label: '内容审核' },
 ]
 

@@ -1,14 +1,8 @@
 @import './design-tokens.css';
 @import './keeper.css';
 
-/* Reset and document defaults */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* Reset and document defaults：盒模型与 margin/padding 归零已由 Tailwind preflight（@layer base）统一处理，
+   这里不再重复声明全局 * 的 margin/padding，避免未分层的 reset 覆盖 Tailwind 工具类（如 px-gutter / p-*）。 */
 
 html {
   min-width: 320px;
@@ -40,14 +34,17 @@ body {
   background: color-mix(in srgb, var(--ref-brand) 24%, transparent);
 }
 
-a {
-  color: var(--ref-brand-deep);
-  text-decoration: none;
-  transition: color var(--transition-fast);
-}
+/* 放进 base 层：未分层的 a 颜色会盖掉 Tailwind 文字色工具类（如 AppLink 按钮上的 text-on-action / text-on-tint）。 */
+@layer base {
+  a {
+    color: var(--ref-brand-deep);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+  }
 
-a:hover {
-  color: var(--ref-brand);
+  a:hover {
+    color: var(--ref-brand);
+  }
 }
 
 button,

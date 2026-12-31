@@ -36,7 +36,7 @@
             :alt="`${pet.name_wsh} 的照片`"
             class="media-image"
             placeholder="还没有照片"
-            :fallback-src="petPhoto"
+            :fallback-src="petPhoto(pet.type_wsh)"
             loading="eager"
           />
           <label
@@ -164,7 +164,6 @@
           title="还没有健康报告"
           description="完成一次寄养后，每日照护小结与离店健康总结会自动归档到这里。"
         >
-          <button v-if="canGenerate" type="button" class="btn btn-primary" @click="generateReport">生成报告</button>
           <router-link to="/services" class="btn btn-outline">浏览照护服务</router-link>
         </EmptyState>
       </section>
@@ -215,6 +214,21 @@
       @save="handleSave"
       @close="showEditDialog = false"
     />
+
+    <AppDialog
+      :visible="Boolean(viewingReport)"
+      :title="viewingReport?.type_wsh === 'final' ? '寄养总结报告' : '健康报告'"
+      size="wide"
+      @close="viewingReport = null"
+    >
+      <template v-if="viewingReport">
+        <time class="report-dialog-time">{{ formatDate(viewingReport.created_at_wsh) }}</time>
+        <p class="report-dialog-content">{{ viewingReport.content_wsh || '暂无内容' }}</p>
+      </template>
+      <template #footer>
+        <button type="button" class="btn btn-primary" @click="viewingReport = null">我知道了</button>
+      </template>
+    </AppDialog>
   </div>
 </template>
 
@@ -223,8 +237,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { usePetDetail } from '@/composables/usePetDetail'
-import { KEEPER_AVATARS } from '@/data/localPhotos'
+import { petPhoto } from '@/petcare/art'
 import PageHeader from '@/components/common/PageHeader.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
@@ -240,7 +255,6 @@ const {
   pet,
   orders,
   reports,
-  canGenerate,
   formatAge,
   genderLabel,
   orderLabel,
@@ -253,6 +267,7 @@ const {
 } = usePetDetail(route.params.id)
 
 const showEditDialog = ref(false)
+const viewingReport = ref(null)
 const saving = ref(false)
 const serverError = ref('')
 const avatarUploading = ref(false)
@@ -260,12 +275,6 @@ const avatarUploading = ref(false)
 const detailDescription = computed(() => {
   if (!pet.value) return loading.value ? '正在同步宠物档案…' : '查看照护要点、健康报告与服务记录。'
   return `${petTypeLabel(pet.value.type_wsh)} · ${pet.value.breed_wsh || '未知品种'}`
-})
-
-// 没上传头像或头像加载失败时，用本地宠物特写顶上
-const petPhoto = computed(() => {
-  const seed = Math.abs(Number(pet.value?.id_wsh || 0))
-  return KEEPER_AVATARS[seed % KEEPER_AVATARS.length]
 })
 
 function petTypeLabel(type) {
@@ -304,11 +313,7 @@ async function handleSave(payload) {
 }
 
 function viewReport(report) {
-  appStore.addToast('报告内容：' + (report.content_wsh?.slice(0, 100) || '无内容'), 'info')
-}
-
-function generateReport() {
-  appStore.addToast('报告生成功能即将上线', 'info')
+  viewingReport.value = report
 }
 
 function goBack() {
@@ -552,5 +557,17 @@ onMounted(load)
     align-items: flex-start;
     flex-direction: column;
   }
+}
+.report-dialog-time {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
+}
+
+.report-dialog-content {
+  margin-top: var(--space-3);
+  color: var(--ref-ink-soft);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>

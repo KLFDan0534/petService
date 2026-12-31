@@ -23,7 +23,7 @@
 import { computed, ref, watch } from 'vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { useAuthStore } from '@/stores/auth'
-import { getActiveNotices, getPopupNotices, dismissPopup } from '@/api/notice'
+import { getPopupNotices, dismissPopup } from '@/api/notice'
 
 const authStore = useAuthStore()
 const popups = ref([])
@@ -37,17 +37,16 @@ function isPopupNotice(notice) {
     && String(notice?.delivery_type_wsh || '').toLowerCase().includes('popup')
 }
 
-function publicReadKey(id) {
-  return `notice_read_public_${id}`
-}
-
+// 游客不拉公告也不弹窗，只有登录用户才请求弹窗接口
 async function loadPopupNotices() {
   const currentRequestId = ++requestId
+  if (!authStore.isLoggedIn) {
+    popups.value = []
+    currentIndex.value = 0
+    return
+  }
   try {
-    const loggedIn = authStore.isLoggedIn
-    const response = loggedIn
-      ? await getPopupNotices()
-      : await getActiveNotices({ type: 'notice', _t: Date.now() })
+    const response = await getPopupNotices()
     if (currentRequestId !== requestId) return
 
     const notices = Array.isArray(response.data) ? response.data : []
@@ -57,12 +56,7 @@ async function loadPopupNotices() {
       return
     }
 
-    popups.value = loggedIn
-      ? notices.filter(isPopupNotice)
-      : notices.filter((notice) => (
-        isPopupNotice(notice)
-        && !localStorage.getItem(publicReadKey(notice.id_wsh))
-      ))
+    popups.value = notices.filter(isPopupNotice)
     currentIndex.value = 0
   } catch {
     // Announcements are optional and must not interrupt the page.
@@ -73,8 +67,7 @@ async function dismiss(index) {
   const notice = popups.value[index]
   if (!notice) return
   try {
-    if (authStore.isLoggedIn) await dismissPopup(notice.id_wsh)
-    else localStorage.setItem(publicReadKey(notice.id_wsh), '1')
+    await dismissPopup(notice.id_wsh)
   } catch {
     // Keep the notice dismissible even if read-state persistence fails.
   }

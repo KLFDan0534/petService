@@ -55,6 +55,7 @@
           {{ booking.merchant_wsh }} · {{ formatTime(quote.delivery_time_wsh) }} 至
           {{ formatTime(quote.pickup_time_wsh) }}
         </span>
+        <span>门店地址 {{ quote.merchant_address_wsh || '待门店补充' }}</span>
       </p>
       <p v-if="quote.billing_unit_wsh" class="booking-line">
         单价 ¥{{ money(quote.unit_price_wsh) }}/{{ units[quote.billing_unit_wsh] }} · {{ quantityText }}
@@ -83,7 +84,7 @@
 
       <div class="contact-fields">
         <label class="booking-field">
-          <span>紧急联系人</span>
+          <span>联系人</span>
           <input v-model.trim="contact" maxlength="50" required :disabled="busy">
         </label>
         <label class="booking-field">
@@ -100,7 +101,7 @@
       </div>
 
       <p class="booking-note">
-        报价 10 分钟内有效。联系人仅随订单提交，确认后前往支付中心，不会自动扣款。
+        请自行送宠到店并到店接回。联系方式的修改仅用于本次预约。报价 10 分钟内有效，确认后前往支付中心，不会自动扣款。
       </p>
       <button type="submit" class="btn btn-primary" :disabled="busy || !contact || !validPhone">
         {{ busy ? '处理中…' : `确认预约 · 应付 ¥${money(quote.final_amount_wsh)}` }}
@@ -133,6 +134,7 @@ import { useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { agentChatStream, changeBookingCoupon, confirmBooking } from '@/api/agent'
+import { isContactPhone, useBookingContact } from '@/composables/useBookingContact'
 
 const router = useRouter()
 const booking = ref(null)
@@ -146,12 +148,8 @@ const quantityText = computed(() => {
   } = quote.value
   return unit === 'hour' ? `共 ${quantity * minutes} 分钟` : `共 ${quantity} ${units[unit]}`
 })
-const contact = ref('')
-const phone = ref('')
-const validPhone = computed(() => (
-  /^[0-9+() -]{6,20}$/.test(phone.value)
-  && phone.value.replace(/\D/g, '').length >= 6
-))
+const { contact, phone } = useBookingContact(() => Boolean(booking.value))
+const validPhone = computed(() => isContactPhone(phone.value))
 const bookingError = ref('')
 const busy = ref(false)
 const money = amount => Number(amount || 0).toFixed(2)
@@ -159,7 +157,7 @@ const formatTime = time => time?.replace('T', ' ').slice(0, 16)
 
 function resetBooking() {
   booking.value = null
-  contact.value = phone.value = bookingError.value = ''
+  bookingError.value = ''
 }
 
 async function changeCoupon(event) {

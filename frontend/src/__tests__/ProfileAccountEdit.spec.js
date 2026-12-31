@@ -152,12 +152,13 @@ describe('账号设置四个分支', () => {
   // ── 分支 4：支付密码 ──
   it('支付密码：调用 updatePaymentPassword，并标记 payment_password_set_wsh', async () => {
     mocks.accountType.value = 'paymentPassword'
+    mocks.getCurrentUser.mockResolvedValue({ code: 200, data: { payment_password_set_wsh: false } })
     mocks.updatePaymentPassword.mockResolvedValue({ code: 200 })
     const { wrapper, addToast, authStore } = mountPage()
     await flushPromises()
 
-    // 支付密码页不拉用户信息
-    expect(mocks.getCurrentUser).not.toHaveBeenCalled()
+    expect(mocks.getCurrentUser).toHaveBeenCalledOnce()
+    expect(wrapper.get('.current-setting strong').text()).toBe('未设置')
 
     const inputs = wrapper.findAll('input')
     await inputs[0].setValue('123456')
@@ -167,6 +168,31 @@ describe('账号设置四个分支', () => {
     expect(mocks.updatePaymentPassword).toHaveBeenCalledWith({ payment_password_wsh: '123456' })
     expect(authStore.user.payment_password_set_wsh).toBe(true)
     expect(addToast).toHaveBeenCalledWith('保存成功', 'success')
+  })
+
+  it('支付密码：重新进入时使用服务器返回的设置状态', async () => {
+    mocks.accountType.value = 'paymentPassword'
+    mocks.getCurrentUser.mockResolvedValue({ code: 200, data: { payment_password_set_wsh: true } })
+    const { wrapper } = mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('.current-setting strong').text()).toBe('已设置')
+    expect(wrapper.findAll('input').map(input => input.element.value)).toEqual(['', ''])
+  })
+
+  it('支付密码：超时后告知结果未知，不自动重试或标记成功', async () => {
+    mocks.accountType.value = 'paymentPassword'
+    mocks.updatePaymentPassword.mockRejectedValueOnce({ code: 'ECONNABORTED' })
+    const { wrapper, addToast, authStore } = mountPage()
+    await flushPromises()
+    for (const input of wrapper.findAll('input')) await input.setValue('012345')
+    await submitForm(wrapper)
+
+    expect(mocks.updatePaymentPassword).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.stringContaining('保存超时'), 'error')
+    expect(authStore.user.payment_password_set_wsh).not.toBe(true)
+    expect(wrapper.get('button[type="submit"]').element.disabled).toBe(false)
+    expect(wrapper.text()).not.toContain('修改已生效')
   })
 
   it('支付密码：两次输入不一致时本地拦截', async () => {

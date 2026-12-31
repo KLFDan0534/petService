@@ -1,13 +1,16 @@
 <template>
   <div class="page-shell">
-    <PageHeader title="退款审核" description="审核用户退款申请，可一键完成退款。" />
-    <DataTable :columns="[{ label: 'ID', key: 'id_wsh' }, { label: '金额', key: 'amount_wsh' }, { label: '原因', key: 'reason_wsh' }, { label: '状态', key: 'status_label_wsh' }]" :data="refunds" :loading="loading">
+    <PageHeader title="退款审核" description="审核用户退款申请，核对当前订单状态与商家提交的申诉理由；点击通过后需二次确认，确认即立即完成退款。" />
+    <DataTable :columns="columns" :data="refunds" :loading="loading">
       <template #default="{ row }">
         <div style="display:flex;gap:4px;flex-wrap:wrap">
-          <button v-if="row.status_wsh === 'pending'" class="btn btn-sm btn-success" @click="askConfirm('approve', row)">通过</button>
+          <button
+            v-if="row.status_wsh === 'pending' || row.status_wsh === 'approved'"
+            class="btn btn-sm btn-success"
+            :disabled="acting"
+            @click="askConfirm('approve', row)"
+          >通过</button>
           <button v-if="row.status_wsh === 'pending'" class="btn btn-sm btn-danger" @click="askConfirm('reject', row)">拒绝</button>
-          <!-- 完成退款是一键直发，不加二次确认 -->
-          <button v-if="row.status_wsh === 'approved'" class="btn btn-sm btn-primary" :disabled="acting" @click="completeNow(row)">完成退款</button>
         </div>
       </template>
     </DataTable>
@@ -22,7 +25,7 @@
       @update:page="loadRefunds"
     />
 
-    <!-- 二次确认：通过 / 拒绝 会真实改变订单状态，先确认再执行；拒绝必须写原因 -->
+    <!-- 二次确认：通过会立即打款并改变订单状态，拒绝必须写原因 -->
     <AppDialog
       :visible="!!pendingAction"
       :title="confirmMeta.title"
@@ -45,8 +48,24 @@
             <dd class="rf-fact-money">¥{{ formatMoney(pendingAction.row.amount_wsh) }}</dd>
           </div>
           <div class="rf-fact">
+            <dt>当前订单状态</dt>
+            <dd>
+              <span :class="['badge', getStatusBadge(OrderStatus, pendingAction.row.order_status_wsh)]">
+                {{ getStatusLabel(OrderStatus, pendingAction.row.order_status_wsh) }}
+              </span>
+            </dd>
+          </div>
+          <div class="rf-fact">
+            <dt>退款前订单状态</dt>
+            <dd>{{ getStatusLabel(OrderStatus, pendingAction.row.order_status_before_refund_wsh) }}</dd>
+          </div>
+          <div class="rf-fact">
             <dt>申请原因</dt>
             <dd>{{ pendingAction.row.reason_wsh || '用户未填写原因' }}</dd>
+          </div>
+          <div class="rf-fact rf-fact--wide">
+            <dt>商家申诉理由</dt>
+            <dd>{{ pendingAction.row.merchant_reason_wsh || '商家未提交申诉' }}</dd>
           </div>
         </dl>
 
@@ -57,10 +76,10 @@
             v-model="rejectReason"
             class="rf-textarea"
             rows="3"
-            maxlength="200"
+            maxlength="500"
             placeholder="例如：门店当天满房无法接待，建议改期后重新下单"
           />
-          <p class="rf-count">{{ rejectReason.length }}/200</p>
+          <p class="rf-count">{{ rejectReason.length }}/500</p>
           <p class="rf-hint">原因会存档在退款单上，并随站内信一起发给用户。</p>
         </div>
 
@@ -89,13 +108,29 @@ import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { getRefundsPage, approveRefund, rejectRefund, completeRefund as apiCompleteRefund } from '@/api/refund'
-import { RefundStatus, enrichWithStatus } from '@/constants/statusMaps'
+import { getRefundsPage, approveRefund, rejectRefund } from '@/api/refund'
+import {
+  OrderStatus,
+  RefundStatus,
+  enrichWithStatus,
+  getStatusBadge,
+  getStatusLabel,
+  makeStatusBadge,
+} from '@/constants/statusMaps'
 import { formatMoney } from '@/utils/format'
 
 
 const appStore = useAppStore()
-// 退款单只读展示，能做的动作只有通过、拒绝、完成这三个
+// 退款单只读展示，能做的动作只有通过（确认后立即退款）、拒绝
+const columns = [
+  { label: 'ID', key: 'id_wsh' },
+  { label: '订单号', key: 'order_no_wsh' },
+  { label: '金额', key: 'amount_text_wsh' },
+  { label: '用户原因', key: 'reason_wsh' },
+  { label: '商家申诉理由', key: 'merchant_reason_text_wsh' },
+  { label: '当前订单状态', key: 'order_status_label_wsh' },
+  { label: '退款状态', key: 'status_label_wsh' },
+]
 const refunds = ref([])
 // 分页状态：后端已提供 /refunds/all/page
 const page = ref(1)
@@ -110,12 +145,20 @@ const acting = ref(false)
 
 const CONFIRM_META = {
   approve: {
-    title: '通过这笔退款申请？',
-    desc: '通过只代表同意退款，订单会继续停留在「退款中」；还需要再点一次「完成退款」，钱才会真正退回用户账户余额。',
-    tip: '此步不产生任何资金流水。',
-    btnText: '确认通过',
+    title: '通过并立即退款？',
+    desc: '确认后系统会立即把退款金额退回用户账户余额，退款单直接变为「已完成」，订单变为「已退款」，无需再点「完成退款」。',
+    tip: '此操作会真实转账且不可撤销，请核对金额与商家申诉理由。',
+    btnText: '确认通过并退款',
     btnClass: 'btn-success',
-    warn: false,
+    warn: true,
+  },
+  approveLegacy: {
+    title: '确认完成这笔退款？',
+    desc: '该退款单此前已审核通过，确认后系统会立即把退款金额退回用户账户余额，退款单变为「已完成」，订单变为「已退款」。',
+    tip: '此操作会真实转账且不可撤销，请核对金额与商家申诉理由。',
+    btnText: '确认退款',
+    btnClass: 'btn-success',
+    warn: true,
   },
   reject: {
     title: '拒绝这笔退款申请？',
@@ -127,7 +170,14 @@ const CONFIRM_META = {
   },
 }
 
-const confirmMeta = computed(() => CONFIRM_META[pendingAction.value?.type] || CONFIRM_META.approve)
+const confirmMeta = computed(() => {
+  const action = pendingAction.value
+  if (!action) return CONFIRM_META.approve
+  if (action.type === 'approve' && action.row.status_wsh === 'approved') {
+    return CONFIRM_META.approveLegacy
+  }
+  return CONFIRM_META[action.type] || CONFIRM_META.approve
+})
 
 /** 驳回原因必填；通过则无需额外输入 */
 const canConfirm = computed(() => {
@@ -137,7 +187,8 @@ const canConfirm = computed(() => {
 
 function askConfirm(type, row) {
   if (acting.value) return
-  rejectReason.value = ''
+  // 管理员驳回时默认带出商家已提交的申诉理由，可在此基础上修改
+  rejectReason.value = type === 'reject' ? (row.merchant_reason_wsh || '') : ''
   pendingAction.value = { type, row }
 }
 
@@ -153,7 +204,12 @@ async function runConfirm() {
   try {
     if (action.type === 'approve') {
       await approveRefund(action.row.id_wsh)
-      appStore.addToast('已通过，记得再点「完成退款」才会打款', 'success')
+      appStore.addToast(
+        action.row.status_wsh === 'approved'
+          ? '退款完成，金额已退回用户余额'
+          : '已通过并完成退款，金额已退回用户余额',
+        'success',
+      )
     } else {
       await rejectRefund(action.row.id_wsh, rejectReason.value.trim())
       appStore.addToast('已拒绝，驳回原因已随站内信发送给用户', 'success')
@@ -167,23 +223,14 @@ async function runConfirm() {
   }
 }
 
-/** 完成退款：一键直发，不弹确认 */
-async function completeNow(row) {
-  if (acting.value) return
-  acting.value = true
-  try {
-    await apiCompleteRefund(row.id_wsh)
-    appStore.addToast('退款完成，金额已退回用户余额', 'success')
-    await loadRefunds()
-  } catch (e) {
-    appStore.addToast(e?.response?.data?.message || '操作失败', 'error')
-  } finally {
-    acting.value = false
-  }
-}
-
 function enrichRefund(r) {
-  return enrichWithStatus(r, 'status_wsh', RefundStatus)
+  const row = enrichWithStatus({ ...r }, 'status_wsh', RefundStatus)
+  return {
+    ...row,
+    amount_text_wsh: `¥${formatMoney(r.amount_wsh)}`,
+    merchant_reason_text_wsh: r.merchant_reason_wsh || '商家未提交申诉',
+    order_status_label_wsh: makeStatusBadge(OrderStatus, r.order_status_wsh),
+  }
 }
 
 async function loadRefunds() {
@@ -218,6 +265,7 @@ onMounted(loadRefunds)
   border: 1px solid var(--ref-line); border-radius: 12px; background: var(--ref-cream);
 }
 .rf-fact { min-width: 0; }
+.rf-fact--wide { grid-column: 1 / -1; }
 .rf-fact dt { margin: 0; font-size: 11px; color: var(--ref-muted); }
 .rf-fact dd {
   margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--ref-ink);
@@ -230,12 +278,12 @@ onMounted(loadRefunds)
 }
 
 .rf-confirm-tip { margin: 12px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ref-muted); }
-.rf-confirm-tip.is-warn { color: #a03422; }
+.rf-confirm-tip.is-warn { color: var(--ref-danger); }
 
 /* 驳回原因输入 */
 .rf-field { margin: 16px 0 0; }
 .rf-field-label { display: block; margin-bottom: 8px; font-size: 12.5px; font-weight: 500; color: var(--ref-ink); }
-.rf-req { margin-left: 3px; color: #a03422; }
+.rf-req { margin-left: 3px; color: var(--ref-danger); }
 .rf-textarea {
   width: 100%; min-height: 76px; padding: 10px 12px; resize: vertical;
   border: 1px solid var(--ref-line); border-radius: 12px;

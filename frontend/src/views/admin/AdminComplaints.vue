@@ -1,8 +1,8 @@
 <template>
   <div class="page-shell admin-complaints-page">
-    <PageHeader title="投诉管理" description="处理用户投诉，跟进订单纠纷与证据。" />
+    <PageHeader title="投诉管理" description="核对投诉证据和订单记录，向投诉人反馈处理结果。" />
     <div class="complaint-filters">
-      <select v-model="filters.status_wsh" class="form-control" @change="applyFilter">
+      <select v-model="filters.status_wsh" aria-label="投诉状态" class="form-control" @change="applyFilter">
         <option value="">全部状态</option>
         <option value="pending">待处理</option>
         <option value="processing">受理中</option>
@@ -12,24 +12,17 @@
       <input
         v-model="filters.keyword"
         class="form-control"
-        placeholder="搜索标题/内容关键字"
+        aria-label="搜索投诉"
+        placeholder="搜索标题或投诉内容"
         @keyup.enter="applyFilter"
       >
       <button class="btn btn-sm btn-primary" type="button" @click="applyFilter">筛选</button>
       <button class="btn btn-sm" type="button" @click="resetFilters">重置</button>
     </div>
-    <DataTable :columns="columns" :data="complaints" :loading="loading">
+    <DataTable :columns="columns" :data="complaints" :loading="loading" :error="listError" @retry="loadComplaints">
       <template #default="{ row }">
         <div class="row-actions">
           <button
-            class="btn btn-sm btn-info"
-            type="button"
-            @click="goChat(row)"
-          >
-            回复用户
-          </button>
-          <button
-            v-if="row.order_id_wsh"
             class="btn btn-sm btn-info"
             type="button"
             @click="openEvidence(row)"
@@ -38,6 +31,7 @@
           </button>
           <button
             v-if="row.status_wsh === 'pending'"
+            :disabled="submitting"
             class="btn btn-sm btn-info"
             type="button"
             @click="accept(row)"
@@ -46,6 +40,7 @@
           </button>
           <button
             v-if="row.status_wsh === 'pending' || row.status_wsh === 'processing'"
+            :disabled="submitting"
             class="btn btn-sm btn-success"
             type="button"
             @click="openReview(row, 'resolve')"
@@ -54,6 +49,7 @@
           </button>
           <button
             v-if="row.status_wsh === 'pending' || row.status_wsh === 'processing'"
+            :disabled="submitting"
             class="btn btn-sm btn-danger"
             type="button"
             @click="openReview(row, 'reject')"
@@ -78,19 +74,20 @@
       :visible="!!pendingReview"
       :width="500"
       :title="pendingReview?.action === 'resolve' ? '处理投诉' : '驳回投诉'"
+      :description="pendingReview?.title"
+      :show-close="!submitting"
       @close="cancelReview"
     >
-      <p style="margin:10px 0 0;color:var(--color-muted-foreground)">{{ pendingReview?.title }}</p>
-      <div class="form-group" style="margin-top:16px">
-        <label>处理意见</label>
-        <textarea v-model="reviewResult" rows="4" placeholder="请输入处理意见"></textarea>
+      <div class="form-group">
+        <label for="review-result">处理意见</label>
+        <textarea id="review-result" v-model="reviewResult" rows="4" required :disabled="submitting" placeholder="说明核实情况和处理结果"></textarea>
       </div>
       <template #footer>
-        <button class="btn btn-secondary btn-sm" type="button" @click="cancelReview">取消</button>
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="submitting" @click="cancelReview">取消</button>
         <button
           :class="['btn', 'btn-sm', pendingReview?.action === 'resolve' ? 'btn-success' : 'btn-danger']"
           type="button"
-          :disabled="!reviewResult.trim()"
+          :disabled="submitting || !reviewResult.trim()"
           @click="submitReview"
         >
           {{ pendingReview?.action === 'resolve' ? '确认处理' : '确认驳回' }}
@@ -99,109 +96,120 @@
     </AppDialog>
 
     <AppDialog
-      :visible="evidenceVisible"
+      :visible="!!detail"
       :width="920"
       title="投诉证据"
-      @close="closeEvidence"
+      :description="detail && complaintLabel(detail.row)"
+      @close="detail = null"
     >
-      <template #header>
-        <div class="modal-header">
-          <h2>投诉证据</h2>
-          <p v-if="selectedEvidence?.summary_wsh">
-            订单 {{ selectedEvidence.summary_wsh.order_no_wsh || `#${selectedEvidence.summary_wsh.order_id_wsh}` }}
-          </p>
-        </div>
-      </template>
+      <div v-if="detail" class="evidence-content">
+        <section class="evidence-section">
+          <h3>投诉说明</h3>
+          <p>{{ complaint.content_wsh }}</p>
+          <div v-if="complaint.images_wsh" class="evidence-photos">
+            <a
+              v-for="(url, index) in parseImages(complaint.images_wsh).filter(attachment)"
+              :key="url"
+              :href="url"
+              target="_blank"
+              rel="noreferrer"
+              class="evidence-photo"
+            >
+              <img :src="url" :alt="`投诉照片 ${index + 1}`" loading="lazy">
+            </a>
+          </div>
+        </section>
+        <section v-if="complaint.result_wsh" class="evidence-section">
+          <h3>处理意见</h3>
+          <p>{{ complaint.result_wsh }}</p>
+        </section>
 
-      <div v-if="evidenceLoading" class="loading">加载中...</div>
-        <div v-else-if="selectedEvidence" class="evidence-content">
-          <section class="evidence-summary">
-            <div>
-              <span>订单状态</span>
-              <strong>{{ selectedEvidence.summary_wsh?.order_status_wsh || '-' }}</strong>
-            </div>
-            <div>
-              <span>聊天</span>
-              <strong>{{ selectedEvidence.summary_wsh?.chat_message_count_wsh || 0 }} 条</strong>
-            </div>
-            <div>
-              <span>照护记录</span>
-              <strong>{{ selectedEvidence.summary_wsh?.care_record_count_wsh || 0 }} 条</strong>
-            </div>
-          </section>
+        <p v-if="detail.loading" role="status">正在读取订单记录和历史留言…</p>
+        <p v-else-if="!detail.evidence || !detail.messages" role="alert">
+          {{ !detail.evidence ? '订单记录' : '历史留言' }}加载失败
+          <button type="button" class="btn btn-sm" @click="openEvidence(detail.row)">重试</button>
+        </p>
 
-          <section class="evidence-section">
-            <h3>最近聊天</h3>
-            <div v-if="selectedEvidence.chat_messages_wsh?.length" class="evidence-list">
-              <article v-for="message in selectedEvidence.chat_messages_wsh" :key="message.id_wsh" class="evidence-item">
-                <div class="item-meta">
-                  <span>{{ message.from_user_id_wsh }} → {{ message.to_user_id_wsh }}</span>
-                  <time>{{ formatTime(message.created_at_wsh) }}</time>
-                </div>
-                <p v-if="message.content_wsh">{{ message.content_wsh }}</p>
+        <section v-if="summary" class="evidence-summary">
+          <span>订单状态 {{ getStatusLabel(OrderStatus, summary.order_status_wsh) }}</span>
+          <span>聊天 {{ summary.chat_message_count_wsh || 0 }} 条</span>
+          <span>照护记录 {{ summary.care_record_count_wsh || 0 }} 条</span>
+        </section>
+        <p v-else-if="detail.evidence && complaint.order_id_wsh" class="empty-inline">无法核对关联订单，未显示会话与照护记录。</p>
+
+        <section v-for="group in conversations" :key="group.title" class="evidence-section">
+          <h3>{{ group.title }}</h3>
+          <div v-if="group.messages?.length" class="evidence-list">
+            <article v-for="message in group.messages" :key="message.id_wsh" class="evidence-item">
+              <div class="item-meta">
+                <span>{{ participant(message.from_user_id_wsh, message.from_user_name_wsh) }} → {{ participant(message.to_user_id_wsh, message.to_user_name_wsh) }}</span>
+                <time>{{ formatTime(message.created_at_wsh) }}</time>
+              </div>
+              <p v-if="message.content_wsh">{{ message.content_wsh }}</p>
+              <a
+                v-if="attachment(message.file_url_wsh)"
+                :href="attachment(message.file_url_wsh)"
+                target="_blank"
+                rel="noreferrer"
+                class="evidence-photo"
+              >
+                <img
+                  v-if="message.type_wsh === 'image' || isImageUrl(message.file_url_wsh)"
+                  :src="attachment(message.file_url_wsh)"
+                  alt="消息附件照片"
+                  loading="lazy"
+                >
+                <span v-else>查看附件</span>
+              </a>
+            </article>
+          </div>
+          <p v-else class="empty-inline">暂无该订单的会话记录</p>
+        </section>
+
+        <section v-if="summary" class="evidence-section">
+          <h3>照护记录</h3>
+          <div v-if="detail.evidence.care_records_wsh?.length" class="evidence-list">
+            <article v-for="record in detail.evidence.care_records_wsh" :key="record.id_wsh" class="evidence-item">
+              <div class="item-meta">
+                <span>{{ record.type_wsh || '记录' }}</span>
+                <time>{{ formatTime(record.record_time_wsh || record.created_at_wsh) }}</time>
+              </div>
+              <p v-if="record.content_wsh">{{ record.content_wsh }}</p>
+              <div v-if="record.images_wsh" class="evidence-photos">
                 <a
-                  v-if="message.file_url_wsh"
-                  :href="normalizeMediaUrl(message.file_url_wsh)"
+                  v-for="(url, index) in parseImages(record.images_wsh).filter(attachment)"
+                  :key="url"
+                  :href="url"
                   target="_blank"
                   rel="noreferrer"
                   class="evidence-photo"
                 >
-                  <img
-                    v-if="message.type_wsh === 'image' || isImageUrl(message.file_url_wsh)"
-                    :src="normalizeMediaUrl(message.file_url_wsh)"
-                    alt="聊天附件照片"
-                    loading="lazy"
-                  >
-                  <span v-else>查看附件</span>
+                  <img :src="url" :alt="`照护照片 ${index + 1}`" loading="lazy">
                 </a>
-              </article>
-            </div>
-            <div v-else class="empty-inline">暂无聊天记录</div>
-          </section>
-
-          <section class="evidence-section">
-            <h3>照护记录</h3>
-            <div v-if="selectedEvidence.care_records_wsh?.length" class="evidence-list">
-              <article v-for="record in selectedEvidence.care_records_wsh" :key="record.id_wsh" class="evidence-item">
-                <div class="item-meta">
-                  <span>{{ record.type_wsh || '记录' }}</span>
-                  <time>{{ formatTime(record.record_time_wsh || record.created_at_wsh) }}</time>
-                </div>
-                <p v-if="record.content_wsh">{{ record.content_wsh }}</p>
-                <div v-if="parseImages(record.images_wsh).length" class="evidence-photos">
-                  <a
-                    v-for="(url, index) in parseImages(record.images_wsh)"
-                    :key="`${url}-${index}`"
-                    :href="url"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="evidence-photo"
-                  >
-                    <img :src="url" :alt="`证据照片 ${index + 1}`" loading="lazy">
-                  </a>
-                </div>
-              </article>
-            </div>
-            <div v-else class="empty-inline">暂无照护记录</div>
-          </section>
-        </div>
+              </div>
+            </article>
+          </div>
+          <p v-else class="empty-inline">暂无照护记录</p>
+        </section>
+      </div>
     </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { normalizeMediaUrl, parseImages, isImageUrl } from '@/utils/media'
-import { ref, reactive, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { attachment, parseImages, isImageUrl } from '@/utils/media'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import {
   getComplaints,
   getComplaintEvidence,
+  getComplaintMessages,
   acceptComplaint,
   resolveComplaint,
-  rejectComplaint as rejectComplaintApi,
+  rejectComplaint,
 } from '@/api/complaint'
-import { ComplaintStatus, enrichWithStatus } from '@/constants/statusMaps'
+import { ComplaintStatus, OrderStatus, enrichWithStatus, getStatusLabel } from '@/constants/statusMaps'
 import DataTable from '@/components/common/DataTable.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -209,21 +217,25 @@ import PageHeader from '@/components/common/PageHeader.vue'
 
 const appStore = useAppStore()
 const route = useRoute()
-const router = useRouter()
 const complaints = ref([])
-// 分页状态：后端 /complaints/all 已返回 PageResult，前端补上翻页
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
 const loading = ref(false)
-// 筛选条件、证据弹窗、待处理的投诉，页面状态就这几块
-const filters = reactive({ status_wsh: '', keyword: '', merchant_id_wsh: null })
-const evidenceVisible = ref(false)
-const evidenceLoading = ref(false)
-const selectedEvidence = ref(null)
+const listError = ref('')
+const filters = reactive({ status_wsh: String(route.query.status_wsh || ''), keyword: '' })
+const detail = ref(null)
+const complaint = computed(() => detail.value?.evidence?.complaint_wsh || detail.value?.row)
+const summary = computed(() => detail.value?.evidence?.summary_wsh)
+const conversations = computed(() => {
+  const groups = []
+  if (detail.value.messages?.length) groups.push({ title: '历史留言', messages: detail.value.messages })
+  if (summary.value) groups.push({ title: '订单会话', messages: detail.value.evidence.chat_messages_wsh })
+  return groups
+})
 const pendingReview = ref(null)
 const reviewResult = ref('')
-
+const submitting = ref(false)
 const columns = [
   { label: 'ID', key: 'id_wsh' },
   { label: '投诉人', key: 'owner_name_wsh' },
@@ -234,7 +246,6 @@ const columns = [
   { label: '时间', key: 'created_at_wsh' },
 ]
 
-// 列表接口只给状态码和证据条数，这里补上状态文字、订单号和证据摘要给表格用
 function enrichComplaint(complaint) {
   const enriched = enrichWithStatus(complaint, 'status_wsh', ComplaintStatus)
   const evidence = complaint.evidence_summary_wsh
@@ -245,95 +256,71 @@ function enrichComplaint(complaint) {
   return enriched
 }
 
-// 只把填了的条件带上，空的一律不传，免得后端把空串当成真条件
-function buildFilterParams() {
-  const params = {}
-  if (filters.status_wsh) params.status_wsh = filters.status_wsh
-  if (filters.keyword && filters.keyword.trim()) params.keyword = filters.keyword.trim()
-  if (filters.merchant_id_wsh) params.merchant_id_wsh = filters.merchant_id_wsh
-  return params
+function complaintLabel(row) {
+  const targets = { service: '服务', keeper: '寄养员', merchant: '商家', order: '订单' }
+  const target = targets[row.target_type_wsh] || row.title_wsh || '历史投诉'
+  return [
+    `投诉 #${row.id_wsh}`,
+    row.order_id_wsh ? `订单 ${row.order_label_wsh}` : '未关联订单',
+    row.target_id_wsh ? `${target} #${row.target_id_wsh}` : target,
+  ].join(' · ')
 }
 
-// 清空三个条件后马上按新条件重查一遍
+function participant(id, name) {
+  if (!id) return name || '未记录'
+  const label = id === complaint.value.owner_id_wsh ? '投诉人' : name || '对方'
+  return `${label} #${id}`
+}
+
 function resetFilters() {
   filters.status_wsh = ''
   filters.keyword = ''
-  filters.merchant_id_wsh = null
   applyFilter()
 }
 
-// 接口有时返回 {list:[]}，有时直接返回数组，两种都得能接住
 async function loadComplaints() {
   loading.value = true
+  listError.value = ''
   try {
     const response = await getComplaints({
-      ...buildFilterParams(),
+      status_wsh: filters.status_wsh,
+      keyword: filters.keyword.trim(),
       page: page.value,
       size: size.value,
     })
-    if (response.code === 200) {
-      const data = response.data || {}
-      complaints.value = (data.list || []).map(enrichComplaint)
-      total.value = data.total || 0
-      if (data.page) page.value = data.page
-    }
+    if (response.code !== 200) throw new Error(response.message)
+    const data = response.data
+    complaints.value = data.list.map(enrichComplaint)
+    total.value = data.total
+    if (data.page) page.value = data.page
   } catch {
-    appStore.addToast('投诉列表加载失败', 'error')
+    listError.value = '投诉列表加载失败'
   } finally {
     loading.value = false
   }
 }
 
-// 筛选条件变化回到第一页
 function applyFilter() {
   page.value = 1
   loadComplaints()
 }
 
-// 先把弹窗打开再请求证据，加载过程中弹窗里显示“加载中”，不会白屏
 async function openEvidence(row) {
-  evidenceVisible.value = true
-  evidenceLoading.value = true
-  selectedEvidence.value = null
-  try {
-    const response = await getComplaintEvidence(row.id_wsh)
-    if (response.code === 200) selectedEvidence.value = response.data
-  } catch {
-    appStore.addToast('证据加载失败', 'error')
-  } finally {
-    evidenceLoading.value = false
-  }
+  // 每次打开只更新自己的详情对象，旧请求返回时不会覆盖另一笔投诉。
+  const current = reactive({ row, loading: true })
+  detail.value = current
+  const [evidence, messages] = await Promise.allSettled([
+    getComplaintEvidence(row.id_wsh),
+    getComplaintMessages(row.id_wsh),
+  ])
+  if (evidence.value?.code === 200) current.evidence = evidence.value.data
+  if (messages.value?.code === 200) current.messages = messages.value.data
+  current.loading = false
 }
 
-function closeEvidence() {
-  evidenceVisible.value = false
-  selectedEvidence.value = null
-}
-
-// 跳到客服聊天页，把投诉人、订单号、投诉标题一起带过去，那边不用再查一遍
-function goChat(row) {
-  const userId = row.owner_id_wsh
-  if (!userId) {
-    appStore.addToast('该投诉缺少投诉人信息', 'error')
-    return
-  }
-  const orderNo = row.order_label_wsh && !String(row.order_label_wsh).startsWith('#') ? row.order_label_wsh : ''
-  router.push({
-    path: '/merchant/support/chat',
-    query: {
-      bizType: 'complaint',
-      bizId: row.id_wsh,
-      userId,
-      name: row.owner_name_wsh || '',
-      title: row.title_wsh || '',
-      status: row.status_wsh || '',
-      orderNo,
-    },
-  })
-}
-
-// 受理只是把状态推到“受理中”，改完重拉列表让状态跟着变
 async function accept(row) {
+  if (submitting.value) return
+  submitting.value = true
   try {
     const response = await acceptComplaint(row.id_wsh)
     if (response.code === 200) {
@@ -342,60 +329,53 @@ async function accept(row) {
     }
   } catch {
     appStore.addToast('受理失败', 'error')
+  } finally {
+    submitting.value = false
   }
 }
 
-// 处理和驳回共用同一个弹窗，action 决定待会调哪个接口，
-// 先塞一段默认意见，多数情况点一下就能提交
 function openReview(row, action) {
-  pendingReview.value = {
-    id: row.id_wsh,
-    action,
-    title: row.title_wsh || `投诉 #${row.id_wsh}`,
-  }
-  reviewResult.value = action === 'resolve' ? '投诉已处理' : '投诉证据不足，已驳回'
-}
-
-function cancelReview() {
-  pendingReview.value = null
+  pendingReview.value = { id: row.id_wsh, action, title: complaintLabel(row) }
   reviewResult.value = ''
 }
 
-// 按 action 分两路提交处理意见，成功后关弹窗重拉列表
+function cancelReview() {
+  if (!submitting.value) pendingReview.value = null
+}
+
 async function submitReview() {
-  if (!pendingReview.value || !reviewResult.value.trim()) return
+  const result = reviewResult.value.trim()
+  if (submitting.value || !pendingReview.value || !result) return
+  submitting.value = true
   try {
-    const response = pendingReview.value.action === 'resolve'
-      ? await resolveComplaint(pendingReview.value.id, reviewResult.value.trim())
-      : await rejectComplaintApi(pendingReview.value.id, reviewResult.value.trim())
+    const { action, id } = pendingReview.value
+    const review = action === 'resolve' ? resolveComplaint : rejectComplaint
+    const response = await review(id, result)
     if (response.code === 200) {
-      appStore.addToast(pendingReview.value.action === 'resolve' ? '已处理' : '已驳回', 'success')
-      cancelReview()
+      appStore.addToast(action === 'resolve' ? '已处理' : '已驳回', 'success')
+      pendingReview.value = null
       await loadComplaints()
     }
   } catch {
     appStore.addToast('操作失败', 'error')
+  } finally {
+    submitting.value = false
   }
 }
 
-// 时间戳能转成日期就转成本地格式，转不了就原样显示，别让页面出现 Invalid Date
 function formatTime(value) {
   if (!value) return '-'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
 }
 
-// 从别的页面带状态或商家 id 跳过来时，先把筛选条件填上再查，省得用户再选一遍
-onMounted(() => {
-  if (route.query.status_wsh) filters.status_wsh = String(route.query.status_wsh)
-  if (route.query.merchant_id_wsh) filters.merchant_id_wsh = Number(route.query.merchant_id_wsh)
-  loadComplaints()
-})
+onMounted(loadComplaints)
 </script>
 
 <style scoped>
 .admin-complaints-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .complaint-filters {
@@ -413,38 +393,18 @@ onMounted(() => {
   gap: 4px;
   flex-wrap: wrap;
 }
-.evidence-modal {
-  width: min(920px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
-.modal-header p {
-  margin: 4px 0 0;
-  color: var(--color-muted-foreground);
-}
 .evidence-content {
   display: grid;
-  gap: 18px;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 .evidence-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
-.evidence-summary > div {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-  background: var(--color-muted);
-}
-.evidence-summary span,
-.item-meta {
-  color: var(--color-muted-foreground);
-  font-size: 12px;
-}
-.evidence-summary strong {
-  display: block;
-  margin-top: 4px;
+.evidence-section p {
+  white-space: pre-wrap;
 }
 .evidence-section h3 {
   margin-bottom: 10px;
@@ -459,6 +419,8 @@ onMounted(() => {
   padding: 12px;
 }
 .item-meta {
+  color: var(--ref-muted);
+  font-size: var(--text-sm);
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -471,6 +433,7 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  margin-top: var(--space-2);
 }
 .evidence-photo {
   display: inline-block;
@@ -483,10 +446,6 @@ onMounted(() => {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   cursor: zoom-in;
-  transition: transform 0.15s ease;
-}
-.evidence-photo img:hover {
-  transform: scale(1.04);
 }
 .evidence-photo span {
   line-height: normal;
@@ -498,9 +457,6 @@ onMounted(() => {
   font-size: 13px;
 }
 @media (max-width: 700px) {
-  .evidence-summary {
-    grid-template-columns: 1fr;
-  }
   .item-meta {
     flex-direction: column;
   }

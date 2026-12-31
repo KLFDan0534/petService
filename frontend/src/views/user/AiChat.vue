@@ -2,12 +2,11 @@
   <div class="ai-chat-page">
     <PageHeader
       title="照护助手"
-      description="询问寄养准备、饮食与应激处理。回答会附上依据来源，需要时可转接人工客服。"
+      description="询问寄养准备、饮食与应激处理。回答会附上依据来源，无法处理时会提示联系管理员。"
     >
       <button type="button" class="btn btn-primary" :disabled="loading || sessionLoading" @click="newSession">
         新对话
       </button>
-      <router-link to="/chat" class="btn btn-secondary">找人工客服</router-link>
     </PageHeader>
 
     <div class="ai-chat-workspace">
@@ -64,31 +63,6 @@
               <p>{{ message.content }}</p>
               <div v-if="message.sources && message.sources.length" class="ai-message-sources">
                 参考文档：{{ message.sources.join('、') }}
-              </div>
-
-              <div v-if="message.needHuman" class="handoff-panel">
-                <p class="handoff-panel__text">这个问题需要人工客服协助。</p>
-                <div class="handoff-panel__actions">
-                  <select
-                    v-model="selectedMerchantId"
-                    :disabled="handoffLoading || !merchants.length"
-                    aria-label="选择要咨询的商家"
-                  >
-                    <option value="">请选择要咨询的商家</option>
-                    <option v-for="merchant in merchants" :key="merchant.id_wsh" :value="merchant.id_wsh">
-                      {{ merchant.name_wsh }}
-                    </option>
-                  </select>
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm"
-                    :disabled="handoffLoading || !selectedMerchantId"
-                    @click="handoffToHuman"
-                  >
-                    {{ handoffLoading ? '正在接入客服…' : '转人工客服' }}
-                  </button>
-                </div>
-                <p v-if="!merchants.length" class="handoff-panel__hint">暂无可咨询的商家</p>
               </div>
             </div>
           </div>
@@ -189,16 +163,14 @@
 
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import {
   aiChat,
   clearAiChatSession,
   getAiChatSessionMessages,
   getAiChatSessions,
-  handoffAiToHuman,
 } from '@/api/ai'
-import { getMerchants } from '@/api/merchant'
 import { useAppStore } from '@/stores/app'
 
 const suggestions = [
@@ -209,10 +181,8 @@ const suggestions = [
 ]
 
 const route = useRoute()
-const router = useRouter()
 const appStore = useAppStore()
 
-const handoffLoading = ref(false)
 const messages = ref([])
 const input = ref('')
 const loading = ref(false)
@@ -223,41 +193,13 @@ const sessionsError = ref('')
 const sessionLoading = ref(false)
 const sessionError = ref('')
 const currentSessionId = ref('')
-const merchants = ref([])
-const selectedMerchantId = ref('')
 const deletingSessionId = ref('')
 let sessionRequestId = 0
 
 onMounted(async () => {
   const targetSession = String(route.query.session || '')
-  await loadMerchants()
   await loadSessions(targetSession)
 })
-
-async function loadMerchants() {
-  try {
-    const response = await getMerchants()
-    if (response.code !== 200) {
-      merchants.value = []
-      return
-    }
-    merchants.value = (response.data || [])
-      .filter(merchant => merchant && merchant.id_wsh && merchant.status_wsh === 1)
-      .map(merchant => ({
-        id_wsh: merchant.id_wsh,
-        name_wsh: merchant.name_wsh || `商家#${merchant.id_wsh}`,
-      }))
-    const routeMerchantId = Number(route.query.merchantId)
-    if (
-      routeMerchantId
-      && merchants.value.some(merchant => Number(merchant.id_wsh) === routeMerchantId)
-    ) {
-      selectedMerchantId.value = routeMerchantId
-    }
-  } catch {
-    merchants.value = []
-  }
-}
 
 async function loadSessions(preferredSession = '', { silent = false } = {}) {
   if (!silent) sessionsLoading.value = true
@@ -271,9 +213,7 @@ async function loadSessions(preferredSession = '', { silent = false } = {}) {
 
     if (preferredSession && sessions.value.some(session => session.session_id_wsh === preferredSession)) {
       await switchSession(preferredSession)
-    } else if (sessions.value.length > 0 && !currentSessionId.value) {
-      await switchSession(sessions.value[0].session_id_wsh)
-    } else if (!sessions.value.length && !currentSessionId.value) {
+    } else if (!currentSessionId.value) {
       showWelcome()
     }
   } catch (error) {
@@ -331,7 +271,6 @@ async function switchSession(sessionId) {
       role: message.role_wsh === 'assistant' ? 'ai' : message.role_wsh,
       content: message.content_wsh,
       sources: message.sources_wsh ? message.sources_wsh.split(',').filter(Boolean) : [],
-      needHuman: !!message.need_human_wsh,
     }))
     scrollToBottom()
   } catch (error) {
@@ -357,11 +296,7 @@ async function deleteSession(sessionId) {
       currentSessionId.value = ''
       sessionLoading.value = false
       sessionError.value = ''
-      if (sessions.value.length > 0) {
-        await switchSession(sessions.value[0].session_id_wsh)
-      } else {
-        showWelcome()
-      }
+      showWelcome()
     }
   } catch (error) {
     appStore.addToast(error?.response?.data?.message || error?.message || '删除失败', 'error')
@@ -400,7 +335,6 @@ async function send() {
         role: 'ai',
         content: response.data.reply_wsh || '暂无回复',
         sources: response.data.sources_wsh || [],
-        needHuman: !!response.data.need_human_wsh,
       })
     } else {
       messages.value.push({
@@ -418,47 +352,6 @@ async function send() {
   } finally {
     loading.value = false
     scrollToBottom()
-  }
-}
-
-async function handoffToHuman() {
-  if (handoffLoading.value) return
-  if (!selectedMerchantId.value) {
-    appStore.addToast('请先选择要咨询的商家', 'error')
-    return
-  }
-  if (!currentSessionId.value) {
-    appStore.addToast('当前没有可转接的 AI 对话', 'error')
-    return
-  }
-  handoffLoading.value = true
-  try {
-    const response = await handoffAiToHuman({
-      session_id_wsh: currentSessionId.value,
-      merchant_id_wsh: Number(selectedMerchantId.value),
-    })
-    if (response.code === 200 && response.data?.user_id_wsh) {
-      await router.push({
-        path: '/chat',
-        query: {
-          userId: response.data.user_id_wsh,
-          name: response.data.name_wsh || '',
-          merchantId: selectedMerchantId.value,
-        },
-      })
-    } else {
-      appStore.addToast(
-        response.message || '该商家当前没有在线客服，请稍后再试或选择其他商家',
-        'error',
-      )
-    }
-  } catch (error) {
-    appStore.addToast(
-      error?.response?.data?.message || '该商家当前没有在线客服，请稍后再试或选择其他商家',
-      'error',
-    )
-  } finally {
-    handoffLoading.value = false
   }
 }
 
@@ -585,29 +478,6 @@ function scrollToBottom() {
 }
 
 .ai-message-row.is-user .ai-message-sources { color: color-mix(in srgb, var(--ref-cream) 68%, transparent); border-top-color: color-mix(in srgb, var(--ref-cream) 18%, transparent); }
-
-.handoff-panel {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  color: var(--ref-ink);
-  background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface));
-  border: 1px solid color-mix(in srgb, var(--ref-brand) 34%, var(--ref-line));
-  border-radius: var(--radius-control);
-}
-
-.handoff-panel__text, .handoff-panel__hint { margin: 0; color: var(--ref-ink-soft); font-size: var(--text-xs); }
-
-.handoff-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-
-.handoff-panel select {
-  min-width: 0;
-  flex: 1 1 180px;
-  height: var(--control-height-sm);
-  padding: 0 var(--space-3);
-  font-size: var(--text-xs);
-}
 
 .ai-typing {
   display: inline-flex;

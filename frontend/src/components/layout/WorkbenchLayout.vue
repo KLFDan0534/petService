@@ -1,18 +1,18 @@
 <template>
-  <div class="app-layout workbench-layout">
+  <div class="app-layout workbench-layout workbench-layout--linear">
     <aside class="sidebar" :class="{ 'sidebar--sunken': sidebarTone === 'sunken' }">
       <div class="sidebar-logo">
         <span>栖屿宠护</span>
         <small v-if="title">{{ title }}</small>
       </div>
       <div class="sidebar-user">
-        <button class="sidebar-avatar" type="button" aria-label="打开个人中心" @click="emit('profile')">
+        <button class="sidebar-avatar" type="button" aria-label="打开个人中心" :title="userName || '未登录用户'" @click="emit('profile')">
           <img v-if="avatarUrl" :src="avatarUrl" alt="" @error="avatarFailed">
           <span v-else aria-hidden="true">{{ initial }}</span>
         </button>
         <div class="workbench-user-copy">
           <div class="name">{{ userName || '未登录用户' }}</div>
-          <div class="role">{{ roleName }}</div>
+          <div class="role" :title="merchantName ? `所属商家：${merchantName}` : undefined">{{ roleName }}<template v-if="merchantName"> · {{ merchantName }}</template></div>
         </div>
       </div>
 
@@ -39,13 +39,22 @@
         </button>
         <div class="breadcrumb">{{ pageTitle || title }}</div>
         <div class="top-bar-right">
+          <button
+            class="linear-theme-toggle"
+            type="button"
+            :aria-label="isDarkTheme ? '切换到日间主题' : '切换到夜间主题'"
+            :title="isDarkTheme ? '切换到日间主题' : '切换到夜间主题'"
+            @click="appStore.toggleTheme()"
+          >
+            <AppIcon aria-hidden="true"><Sunny v-if="isDarkTheme" /><Moon v-else /></AppIcon>
+          </button>
           <slot name="header-actions" />
           <button
             v-if="showHeaderAvatar"
             class="user-avatar"
             type="button"
             aria-label="打开个人中心"
-            title="个人中心"
+            :title="userName || '个人中心'"
             @click="emit('profile')"
           >
             <img v-if="avatarUrl" :src="avatarUrl" alt="" @error="avatarFailed">
@@ -69,6 +78,10 @@
         <nav class="sidebar-nav" @click="drawerOpen = false">
           <slot name="navigation" />
         </nav>
+        <div class="workbench-footer">
+          <button type="button" @click="drawerOpen = false; emit('logout')">退出登录</button>
+          <router-link to="/dashboard">返回首页</router-link>
+        </div>
       </aside>
     </div>
 
@@ -88,15 +101,17 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Close, Menu } from '@element-plus/icons-vue'
+import { Close, Menu, Moon, Sunny } from '@element-plus/icons-vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { useAvatar } from '@/composables/useAvatar'
+import { useAppStore } from '@/stores/app'
 
 const props = defineProps({
   title: { type: String, required: true },
   pageTitle: { type: String, default: '' },
   userName: { type: String, default: '' },
   roleName: { type: String, default: '' },
+  merchantName: { type: String, default: '' },
   avatarUrl: { type: String, default: '' },
   showHeaderAvatar: { type: Boolean, default: true },
   sidebarTone: { type: String, default: 'surface' },
@@ -107,6 +122,10 @@ const emit = defineEmits(['logout', 'profile'])
 const { avatarUrl, avatarFailed } = useAvatar(() => props.avatarUrl)
 const initial = computed(() => (props.userName || '?').slice(0, 1).toUpperCase())
 const drawerOpen = ref(false)
+
+// 主题唯一来源：appStore.theme（html[data-theme]），与用户端 / 客服 / 照护师端共用同一偏好
+const appStore = useAppStore()
+const isDarkTheme = computed(() => appStore.isDarkTheme)
 
 function onKeydown(event) {
   if (event.key === 'Escape' && drawerOpen.value) drawerOpen.value = false
@@ -200,6 +219,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
 .workbench-footer button:hover,
 .workbench-footer a:hover {
+  color: var(--ref-ink);
+  background: var(--ref-sand);
+}
+
+.linear-theme-toggle {
+  display: grid;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  place-items: center;
+  color: var(--ref-ink-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.linear-theme-toggle:hover {
   color: var(--ref-ink);
   background: var(--ref-sand);
 }

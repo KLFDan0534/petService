@@ -1,6 +1,7 @@
 <template>
   <div id="app-root">
-    <UserLayout v-if="route.meta?.layout === 'user'">
+    <!-- workbench 页面（照护师工作台）自带 Linear 工作台外壳，不再套用户端顶栏 -->
+    <UserLayout v-if="route.meta?.layout === 'user' && !route.meta?.workbench">
       <router-view v-slot="{ Component }">
         <keep-alive :include="keepAliveNames">
           <component :is="Component" />
@@ -34,6 +35,7 @@
     </AppDialog>
 
     <PopupNotice />
+    <BackToTop />
     <!-- 语音操作助手：localStorage.voice_agent_enabled = '0' 可即时隐藏入口（不发版撤回） -->
     <VoiceAgent v-if="voiceEnabled" />
     <LoginPromptDialog :visible="appStore.showLoginPrompt" @close="appStore.closeLoginPrompt()" />
@@ -41,7 +43,7 @@
     <!-- 客服新消息右上角提醒 -->
     <transition name="cs-notice-fade">
       <button
-        v-if="csChatStore.incomingNotice"
+        v-if="authStore.isCs && csChatStore.incomingNotice"
         class="cs-incoming-notice"
         type="button"
         @click="onCsNoticeClick"
@@ -66,6 +68,7 @@ import UserLayout from '@/components/layout/UserLayout.vue'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import MerchantLayout from '@/components/layout/MerchantLayout.vue'
 import PopupNotice from '@/components/common/PopupNotice.vue'
+import BackToTop from '@/components/common/BackToTop.vue'
 import LoginPromptDialog from '@/components/common/LoginPromptDialog.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import VoiceAgent from '@/components/ai/VoiceAgent.vue'
@@ -82,12 +85,19 @@ watch(
   (loggedIn) => {
     if (loggedIn) {
       notificationStore.startPolling(30000)
-      // 客服上线即监听全局用户消息（任意页面都能提醒/发声）
-      if (authStore.isCs) csChatStore.connect()
       return
     }
     notificationStore.stopPolling()
-    csChatStore.disconnect()
+    notificationStore.reset()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => authStore.isLoggedIn && authStore.isCs,
+  (canReceive) => {
+    if (canReceive) csChatStore.connect()
+    else csChatStore.disconnect()
   },
   { immediate: true },
 )

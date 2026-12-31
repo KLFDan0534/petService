@@ -224,8 +224,11 @@ const tabs = [
   { key: 'pending', label: '待付款' },
   { key: 'paid', label: '已支付' },
   { key: 'confirmed', label: '待接收' },
+  { key: 'received', label: '已接收' },
   { key: 'in_progress', label: '服务中' },
   { key: 'completed', label: '已完成' },
+  { key: 'refunding', label: '退款中' },
+  { key: 'refunded', label: '已退款' },
   { key: 'cancelled', label: '已取消' },
 ]
 

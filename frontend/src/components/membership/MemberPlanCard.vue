@@ -70,7 +70,6 @@ const props = defineProps({
   featured: { type: Boolean, default: false },
   current: { type: Object, default: null },
   selected: { type: Boolean, default: false },
-  hasPending: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
 })
 
@@ -92,12 +91,10 @@ const dayText = computed(() => {
 
 const ctaText = computed(() => {
   if (isCurrent.value) return '续费本套餐'
-  if (props.hasPending) return '继续支付'
   return '立即开通'
 })
 const noteText = computed(() => {
   if (isCurrent.value) return '当前生效中的套餐'
-  if (props.hasPending) return '有一笔待支付订单'
   return ''
 })
 </script>

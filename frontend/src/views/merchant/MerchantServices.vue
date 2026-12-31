@@ -52,7 +52,7 @@
           {{ selectedCategoryId ? '该分类下暂无服务' : '暂无服务，点“新建服务”开始发布。' }}
         </div>
 
-        <div v-for="service in filteredServices" :key="service.id_wsh" class="table-row">
+        <div v-for="service in pagedServices" :key="service.id_wsh" class="table-row">
           <div class="service-summary">
             <img v-if="firstImage(service.images_wsh)" :src="firstImage(service.images_wsh)" :alt="service.name_wsh">
             <div>
@@ -74,6 +74,15 @@
           </div>
         </div>
       </div>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="服务列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
     </template>
 
     <AppDialog
@@ -248,6 +257,8 @@ import {
 import { getServiceCategoryList } from '@/api/serviceCategory'
 import { uploadProductImage } from '@/api/file'
 import { unitLabel } from '@/domain/BookingUnit'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 // 图片张数和单张大小的上限，前端先挡一道，后端还会再校验
 const MAX_MEDIA = 10
@@ -460,6 +471,7 @@ const filteredServices = computed(() => {
   const ids = getCategoryIdsIncludingChildren(selectedCategoryId.value, categories.value)
   return services.value.filter(s => ids.includes(s.category_id_wsh))
 })
+const { currentPage, pageSize, pageSizes, total, paged: pagedServices, setPage, setPageSize } = usePagination(filteredServices)
 
 function getCategoryName(categoryId) {
   const category = categories.value.find(item => item.id_wsh === categoryId)

@@ -3,7 +3,7 @@
     <PageHeader title="公告管理" description="发布平台公告，可按渠道推送给用户。">
       <button class="btn btn-primary" type="button" @click="showForm = true">+ 发布公告</button>
     </PageHeader>
-    <div v-for="n in notices" :key="n.id_wsh" class="card" style="margin-bottom:12px">
+    <div v-for="n in pagedNotices" :key="n.id_wsh" class="card" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <strong>{{ n.title_wsh }}</strong>
         <span>
@@ -14,6 +14,15 @@
       </div>
       <p style="margin-top:8px;font-size:14px;color:var(--color-muted-foreground)">{{ n.content_wsh }}</p>
     </div>
+    <PaginationBar
+      :page="currentPage"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      label="公告列表分页"
+      @update:page="setPage"
+      @update:page-size="setPageSize"
+    />
 
     <AppDialog :visible="showForm" :title="editingId ? '编辑公告' : '发布公告'" @close="showForm = false">
         <form id="noticeForm" @submit.prevent="editingId ? updateNotice() : createNotice()">
@@ -48,6 +57,8 @@ import { useAppStore } from '@/stores/app'
 import { getNotices, createNotice as apiCreateNotice, updateNotice as apiUpdateNotice, deleteNotice as apiDeleteNotice } from '@/api/notice'
 import AppDialog from '@/components/common/AppDialog.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const appStore = useAppStore()
 // 可选的发送方式，存库时是这些 value 用逗号拼起来的一串
@@ -56,6 +67,7 @@ const deliveryOptions = [
   { value: 'popup', label: '弹窗' },
 ]
 const notices = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedNotices, setPage, setPageSize } = usePagination(notices)
 const showForm = ref(false)
 const editingId = ref(null)
 const form = reactive({ title_wsh: '', content_wsh: '', type_wsh: 'notice', delivery_types_wsh: [] })

@@ -6,21 +6,8 @@ export const getAdminMemberPlans = (params) => request.get('/membership/admin/pl
 // 用户端能买的套餐，只返回在售的那些
 export const getActiveMemberPlans = () => request.get('/membership/plans/active')
 
-// 买会员，先出一笔待付款的会员订单
-export const createMembershipOrder = (data) => request.post('/membership/orders', data)
-
-// 我买过的会员记录，含没付款和已过期的
-export const getMyMembershipOrders = () => request.get('/membership/orders')
-
-// 付这笔会员订单的钱，付完会员立刻生效
-export const payMembershipOrder = (orderNo, payment_password_wsh) => request.post(`/membership/orders/${orderNo}/pay`, { payment_password_wsh })
-export const cancelMembershipOrder = (orderNo) => request.post(`/membership/orders/${orderNo}/cancel`)
-
-// 后台的会员订单列表，可按用户和时间筛
-export const getAdminMembershipOrders = (params) => request.get('/membership/orders/admin/list', { params })
-
-// 后台手工标记成已付款，线下转账收不到回执时用
-export const confirmMembershipOrderPaid = (orderNo) => request.post(`/membership/orders/admin/${orderNo}/pay`)
+// 买会员：输入支付密码直接余额扣款并开通/续费，会员立刻生效（不再先建会员订单）
+export const purchaseMembership = (data) => request.post('/membership/purchase', data)
 
 // 看我现在是什么等级会员、什么时候到期
 export const getMyMembership = () => request.get('/membership/me')

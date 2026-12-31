@@ -9,18 +9,10 @@ export const getMyKeeperInfo = () => request.get('/keepers/me')
 
 // 提交宠托师入驻申请，交完得等平台审
 export const createKeeper = (data) => request.post('/keepers', data)
-export const updateKeeper = (id, data) => request.put(`/keepers/${id}`, data)
+// 商家给名下寄养员单独设置最大接待宠物数（寄养员本人不能改）
+export const updateKeeperMaxPets = (id, maxPets) =>
+  request.put(`/keepers/${id}/max-pets`, { max_pets_wsh: maxPets })
 export const getKeepersByMerchant = (merchantId) => request.get(`/keepers/merchant/${merchantId}`)
-
-// 平台审核通过，通过后这人才能接单
-export const approveKeeper = (id) => request.post(`/keepers/${id}/approve`, {})
-
-// 平台驳回入驻申请，材料不合格时走这里
-export const rejectKeeper = (id) => request.post(`/keepers/${id}/reject`, {})
-
-// 切换接单开关，下线后就不再派新单过来
-export const updateKeeperOnlineStatus = (id, status) =>
-  request.patch(`/keepers/${id}/online-status`, { status_wsh: status })
 
 export const getMyKeeperApplication = () => request.get('/keepers/my-application')
 

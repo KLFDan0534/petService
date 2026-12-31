@@ -2,6 +2,7 @@
   <div class="amap-address-picker">
     <div :class="['picker-row', { 'picker-row--single': !hasActionButtons }]">
       <input
+        :id="inputId"
         :value="modelValue"
         class="form-control"
         :placeholder="placeholder"
@@ -122,12 +123,14 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Close, Location, MapLocation, Search } from '@element-plus/icons-vue'
 import { getCurrentAddress, loadAmap, reverseGeocodeDetail, searchAmapAddress } from '@/composables/useAmapLocation'
 import { useAppStore } from '@/stores/app'
+import { isValidCoordinate } from '@/utils/geo'
 
 // 既没有坐标也没搜到结果时，地图先落在市中心，总比空白强
 const DEFAULT_CENTER = Object.freeze({ longitude_wsh: 121.4737, latitude_wsh: 31.2304 })
 const SEARCH_DEBOUNCE_MS = 500
 
 const props = defineProps({
+  inputId: String,
   modelValue: { type: String, default: '' },
   latitude: { type: [Number, String], default: null },
   longitude: { type: [Number, String], default: null },
@@ -450,10 +453,8 @@ function selectTip(tip) {
 
 // 空字符串、null 转数字都会变成 0，得先确认拿到的是个正常数字
 function normalizePoint(longitude, latitude) {
-  const lng = Number(longitude)
-  const lat = Number(latitude)
-  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
-  return { longitude_wsh: lng, latitude_wsh: lat }
+  if (!isValidCoordinate(latitude, longitude)) return null
+  return { longitude_wsh: Number(longitude), latitude_wsh: Number(latitude) }
 }
 
 // 高德给的是 LngLat 对象，自己算出来的是普通对象，两种都得认

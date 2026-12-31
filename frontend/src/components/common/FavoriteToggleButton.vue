@@ -153,16 +153,16 @@ async function handleClick() {
 }
 
 .favorite-toggle.is-favorited {
-  color: var(--ref-brand-deep);
+  color: var(--ref-ink);
 }
 
 .favorite-toggle.has-text.is-favorited {
-  border-color: color-mix(in srgb, var(--ref-brand) 45%, var(--ref-line));
-  background: color-mix(in srgb, var(--ref-brand) 8%, var(--ref-surface));
+  border-color: color-mix(in srgb, #f5b301 60%, var(--ref-line));
+  background: color-mix(in srgb, #f5b301 14%, var(--ref-surface));
 }
 
 .favorite-toggle.is-favorited .favorite-toggle-icon {
-  color: var(--ref-brand-deep);
+  color: #f5b301;
 }
 
 .favorite-toggle.is-unfavorited {

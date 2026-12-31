@@ -12,7 +12,7 @@ export const register = (data) => request.post('/auth/register', data)
 // 先要一条短信验证码，拿到了才能往下填注册表单
 export const requestRegisterCaptcha = (data) => request.post('/auth/register/captcha', data)
 
-// 忘记密码，发验证码到手机走重置流程
+// 忘记密码：输入注册邮箱，后端生成临时密码并返回
 export const forgotPassword = (data) => request.post('/auth/forgot-password', data)
 
 // 取当前登录人的资料，刷新页面后靠它恢复登录态

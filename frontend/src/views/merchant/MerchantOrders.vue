@@ -119,7 +119,7 @@
 
         <p v-if="order.remark_wsh" class="remark">{{ order.remark_wsh }}</p>
 
-        <!-- 待分配订单可以就地指派；其余动作仍进详情页做 -->
+        <!-- 已确认订单可以就地改派；其余动作仍进详情页做 -->
         <footer class="order-actions">
           <template v-if="isReassignable(order)">
             <select v-model="assignSelection[assignKey(order)]" class="assign-select">
@@ -138,20 +138,6 @@
               :disabled="assigningOrderNo === order.order_no_wsh || !assignSelection[assignKey(order)]"
               @click="handleAssign(order)"
             >{{ assigningOrderNo === order.order_no_wsh ? '改派中...' : '改派' }}</button>
-          </template>
-          <template v-else-if="isUnassigned(order)">
-            <select v-model="assignSelection[assignKey(order)]" class="assign-select">
-              <option value="">选择看护人</option>
-              <option v-for="keeper in assignableKeepers" :key="keeper.id_wsh" :value="String(keeper.id_wsh)">
-                {{ keeper.name_wsh }}（在住 {{ keeper.current_pets_wsh || 0 }}/{{ keeper.max_pets_wsh || '-' }}）
-              </option>
-            </select>
-            <button
-              class="btn btn-sm btn-primary"
-              type="button"
-              :disabled="assigningOrderNo === order.order_no_wsh || !assignSelection[assignKey(order)]"
-              @click="handleAssign(order)"
-            >{{ assigningOrderNo === order.order_no_wsh ? '指派中...' : '指派' }}</button>
           </template>
           <button class="btn btn-sm btn-outline" type="button" @click="goDetail(order)">
             查看详情
@@ -214,7 +200,7 @@ const pageSize = ref(20)
 const pageSizes = [20, 50, 100]
 // 服务端全量状态计数：页签数字不能在前端算，否则只覆盖已加载的一页
 const statusCounts = ref({})
-// 待分配订单的指派选择：order_no -> keeperId
+// 改派选择：order_no -> keeperId
 const assignSelection = reactive({})
 const assignableKeepers = ref([])
 const assigningOrderNo = ref('')
@@ -300,8 +286,8 @@ async function loadOrders() {
     if (statsRes?.code === 200) {
       statusCounts.value = statsRes.data || {}
     }
-    // 指派下拉需要本商家的在职看护人；没有待分配订单时不必查
-    if (orders.value.some(isUnassigned)) {
+    // 改派下拉需要本商家的在职看护人；没有可改派订单时不必查
+    if (orders.value.some(isReassignable)) {
       await loadAssignableKeepers()
     }
   } catch (err) {
@@ -393,18 +379,13 @@ function countByTab(key) {
 }
 
 // 后端有时给英文有时给中文，这里统一翻成英文小写，后面判断就不用管来源了
-/** 指派选择器的 key：优先用订单ID，避免订单号缺失时多张卡片共用同一个 key */
+/** 改派选择器的 key：优先用订单ID，避免订单号缺失时多张卡片共用同一个 key */
 function assignKey(order) {
   return String(order.id_wsh || order.order_no_wsh || '')
 }
 
-/** 已支付但还没有负责人：需要商家指派或等待看护者抢单 */
-function isUnassigned(order) {
-  return orderStatus(order) === 'paid' && !order.keeper_id_wsh
-}
-
 /**
- * 已确认（已指派）且尚未开始服务的订单可以改派。
+ * 已确认（已自动派单）且尚未开始服务的订单可以改派。
  * 看护者排班冲突时，商家把订单转给另一位看护者，不必让用户退款重下。
  */
 function isReassignable(order) {
@@ -416,7 +397,7 @@ function reassignCandidates(order) {
   return assignableKeepers.value.filter(keeper => keeper.id_wsh !== order.keeper_id_wsh)
 }
 
-/** 加载本商家的在职看护人，供指派下拉使用 */
+/** 加载本商家的在职看护人，供改派下拉使用 */
 async function loadAssignableKeepers() {
   const merchantId = orders.value.find(order => order.merchant_id_wsh)?.merchant_id_wsh
   if (!merchantId) return
@@ -440,14 +421,14 @@ async function handleAssign(order) {
   try {
     const res = await assignOrder({ order_no_wsh: order.order_no_wsh, keeper_id_wsh: keeperId })
     if (res.code === 200) {
-      appStore.addToast('指派成功', 'success')
+      appStore.addToast('改派成功', 'success')
       delete assignSelection[key]
       await loadOrders()
       return
     }
-    appStore.addToast(res.message || '指派失败', 'error')
+    appStore.addToast(res.message || '改派失败', 'error')
   } catch (e) {
-    appStore.addToast(e?.response?.data?.message || e?.message || '指派失败', 'error')
+    appStore.addToast(e?.response?.data?.message || e?.message || '改派失败', 'error')
   } finally {
     assigningOrderNo.value = ''
   }

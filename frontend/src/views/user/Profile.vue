@@ -301,9 +301,9 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import {
   Camera,
-  ChatDotRound,
   Collection,
   Medal,
+  Phone,
   Shop,
   Star,
   Ticket,
@@ -456,11 +456,12 @@ const heroCards = computed(() => [
   },
 ])
 
-/* 次要入口：工单 / 投诉 / 收藏 / 身份与服务 */
+/* 次要入口 */
 const serviceEntries = computed(() => [
-  { key: 'tickets', label: '我的工单', desc: '申诉与沟通记录', to: '/tickets', icon: ChatDotRound },
-  { key: 'complaints', label: '我的投诉', desc: '订单与门店问题', to: '/complaints', icon: Warning },
+  { key: 'tickets', label: '我的投诉', desc: '向平台投诉并查看处理结果', to: '/tickets', icon: Warning },
+  { key: 'reviews', label: '我的评价', desc: '我评过的服务', to: '/my-reviews', icon: Star },
   { key: 'favorites', label: '我的收藏', desc: `已收藏 ${favoriteTotal.value} 项`, to: '/favorites', icon: Star },
+  { key: 'contacts', label: '联系方式', desc: '预约联系人和电话', to: '/contacts', icon: Phone },
   { key: 'identity', label: '身份与服务', desc: '商家 · 照护师 · 客服', to: '/profile/identity', icon: Shop },
 ])
 

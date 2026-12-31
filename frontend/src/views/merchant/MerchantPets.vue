@@ -48,11 +48,20 @@
         </div>
       </div>
 
-      <DataTable :columns="columns" :data="filteredPets" row-key="id_wsh">
+      <DataTable :columns="columns" :data="pagedPets" row-key="id_wsh">
         <template #default="{ row }">
           <button class="btn btn-sm btn-outline" type="button" @click="viewing = row">查看</button>
         </template>
       </DataTable>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="宠物列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
 
       <AppDialog :visible="!!viewing" :width="440" title="宠物档案" @close="viewing = null">
         <dl v-if="viewing" class="pet-detail">
@@ -82,6 +91,8 @@ import AppDialog from '@/components/common/AppDialog.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { getMerchantPets } from '@/api/pet'
 import { petTypeLabel } from '@/domain/PetDomain'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const loading = ref(true)
 const loadError = ref('')
@@ -111,6 +122,7 @@ const filteredPets = computed(() => {
       owner_name_wsh: pet.owner_name_wsh || '—',
     }))
 })
+const { currentPage, pageSize, pageSizes, total, paged: pagedPets, setPage, setPageSize } = usePagination(filteredPets)
 
 const columns = [
   { label: '宠物', key: 'name_wsh' },

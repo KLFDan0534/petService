@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getCurrentUser } from '@/api/auth'
@@ -9,6 +10,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: vi.fn() }))
 vi.mock('@/api/auth', () => ({ getCurrentUser: vi.fn() }))
 
 it('后台两处头像同步刷新，旧地址走代理，加载失败显示昵称首字', async () => {
+  setActivePinia(createPinia())
   const auth = reactive({ isAdmin: true, user: { nickname_wsh: '管理员' } })
   useAuthStore.mockReturnValue(auth)
   getCurrentUser.mockResolvedValue({ code: 200, data: { avatar_wsh: 'http://localhost:9000/pet/avatars/a.jpg' } })

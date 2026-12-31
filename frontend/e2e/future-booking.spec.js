@@ -46,61 +46,62 @@ async function freeBookingWindow(page) {
 
 async function login(page) {
   await page.goto(`${BASE}/login`)
-  await page.getByPlaceholder('请输入用户名').fill('owner')
-  await page.getByPlaceholder('请输入密码').fill('pet123456')
+  await page.locator('#login-username').fill('owner')
+  await page.locator('#login-password').fill('pet123456')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.waitForURL('**/dashboard')
 }
 
 test.describe('关店商家未来预约（浏览器端）', () => {
-  test('正向：关店(store_status=0)+政策开(future_booking=1)仍可预约并支付', async ({ page }) => {
+  test('休息中且开放未来预约的商家可预约到店并进入支付中心', async ({ page }) => {
     await login(page)
 
     await page.goto(`${BASE}/merchants/104`)
     await page.getByText('Test Pet Shop').first().waitFor()
 
-    const bookButton = page.locator('.service-action button').first()
+    const bookButton = page.locator('.md-service-action button').first()
     await expect(bookButton).toBeEnabled()
     await expect(bookButton).toHaveText('休息中·可预约')
+    const storeAddress = await page.getByText('地址', { exact: true }).locator('+ dd').innerText()
+    expect(storeAddress).not.toBe('地址待补充')
     await bookButton.click()
 
-    // U6 导航契约：商家详情预约按钮收敛到服务详情页并带 book=1 打开下单弹窗
-    await page.waitForURL(/\/services\/\d+\?book=1/)
-    const dialog = page.locator('.order-modal')
+    // 打开预约后页面会移除一次性的 book 参数。
+    await page.waitForURL(/\/services\/\d+(\?book=1)?$/)
+    const dialog = page.locator('.order-create-dialog')
     await expect(dialog).toBeVisible()
-
-    await dialog.locator('select').nth(0).selectOption('109')
-    const merchantSelect = dialog.locator('select').nth(1)
-    await expect(merchantSelect).toBeDisabled()
-    await expect(merchantSelect).toHaveValue('104')
-    const keeperSelect = dialog.locator('select').nth(2)
-    await expect(keeperSelect).toBeEnabled({ timeout: 15000 })
-    await keeperSelect.selectOption('200')
-
-    await dialog.getByRole('button', { name: '商家位置' }).click()
+    await dialog.getByRole('combobox', { name: '宠物' }).selectOption('109')
+    const address = dialog.getByTestId('delivery-address')
+    await expect(address).toHaveValue(storeAddress)
+    await expect(address).not.toBeEditable()
 
     const { startDate, endDate } = await freeBookingWindow(page)
-    const dateInputs = dialog.locator('input[type="date"]')
-    const slotSelects = dialog.locator('select')
-    await dateInputs.nth(0).fill(startDate)
-    await expect(slotSelects.nth(3)).toBeEnabled()
-    await slotSelects.nth(3).selectOption({ index: 1 })
-    await dateInputs.nth(1).fill(endDate)
-    await expect(slotSelects.nth(4)).toBeEnabled()
-    await slotSelects.nth(4).selectOption({ index: 1 })
-
-    await dialog.getByPlaceholder('联系人姓名').fill('Tom')
-    await dialog.getByPlaceholder('联系人手机号').fill('13800000002')
-
+    await dialog.locator('input[type="date"]').fill(startDate)
+    await dialog.getByRole('combobox', { name: /送达时间|开始时间/ }).selectOption({ index: 1 })
+    if (await dialog.getByTestId('nights-input').count()) {
+      await expect(dialog.getByTestId('checkout-date')).toHaveValue(endDate)
+      await dialog.getByRole('combobox', { name: '接回时间' }).selectOption({ index: 1 })
+    }
+    await dialog.getByRole('textbox', { name: '联系人' }).fill('Tom')
+    await dialog.getByRole('textbox', { name: '联系电话' }).fill('010-0001')
+    await expect(dialog.locator('.estimate strong')).toBeVisible()
+    const submitted = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/orders'))
     await dialog.getByRole('button', { name: '确认下单' }).click()
+    const payload = (await submitted).postDataJSON()
+    expect(Object.keys(payload).filter(k => /address|latitude|longitude|location_source/.test(k))).toEqual([])
 
     await expect(dialog).toBeHidden()
-    // U6 导航契约：下单成功后进入订单详情页（不再回落到 /orders 列表）
     await page.waitForURL(/\/orders\/\d+/)
-    const payButton = page.getByRole('button', { name: '余额支付' }).first()
-    await expect(payButton).toBeVisible()
-    await payButton.click()
-    await expect(page.locator('.toast', { hasText: '支付成功' }).first()).toBeVisible()
+    await expect(page.getByText(storeAddress, { exact: true })).toBeVisible()
+    await expect(page.getByText('010-0001', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: '去支付' }).click()
+    const checkout = page.locator('.checkout-card')
+    await expect(checkout).toBeVisible()
+    if (process.env.E2E_PAYMENT_PIN) {
+      await checkout.locator('input').fill(process.env.E2E_PAYMENT_PIN)
+      await checkout.getByRole('button', { name: '确认支付' }).click()
+      await expect(page.getByText('支付成功', { exact: true })).toBeVisible()
+    }
   })
 
   test('负向：政策关闭(future_booking=0)的商家预约按钮禁用', async ({ page }) => {
@@ -109,7 +110,7 @@ test.describe('关店商家未来预约（浏览器端）', () => {
     await page.goto(`${BASE}/merchants/201`)
     await page.getByText('E2E Policy Off Shop').first().waitFor()
 
-    const bookButton = page.locator('.service-action button').first()
+    const bookButton = page.locator('.md-service-action button').first()
     await expect(bookButton).toBeDisabled()
   })
 
@@ -119,7 +120,7 @@ test.describe('关店商家未来预约（浏览器端）', () => {
     await page.goto(`${BASE}/merchants/1`)
     await page.getByText('Happy Pet Store').first().waitFor()
 
-    const bookButton = page.locator('.service-action button').first()
+    const bookButton = page.locator('.md-service-action button').first()
     await expect(bookButton).toBeEnabled()
     await expect(bookButton).toHaveText('预约')
   })

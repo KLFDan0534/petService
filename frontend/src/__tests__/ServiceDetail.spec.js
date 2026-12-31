@@ -10,9 +10,8 @@ const routeHolder = vi.hoisted(() => ({ route: null }))
 const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
   getServiceDetail: vi.fn(),
-  getRatings: vi.fn(),
-  merchantGetById: vi.fn(),
-  keeperGetByMerchant: vi.fn(),
+  getServiceComments: vi.fn(),
+  contactMerchantCs: vi.fn(),
 }))
 
 // 路由参数放在外面这个 reactive 对象里，测试中途改一下就能假装"用户从 S1 跳到了 S2"
@@ -28,19 +27,17 @@ vi.mock('vue-router', async () => {
 
 vi.mock('@/api/service', () => ({
   getServiceDetail: mocks.getServiceDetail,
+  getServiceComments: mocks.getServiceComments,
 }))
 
-vi.mock('@/api/rating', () => ({
-  getRatings: mocks.getRatings,
+vi.mock('@/api/chat', () => ({
+  contactMerchantCs: mocks.contactMerchantCs,
 }))
 
-vi.mock('@/services/merchantService', () => ({
-  getById: mocks.merchantGetById,
-}))
-
-vi.mock('@/services/keeperService', () => ({
-  getByMerchant: mocks.keeperGetByMerchant,
-}))
+function fakeToken() {
+  const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))
+  return `e30.${payload}.sig`
+}
 
 function detailData(overrides = {}) {
   return {
@@ -57,8 +54,6 @@ function detailData(overrides = {}) {
       price_wsh: 199,
       unit_wsh: 'night',
       service_version_wsh: 'v1',
-      service_rating_wsh: 4.5,
-      service_rating_count_wsh: 12,
       bookable_wsh: true,
       bookable_reason_wsh: null,
       media_wsh: [
@@ -97,14 +92,7 @@ describe('ServiceDetail.vue 公开产品详情页', () => {
     localStorage.clear()
     vi.clearAllMocks()
     mocks.getServiceDetail.mockResolvedValue(detailData())
-    mocks.getRatings.mockResolvedValue({
-      code: 200,
-      data: [{ id_wsh: 1, user_id_wsh: 3, score_wsh: 5, content_wsh: '很满意', created_at_wsh: '2026-01-01' }],
-    })
-    mocks.merchantGetById.mockResolvedValue({ id_wsh: 10, name_wsh: '萌宠之家', address_wsh: '上海市' })
-    mocks.keeperGetByMerchant.mockResolvedValue([
-      { id_wsh: 5, name_wsh: '张阿姨', avatar_wsh: '', experience_years_wsh: 3 },
-    ])
+    mocks.getServiceComments.mockResolvedValue({ code: 200, data: [] })
   })
 
   // 让接口一直不返回，页面就会永远停在加载中，这样才能检查加载提示本身
@@ -125,7 +113,6 @@ describe('ServiceDetail.vue 公开产品详情页', () => {
     expect(wrapper.find('.d-price').text()).toContain('199.00')
     expect(wrapper.find('.d-price').text()).toContain('/ 按夜')
     expect(wrapper.find('.d-desc').text()).toContain('专业寄养服务')
-    expect(wrapper.find('.d-rating').text()).toContain('4.5')
     expect(mainImageSrc(wrapper)).toBe('/images/cover.jpg')
   })
 
@@ -198,17 +185,12 @@ describe('ServiceDetail.vue 公开产品详情页', () => {
     expect(unavailable.find('.d-empty .btn').text()).toBe('返回服务列表')
   })
 
-  // 评价、商家、看护员三个接口一起报错，产品本身的内容也不能跟着消失
-  it('F-DET-007 商家/评价加载失败不抹掉核心产品内容', async () => {
-    mocks.getRatings.mockRejectedValue(new Error('评价接口异常'))
-    mocks.merchantGetById.mockRejectedValue(new Error('商家接口异常'))
-    mocks.keeperGetByMerchant.mockRejectedValue(new Error('看护员接口异常'))
+  it('F-DET-007 详情直接使用服务返回的商家名且不展示看护员列表', async () => {
     const wrapper = createWrapper()
     await flushPromises()
     expect(wrapper.find('h1').text()).toBe('标准寄养')
     expect(mainImageSrc(wrapper)).toBe('/images/cover.jpg')
-    expect(wrapper.find('.d-provider-info strong').text()).toBe('萌宠之家')
-    expect(wrapper.text()).toContain('评价加载失败')
+    expect(wrapper.find('.d-merchant-icon').attributes('aria-label')).toContain('萌宠之家')
     expect(wrapper.find('.d-keepers').exists()).toBe(false)
   })
 
@@ -267,12 +249,34 @@ describe('ServiceDetail.vue 公开产品详情页', () => {
     expect(thumbs[0].attributes('aria-label')).toBe('查看第 1 张图片')
     expect(thumbs[0].attributes('aria-current')).toBe('true')
     expect(thumbs[1].attributes('aria-current')).toBeUndefined()
-    expect(wrapper.find('.d-provider').element.tagName).toBe('BUTTON')
-    expect(wrapper.find('.d-provider').attributes('aria-label')).toContain('萌宠之家')
-    const keeper = wrapper.find('.d-keeper')
-    expect(keeper.element.tagName).toBe('BUTTON')
-    expect(keeper.attributes('aria-label')).toContain('张阿姨')
+    const merchantLink = wrapper.find('.d-merchant-icon')
+    expect(merchantLink.attributes('aria-label')).toContain('萌宠之家')
+    expect(wrapper.find('.d-comments').exists() || wrapper.text().includes('暂无评论')).toBe(true)
     expect(wrapper.find('.btn-primary').text()).toContain('立即预约')
+  })
+
+  it('联系客服按钮紧挨商家主页入口，点击后分配该商家客服并进入聊天', async () => {
+    mocks.contactMerchantCs.mockResolvedValue({
+      code: 200,
+      data: { user_id_wsh: 80, name_wsh: '萌宠之家客服', merchant_name_wsh: '萌宠之家' },
+    })
+    localStorage.setItem('token', fakeToken())
+
+    const wrapper = createWrapper()
+    await flushPromises()
+    const actions = wrapper.find('.d-info-actions')
+    expect(actions.find('.d-contact-btn').text()).toContain('联系客服')
+    expect(actions.find('.d-merchant-icon').attributes('title')).toContain('萌宠之家')
+
+    await actions.find('.d-contact-btn').trigger('click')
+    await flushPromises()
+
+    expect(mocks.contactMerchantCs).toHaveBeenCalledWith(10)
+    expect(mocks.routerPush).toHaveBeenCalledWith({
+      path: '/chat',
+      query: { userId: 80, name: '萌宠之家客服', merchantName: '萌宠之家' },
+    })
+    localStorage.clear()
   })
 
   // 门店不能在线预约时，按钮不能变成点不动的死按钮，点下去要说明为什么不能约

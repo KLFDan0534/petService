@@ -1,9 +1,10 @@
 <template>
   <WorkbenchLayout
-    :title="isSupportOnly ? '客服' : '商家'"
+    :title="isSupportPage ? '客服' : '商家'"
     :page-title="pageTitle"
     :user-name="userName"
-    :role-name="isSupportOnly ? '商家客服' : '商家'"
+    :role-name="isSupportPage ? '商家客服' : '商家'"
+    :merchant-name="isSupportPage ? merchantName : ''"
     :avatar-url="authStore.user?.avatar_wsh || ''"
     :tabs="bottomTabs"
     @logout="logout"
@@ -28,7 +29,6 @@
     </template>
 
     <template #header-actions>
-      <ThemeToggle />
       <MessageIndicator />
     </template>
 
@@ -37,28 +37,26 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Avatar,
   ChatDotRound,
   Clock,
-  DataBoard,
   Goods,
   Headset,
   List,
+  Money,
   Odometer,
   Shop,
-  Tickets,
   TrendCharts,
   User,
-  Warning,
 } from '@element-plus/icons-vue'
 import WorkbenchLayout from '@/components/layout/WorkbenchLayout.vue'
 import MessageIndicator from '@/components/common/MessageIndicator.vue'
-import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import { resetDynamicRoutes } from '@/router'
+import { getCsMerchants } from '@/api/csWorkbench'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -71,6 +69,7 @@ const merchantNavGroups = [
     items: [
       { route: '/merchant/dashboard', label: '工作台', icon: Odometer },
       { route: '/merchant/orders', label: '订单', icon: List },
+      { route: '/merchant/refunds', label: '退款', icon: Money },
       { route: '/merchant/pets', label: '宠物', icon: Avatar },
       { route: '/merchant/statistics', label: '数据统计', icon: TrendCharts },
     ],
@@ -85,37 +84,35 @@ const merchantNavGroups = [
       { route: '/merchant/profile', label: '门店资料', icon: Shop },
     ],
   },
-  {
-    label: '客服',
-    items: [
-      { route: '/merchant/support/dashboard', label: '去客服台', icon: DataBoard },
-    ],
-  },
 ]
 
 const supportNavGroup = {
   label: '客服台',
   items: [
-    { route: '/merchant/support/dashboard', label: '工作台', icon: DataBoard },
     { route: '/merchant/support/chat', label: '会话', icon: ChatDotRound },
-    { route: '/merchant/support/tickets', label: '工单', icon: Tickets },
-    { route: '/merchant/support/complaints', label: '投诉', icon: Warning },
   ],
 }
 
-const isSupportOnly = computed(() => (
-  authStore.isCs
-  && !authStore.isAdmin
-  && !authStore.isMerchant
-))
-const visibleNavItems = computed(() => (isSupportOnly.value ? [supportNavGroup] : merchantNavGroups))
+const isSupportPage = computed(() => authStore.isCs && route.path.startsWith('/merchant/support/'))
+const visibleNavItems = computed(() => (isSupportPage.value ? [supportNavGroup] : merchantNavGroups))
 const pageTitle = computed(() => (
   route.meta?.title
   || visibleNavItems.value.flatMap((group) => group.items).find((item) => item.route === route.path)?.label
-  || (isSupportOnly.value ? '客服' : '商家')
+  || (isSupportPage.value ? '客服' : '商家')
 ))
 const userName = computed(() => authStore.user?.nickname_wsh || authStore.user?.username_wsh || '商家用户')
-const bottomTabs = computed(() => (isSupportOnly.value ? [] : merchantNavGroups[0].items))
+const bottomTabs = computed(() => (isSupportPage.value ? [] : merchantNavGroups[0].items))
+const merchantName = ref('')
+
+watch(isSupportPage, async (active) => {
+  if (!active) return
+  try {
+    const res = await getCsMerchants()
+    merchantName.value = (res?.data || []).map((m) => m.merchant_name_wsh).filter(Boolean).join('、')
+  } catch {
+    merchantName.value = ''
+  }
+}, { immediate: true })
 
 function goProfile() {
   router.push('/profile')

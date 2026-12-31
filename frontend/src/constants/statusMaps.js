@@ -52,7 +52,7 @@ export const KeeperOnlineStatus = {
   4: { label: '忙碌', badge: 'badge-warning' },
 }
 
-// 用户投诉的处理进度；后面三组是工单的进度、分类和紧急程度
+// 平台投诉与历史工单
 export const ComplaintStatus = {
   pending: { label: '待处理', badge: 'badge-warning' },
   processing: { label: '受理中', badge: 'badge-info' },
@@ -68,17 +68,11 @@ export const TicketStatus = {
 }
 
 export const TicketCategory = {
-  complaint: { label: '投诉', badge: 'badge-danger' },
+  appeal: { label: '订单申诉', badge: 'badge-warning' },
+  complaint: { label: '历史工单 · 投诉', badge: 'badge-danger' },
   question: { label: '咨询', badge: 'badge-info' },
   suggestion: { label: '建议', badge: 'badge-warning' },
   other: { label: '其他', badge: 'badge-secondary' },
-}
-
-export const TicketPriority = {
-  low: { label: '低', badge: 'badge-secondary' },
-  medium: { label: '中', badge: 'badge-info' },
-  high: { label: '高', badge: 'badge-warning' },
-  urgent: { label: '紧急', badge: 'badge-danger' },
 }
 
 // 用户写的评价要不要过审；下面一组是追评的审核结果
@@ -106,19 +100,12 @@ export const UserStatus = {
   1: { label: '正常', badge: 'badge-success' },
 }
 
-// 一笔交易的结果；下面两组是提现进度和支付结果
+// 一笔交易的结果
 export const TransactionStatus = {
   pending: { label: '待处理', badge: 'badge-warning' },
   success: { label: '成功', badge: 'badge-success' },
   completed: { label: '已完成', badge: 'badge-success' },
   failed: { label: '失败', badge: 'badge-danger' },
-}
-
-export const WithdrawalStatus = {
-  pending: { label: '待审核', badge: 'badge-warning' },
-  approved: { label: '已通过', badge: 'badge-success' },
-  rejected: { label: '已拒绝', badge: 'badge-danger' },
-  completed: { label: '已完成', badge: 'badge-success' },
 }
 
 export const PaymentStatus = {
@@ -127,33 +114,38 @@ export const PaymentStatus = {
   failed: { label: '支付失败', badge: 'badge-danger' },
 }
 
-// 消息是哪一类，前端按这个选标签颜色；下面一组是收藏对象的种类
+// 消息是哪一类，前端按这个选标签颜色
 export const NotificationTypeMap = {
   system: { label: '系统', badge: 'badge-info' },
   order: { label: '订单', badge: 'badge-primary' },
+  order_fulfillment: { label: '服务进度', badge: 'badge-primary' },
+  care_record: { label: '照护动态', badge: 'badge-primary' },
+  order_feedback: { label: '订单评价', badge: 'badge-success' },
+  order_paid: { label: '新订单', badge: 'badge-primary' },
+  refund: { label: '退款', badge: 'badge-warning' },
+  refund_result: { label: '退款结果', badge: 'badge-warning' },
+  refund_admin: { label: '退款审核', badge: 'badge-warning' },
+  settlement: { label: '结算', badge: 'badge-info' },
+  wallet: { label: '钱包', badge: 'badge-info' },
+  coupon: { label: '优惠券', badge: 'badge-info' },
+  membership: { label: '会员', badge: 'badge-info' },
   notice: { label: '公告', badge: 'badge-warning' },
   complaint: { label: '投诉', badge: 'badge-danger' },
   ticket: { label: '工单', badge: 'badge-info' },
   chat: { label: '客服', badge: 'badge-primary' },
-  order_fulfillment: { label: '服务进度', badge: 'badge-primary' },
-  order_feedback: { label: '订单评价', badge: 'badge-success' },
+  service_comment: { label: '评价', badge: 'badge-info' },
+  review: { label: '审核结果', badge: 'badge-info' },
+  report: { label: '举报', badge: 'badge-warning' },
+  report_admin: { label: '举报审核', badge: 'badge-warning' },
+  ai_report: { label: 'AI 报告', badge: 'badge-info' },
 }
 
-export const FavoriteTargetTypeMap = {
-  merchant: { label: '商家', badge: 'badge-info' },
-  keeper: { label: '寄养员', badge: 'badge-primary' },
-  service: { label: '服务', badge: 'badge-success' },
-}
+export const NotificationTypeOptions = Object.entries(NotificationTypeMap)
+  .map(([value, meta]) => ({ value, label: meta.label }))
 
 export const ReadStatus = {
   0: { label: '未读', badge: 'badge-warning' },
   1: { label: '已读', badge: 'badge-success' },
-}
-
-export const TicketCategoryMap = {
-  appeal: { label: '申诉', badge: 'badge-warning' },
-  complaint: { label: '投诉', badge: 'badge-error' },
-  other: { label: '其他', badge: 'badge-info' },
 }
 
 // 查中文文案；查不到就把原始值原样吐出来，实在没有就显示 -

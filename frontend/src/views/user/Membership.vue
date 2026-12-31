@@ -3,12 +3,7 @@
     <PageHeader
       title="会员中心"
       description="每次开通或续费成功后，赠券会发到「我的优惠券」。会员到期后不会自动续费。"
-    >
-      <button type="button" class="btn btn-outline" @click="scrollTo('ms-orders')">
-        会员订单
-        <span v-if="pendingOrders.length" class="badge badge-warning">{{ pendingOrders.length }}</span>
-      </button>
-    </PageHeader>
+    />
 
     <div class="stat-grid membership-stats" aria-label="会员概览">
       <div v-for="fact in facts" :key="fact.key" class="stat-card">
@@ -127,7 +122,6 @@
             :featured="plan.id_wsh === featuredId"
             :current="currentPlan"
             :selected="selectedId === plan.id_wsh"
-            :has-pending="pendingPlanIds.includes(plan.id_wsh)"
             :busy="submittingPlanId === plan.id_wsh"
             @select="selectedId = plan.id_wsh"
             @open="openPlan(plan)"
@@ -197,62 +191,6 @@
           </table>
         </div>
       </template>
-    </section>
-
-    <section id="ms-orders" class="membership-section" aria-labelledby="membership-orders-title">
-      <div class="section-heading">
-        <div>
-          <h2 id="membership-orders-title">会员订单</h2>
-          <p>未完成支付的订单会保留在这里，可以继续支付或取消。</p>
-        </div>
-      </div>
-
-      <div class="order-grid">
-        <div class="card order-panel">
-          <h3>待支付</h3>
-          <template v-if="pendingOrders.length">
-            <div v-for="order in pendingOrders" :key="order.order_no_wsh" class="pending-item">
-              <p class="pending-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }} 尚未完成支付</p>
-              <p class="pending-amount"><span>¥</span>{{ amountText(order.amount_wsh) }}</p>
-              <p class="pending-meta">{{ order.order_no_wsh }} · {{ fmtDateTime(order.created_at_wsh) }}</p>
-              <div class="ms-pending-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm"
-                  :disabled="Boolean(cancellingOrderNo)"
-                  @click="openPending(order)"
-                >
-                  余额支付
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-danger btn-sm"
-                  :disabled="cancellingOrderNo === order.order_no_wsh"
-                  @click="cancelOrder(order)"
-                >
-                  {{ cancellingOrderNo === order.order_no_wsh ? '取消中…' : '取消订单' }}
-                </button>
-              </div>
-            </div>
-          </template>
-          <p v-else class="order-empty">没有待支付的会员订单。支付完成后会员立即生效。</p>
-        </div>
-
-        <div class="card order-panel">
-          <h3>历史订单</h3>
-          <ul v-if="historyOrders.length" class="history-list">
-            <li v-for="order in historyOrders" :key="order.order_no_wsh">
-              <span class="history-name">{{ order.plan_name_wsh || order.plan_code_wsh || '会员套餐' }}</span>
-              <span class="history-date">{{ fmtDateTime(order.paid_at_wsh || order.created_at_wsh) }}</span>
-              <span class="history-amount">¥{{ money(order.amount_wsh) }}</span>
-              <span :class="['badge', orderStatusBadge(order.status_wsh)]">
-                {{ orderStatusText(order.status_wsh) }}
-              </span>
-            </li>
-          </ul>
-          <p v-else class="order-empty">还没有会员订单。</p>
-        </div>
-      </div>
     </section>
 
     <AppDialog
@@ -330,26 +268,6 @@
         </template>
       </template>
     </AppDialog>
-
-    <AppDialog
-      :visible="Boolean(cancelTarget)"
-      title="取消会员订单"
-      description="取消后需要重新下单，已支付订单不受影响。"
-      size="sm"
-      @close="closeCancelDialog"
-    >
-      <p v-if="cancelTarget" class="dialog-note">
-        {{ cancelTarget.order_no_wsh }} · ¥{{ money(cancelTarget.amount_wsh) }}
-      </p>
-      <template #footer>
-        <button type="button" class="btn btn-outline" :disabled="Boolean(cancellingOrderNo)" @click="closeCancelDialog">
-          再想想
-        </button>
-        <button type="button" class="btn btn-danger" :disabled="Boolean(cancellingOrderNo)" @click="confirmCancel">
-          {{ cancellingOrderNo ? '取消中…' : '确认取消' }}
-        </button>
-      </template>
-    </AppDialog>
   </div>
 </template>
 
@@ -366,7 +284,6 @@ import RollingNumber from '@/components/membership/RollingNumber.vue'
 import TierEmblem from '@/components/membership/TierEmblem.vue'
 import {
   fmtDate,
-  fmtDateTime,
   getValidity,
   isActiveMembership,
   money,
@@ -376,12 +293,9 @@ import {
   tierVars,
 } from '@/domain/MembershipTier'
 import {
-  cancelMembershipOrder,
-  createMembershipOrder,
   getActiveMemberPlans,
   getMyMembership,
-  getMyMembershipOrders,
-  payMembershipOrder,
+  purchaseMembership,
 } from '@/api/membership'
 
 const appStore = useAppStore()
@@ -390,22 +304,18 @@ const loading = ref(true)
 const loadError = ref('')
 const membership = ref(null)
 const plans = ref([])
-const orders = ref([])
 const selectedId = ref(null)
 const sweep = ref(0)
 let loadVersion = 0
 
 const submittingPlanId = ref(null)
 const paymentPassword = ref('')
-const pendingPayment = ref(null)
-const cancellingOrderNo = ref('')
 const isRenewing = ref(false)
 
 const dialogOpen = ref(false)
 const dialogPlan = ref(null)
 const dialogStage = ref('confirm')
 const dialogError = ref('')
-const cancelTarget = ref(null)
 
 const active = computed(() => isActiveMembership(membership.value))
 const validity = computed(() => getValidity(membership.value))
@@ -417,10 +327,6 @@ const previewPlan = computed(() => {
   if (selectedId.value == null || selectedId.value === currentPlan.value?.id_wsh) return null
   return plans.value.find(plan => plan.id_wsh === selectedId.value) || null
 })
-
-const pendingOrders = computed(() => orders.value.filter(order => order.status_wsh === 'pending'))
-const pendingPlanIds = computed(() => pendingOrders.value.map(order => order.plan_id_wsh))
-const historyOrders = computed(() => orders.value.filter(order => order.status_wsh !== 'pending'))
 
 const featuredId = computed(() => currentPlan.value?.id_wsh
   ?? plans.value.find(plan => Number(plan.level_wsh) === 3)?.id_wsh
@@ -477,12 +383,11 @@ async function loadAll() {
     const results = await Promise.allSettled([
       getMyMembership(),
       getActiveMemberPlans(),
-      getMyMembershipOrders(),
     ])
     if (version !== loadVersion) return
 
     const errors = []
-    const [membershipResult, plansResult, ordersResult] = results
+    const [membershipResult, plansResult] = results
     if (membershipResult.status === 'fulfilled' && membershipResult.value?.code === 200) {
       membership.value = membershipResult.value.data || null
     } else {
@@ -492,11 +397,6 @@ async function loadAll() {
       plans.value = Array.isArray(plansResult.value.data) ? plansResult.value.data : []
     } else {
       errors.push(resultError(plansResult, '会员套餐加载失败'))
-    }
-    if (ordersResult.status === 'fulfilled' && ordersResult.value?.code === 200) {
-      orders.value = Array.isArray(ordersResult.value.data) ? ordersResult.value.data : []
-    } else {
-      errors.push(resultError(ordersResult, '会员订单加载失败'))
     }
 
     loadError.value = errors[0] || ''
@@ -514,54 +414,15 @@ function resultError(result, fallback) {
 }
 
 async function reloadState() {
-  const [membershipResult, ordersResult] = await Promise.all([
-    getMyMembership(),
-    getMyMembershipOrders(),
-  ])
+  const membershipResult = await getMyMembership()
   if (membershipResult.code !== 200) {
     throw new Error(membershipResult.message || '会员状态刷新失败')
   }
-  if (ordersResult.code !== 200) {
-    throw new Error(ordersResult.message || '会员订单刷新失败')
-  }
   membership.value = membershipResult.data || null
-  orders.value = Array.isArray(ordersResult.data) ? ordersResult.data : []
-}
-
-async function loadOrders() {
-  try {
-    const response = await getMyMembershipOrders()
-    if (response.code === 200) {
-      orders.value = Array.isArray(response.data) ? response.data : []
-      return true
-    }
-  } catch {
-    return false
-  }
-  return false
 }
 
 function scrollTo(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function openPending(order) {
-  let snapshot
-  try {
-    snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
-  } catch {
-    appStore.addToast('会员订单信息不完整，请刷新后重试', 'error')
-    return
-  }
-  const plan = plans.value.find(item => item.id_wsh === order.plan_id_wsh)
-  openPlan({
-    ...plan,
-    ...snapshot,
-    id_wsh: order.plan_id_wsh,
-    name_wsh: snapshot.plan_name_wsh || order.plan_name_wsh,
-    price_wsh: order.amount_wsh,
-  })
-  pendingPayment.value = order
 }
 
 function openPlan(plan) {
@@ -576,7 +437,6 @@ function openPlan(plan) {
 function closeDialog() {
   if (dialogStage.value === 'paying') return
   paymentPassword.value = ''
-  pendingPayment.value = null
   dialogOpen.value = false
   dialogPlan.value = null
   dialogStage.value = 'confirm'
@@ -591,41 +451,12 @@ async function confirmPlan() {
   dialogError.value = ''
   submittingPlanId.value = plan.id_wsh
   try {
-    let order = pendingPayment.value
-      || pendingOrders.value.find(item => item.plan_id_wsh === plan.id_wsh)
-      || null
-
-    if (!order) {
-      const created = await createMembershipOrder({
-        plan_id_wsh: plan.id_wsh,
-        pay_method_wsh: 'balance',
-        request_id_wsh: createRequestId(plan.id_wsh),
-      })
-      if (created.code !== 200 || !created.data?.order_no_wsh) {
-        throw new Error(created.message || created.msg || '会员订单创建失败')
-      }
-      order = created.data
-      pendingPayment.value = order
-      await loadOrders()
-    }
-
-    let snapshot = {}
-    try {
-      snapshot = JSON.parse(order.plan_snapshot_wsh || '{}')
-    } catch {
-      throw new Error('会员订单信息不完整，请刷新后重试')
-    }
-    if (
-      Number(order.amount_wsh) !== Number(plan.price_wsh)
-      || (snapshot.duration_days_wsh != null && snapshot.duration_days_wsh !== plan.duration_days_wsh)
-      || (snapshot.coupon_template_id_wsh != null && snapshot.coupon_template_id_wsh !== plan.coupon_template_id_wsh)
-      || (snapshot.coupon_count_wsh != null && snapshot.coupon_count_wsh !== plan.coupon_count_wsh)
-    ) {
-      throw new Error('待支付订单与当前套餐不同，请先取消旧订单，再刷新后重新下单。')
-    }
-
-    const paid = await payMembershipOrder(order.order_no_wsh, password)
-    if (paid.code !== 200) throw new Error(paid.message || paid.msg || '会员订单支付失败')
+    const paid = await purchaseMembership({
+      plan_id_wsh: plan.id_wsh,
+      payment_password_wsh: password,
+      request_id_wsh: createRequestId(plan.id_wsh),
+    })
+    if (paid.code !== 200) throw new Error(paid.message || paid.msg || '会员开通失败')
     dialogStage.value = 'done'
     appStore.addToast(isRenewing.value ? '会员已续费' : '会员已开通', 'success')
     await reloadState().catch(() => appStore.addToast('支付已完成，请刷新查看最新会员状态', 'warning'))
@@ -640,45 +471,11 @@ async function confirmPlan() {
   }
 }
 
-function cancelOrder(order) {
-  if (cancellingOrderNo.value) return
-  cancelTarget.value = order
-}
-
-function closeCancelDialog() {
-  if (cancellingOrderNo.value) return
-  cancelTarget.value = null
-}
-
-async function confirmCancel() {
-  const order = cancelTarget.value
-  if (!order || cancellingOrderNo.value) return
-  cancellingOrderNo.value = order.order_no_wsh
-  try {
-    const response = await cancelMembershipOrder(order.order_no_wsh)
-    if (response.code !== 200) {
-      throw new Error(response.message || response.msg || '会员订单取消失败')
-    }
-    appStore.addToast('会员订单已取消', 'success')
-    cancelTarget.value = null
-    await loadOrders()
-  } catch (error) {
-    appStore.addToast(error?.response?.data?.message || error?.message || '会员订单取消失败', 'error')
-  } finally {
-    cancellingOrderNo.value = ''
-  }
-}
-
 function createRequestId(planId) {
   const uuid = typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
   return `member-${planId}-${uuid}`
-}
-
-function amountText(value) {
-  const amount = Number(value)
-  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00'
 }
 
 function perDayText(plan) {
@@ -690,26 +487,6 @@ function extrasText(plan) {
   const extras = planExtras(plan)
   if (!extras.length) return '—'
   return extras.length === 1 ? extras[0] : `${extras.length} 项`
-}
-
-function orderStatusText(status) {
-  return {
-    pending: '待支付',
-    paid: '已支付',
-    cancelled: '已取消',
-    expired: '已过期',
-    refunded: '已退款',
-  }[status] || status || '—'
-}
-
-function orderStatusBadge(status) {
-  return {
-    pending: 'badge-warning',
-    paid: 'badge-success',
-    cancelled: 'badge-secondary',
-    expired: 'badge-danger',
-    refunded: 'badge-info',
-  }[status] || 'badge-secondary'
 }
 </script>
 
@@ -919,107 +696,6 @@ function orderStatusBadge(status) {
   color: var(--ref-brand-deep);
 }
 
-.order-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.order-panel {
-  box-shadow: none;
-}
-
-.order-panel > h3 {
-  color: var(--ref-ink);
-  font-size: var(--text-base);
-  font-weight: 700;
-}
-
-.pending-item {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--ref-line);
-}
-
-.pending-item:first-of-type {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.pending-name {
-  color: var(--ref-ink-soft);
-  font-size: var(--text-xs);
-  line-height: var(--leading-relaxed);
-}
-
-.pending-amount {
-  margin-top: var(--space-2);
-  color: var(--ref-ink);
-  font-size: var(--text-xl);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.pending-amount span {
-  margin-right: 2px;
-  color: var(--ref-brand-deep);
-  font-size: var(--text-sm);
-}
-
-.pending-meta,
-.order-empty {
-  margin-top: var(--space-2);
-  color: var(--ref-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-relaxed);
-}
-
-.ms-pending-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
-}
-
-.history-list {
-  display: grid;
-  margin-top: var(--space-3);
-}
-
-.history-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--ref-line);
-  font-size: var(--text-xs);
-}
-
-.history-list li:first-child {
-  border-top: 0;
-}
-
-.history-name {
-  min-width: 0;
-  color: var(--ref-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.history-date {
-  color: var(--ref-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.history-amount {
-  color: var(--ref-ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
 .dialog-content {
   display: grid;
   gap: var(--space-4);
@@ -1122,8 +798,7 @@ function orderStatusBadge(status) {
     order: -1;
   }
 
-  .membership-overview,
-  .order-grid {
+  .membership-overview {
     grid-template-columns: 1fr;
   }
 }
@@ -1131,15 +806,6 @@ function orderStatusBadge(status) {
 @media (max-width: 640px) {
   .ms-plans {
     grid-template-columns: 1fr !important;
-  }
-
-  .history-list li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .history-date {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 }
 

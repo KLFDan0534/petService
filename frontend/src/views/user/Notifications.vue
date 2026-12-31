@@ -4,6 +4,7 @@
       title="站内通知"
       description="照护日报、订单进度与平台公告都会推送到这里。"
     >
+      <button type="button" class="btn btn-outline" @click="goBack">返回</button>
       <button
         v-if="unreadCount > 0"
         type="button"
@@ -15,21 +16,33 @@
       </button>
     </PageHeader>
 
-    <div class="stat-grid notification-stats" aria-label="通知概览">
-      <div class="stat-card">
-        <p class="stat-value">{{ loading ? '--' : notifications.length }}</p>
-        <p class="stat-label">全部通知</p>
-      </div>
-      <div class="stat-card">
-        <p class="stat-value">{{ loading ? '--' : unreadCount }}</p>
-        <p class="stat-label">未读通知</p>
-      </div>
-    </div>
-
     <section aria-labelledby="notification-list-title">
       <div class="section-heading">
         <h2 id="notification-list-title">消息列表</h2>
-        <span class="muted">点击通知查看完整内容</span>
+        <span class="muted">点击通知查看详情，订单、退款、投诉等会直接打开对应页面</span>
+      </div>
+
+      <div
+        v-if="!loading && notifications.length"
+        class="notification-categories"
+        role="tablist"
+        aria-label="通知分类"
+      >
+        <button
+          v-for="tab in categoryTabs"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeCategory === tab.key"
+          class="btn btn-sm category-tab"
+          :class="activeCategory === tab.key ? 'btn-primary' : 'btn-secondary'"
+          @click="selectCategory(tab.key)"
+        >
+          {{ tab.label }}
+          <span v-if="tab.unread > 0" class="category-unread" :aria-label="`${tab.unread} 条未读`">
+            {{ tab.unread > 99 ? '99+' : tab.unread }}
+          </span>
+        </button>
       </div>
 
       <div v-if="loading" class="loading" role="status">
@@ -46,24 +59,38 @@
         <router-link to="/services" class="btn btn-outline">浏览照护服务</router-link>
       </EmptyState>
 
+      <EmptyState
+        v-else-if="filteredNotifications.length === 0"
+        icon="信"
+        title="该分类下暂无通知"
+        description="换一个分类看看其他消息。"
+      >
+        <button type="button" class="btn btn-outline" @click="selectCategory('all')">查看全部通知</button>
+      </EmptyState>
+
       <ul v-else class="card notification-list">
-        <li v-for="notification in notifications" :key="notification.id_wsh">
+        <li v-for="notification in pagedNotifications" :key="notification.id_wsh">
           <button
             type="button"
             class="notification-row"
-            :class="{ 'is-unread': !notification.is_read_wsh }"
+            :class="{ 'is-unread': notification.group_unread_wsh > 0 }"
             @click="openDetail(notification)"
           >
-            <span class="unread-dot" :class="{ 'is-visible': !notification.is_read_wsh }" aria-hidden="true" />
+            <span class="unread-dot" :class="{ 'is-visible': notification.group_unread_wsh > 0 }" aria-hidden="true" />
             <span class="notification-main">
               <span class="notification-title-row">
-                <strong :class="{ 'is-read': notification.is_read_wsh }">
+                <strong :class="{ 'is-read': notification.group_unread_wsh === 0 }">
                   {{ notification.title_wsh || '通知' }}
                 </strong>
                 <span :class="['badge', typeBadge(notification.type_wsh)]">
                   {{ typeLabel(notification.type_wsh) }}
                 </span>
-                <span v-if="!notification.is_read_wsh" class="unread-label">未读</span>
+                <span v-if="notification.group_unread_wsh > 0" class="unread-count" :aria-label="`${notification.group_unread_wsh} 条未读`">
+                  {{ notification.group_unread_wsh > 99 ? '99+' : notification.group_unread_wsh }}
+                </span>
+                <span v-else-if="notification.group_count_wsh > 1" class="group-count">
+                  共 {{ notification.group_count_wsh }} 条
+                </span>
               </span>
               <span v-if="notification.content_wsh" class="notification-summary">
                 {{ notification.content_wsh }}
@@ -75,6 +102,15 @@
           </button>
         </li>
       </ul>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="通知列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
     </section>
 
     <AppDialog
@@ -103,20 +139,61 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notification'
+import { NOTIFICATION_CATEGORIES, notificationCategoryKey } from '@/utils/notificationCategory'
+import { resolveNotificationTarget } from '@/utils/notificationLink'
 import AppDialog from '@/components/common/AppDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
+const router = useRouter()
+const authStore = useAuthStore()
 const notificationStore = useNotificationStore()
 const loading = ref(true)
 const markAllSubmitting = ref(false)
 const detailNotice = ref(null)
+const activeCategory = ref('all')
 
 const notifications = computed(() => notificationStore.notifications)
+const filteredNotifications = computed(() => activeCategory.value === 'all'
+  ? notifications.value
+  : notifications.value.filter((item) => notificationCategoryKey(item.type_wsh) === activeCategory.value))
+const categoryTabs = computed(() => {
+  const unreadByCategory = new Map()
+  for (const item of notifications.value) {
+    const key = notificationCategoryKey(item.type_wsh)
+    unreadByCategory.set(key, (unreadByCategory.get(key) || 0) + Number(item.group_unread_wsh || 0))
+  }
+  return NOTIFICATION_CATEGORIES
+    .filter((category) => category.key === 'all' || unreadByCategory.has(category.key))
+    .map((category) => ({
+      ...category,
+      unread: category.key === 'all'
+        ? notifications.value.reduce((sum, item) => sum + Number(item.group_unread_wsh || 0), 0)
+        : (unreadByCategory.get(category.key) || 0),
+    }))
+})
+const { currentPage, pageSize, pageSizes, total, paged: pagedNotifications, setPage, setPageSize } = usePagination(filteredNotifications)
 const unreadCount = computed(() => notificationStore.unreadCount)
+// 聚合后一行代表一组通知，总数按每组的条数累加
+
+watch(categoryTabs, (tabs) => {
+  if (activeCategory.value !== 'all' && !tabs.some((tab) => tab.key === activeCategory.value)) {
+    activeCategory.value = 'all'
+    setPage(1)
+  }
+})
+
+function selectCategory(key) {
+  activeCategory.value = key
+  setPage(1)
+}
 
 onMounted(async () => {
   try {
@@ -131,14 +208,24 @@ onUnmounted(() => {
 })
 
 function openDetail(notification) {
-  if (!notification.is_read_wsh) {
-    notificationStore.markAsRead(notification.id_wsh)
+  // 点开就把这一组（同来源会话的全部未读）标已读
+  notificationStore.markGroupAsRead(notification)
+  // 有明确业务页面的通知直接跳转；没有对应页面的仍弹窗展示详情
+  const target = resolveNotificationTarget(notification, authStore.user?.roles_wsh)
+  if (target) {
+    router.push(target)
+    return
   }
   detailNotice.value = notification
 }
 
 function closeDetail() {
   detailNotice.value = null
+}
+
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.push('/dashboard')
 }
 
 async function markAllRead() {
@@ -158,15 +245,33 @@ function typeLabel(type) {
     notice: '公告',
     complaint: '投诉',
     ticket: '工单',
-    chat: '客服',
+    chat: '聊天',
     order_fulfillment: '服务进度',
+    care_record: '照护动态',
     order_feedback: '订单评价',
+    ai_report: 'AI 报告',
+    refund: '退款',
+    refund_result: '退款结果',
+    refund_admin: '退款审核',
+    review: '审核结果',
+    settlement: '结算',
+    wallet: '钱包',
+    service_comment: '评价',
+    report: '举报',
+    report_admin: '举报审核',
+    order_paid: '新订单',
+    coupon: '优惠券',
+    membership: '会员',
   }[type] || type || '通知'
 }
 
 function typeBadge(type) {
-  if (type === 'order' || type === 'order_fulfillment' || type === 'order_feedback') return 'badge-info'
-  if (type === 'complaint' || type === 'ticket') return 'badge-warning'
+  if (type === 'order' || type === 'order_fulfillment' || type === 'order_feedback'
+    || type === 'order_paid' || type === 'care_record' || type === 'refund_result') return 'badge-info'
+  if (type === 'complaint' || type === 'ticket' || type === 'refund' || type === 'refund_admin'
+    || type === 'report' || type === 'report_admin') return 'badge-warning'
+  if (type === 'review' || type === 'settlement' || type === 'wallet' || type === 'service_comment'
+    || type === 'coupon' || type === 'membership') return 'badge-info'
   if (type === 'chat') return 'badge-primary'
   return 'badge-secondary'
 }
@@ -181,11 +286,6 @@ function formatTime(value) {
 <style scoped>
 .notifications-page {
   padding: var(--space-4) 0 var(--space-12);
-}
-
-.notification-stats {
-  max-width: 520px;
-  margin-bottom: var(--space-6);
 }
 
 .section-heading {
@@ -205,6 +305,40 @@ function formatTime(value) {
 .muted {
   color: var(--ref-muted);
   font-size: var(--text-xs);
+}
+
+.notification-categories {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.notification-categories::-webkit-scrollbar {
+  display: none;
+}
+
+.category-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.category-unread {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--ref-danger, #e5484d);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .notification-list {
@@ -279,6 +413,25 @@ function formatTime(value) {
   color: var(--ref-brand-deep);
   font-size: var(--text-xs);
   font-weight: 600;
+}
+
+.unread-count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--ref-danger, #e5484d);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-count {
+  color: var(--ref-muted);
+  font-size: var(--text-xs);
 }
 
 .notification-summary {

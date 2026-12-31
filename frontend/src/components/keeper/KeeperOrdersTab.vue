@@ -1,12 +1,11 @@
 <template>
   <section>
     <div v-if="loading" class="loading">加载中...</div>
-    <div v-else-if="visibleOrders.length === 0" class="empty-state">
-      <h3>{{ emptyText }}</h3>
-      <p v-if="subTab === 'pool'" class="empty-hint">新订单会自动出现。支付后 30 分钟无人接单，系统会尝试自动派单。</p>
+    <div v-else-if="activeOrders.length === 0" class="empty-state">
+      <h3>当前分类暂无订单</h3>
     </div>
     <div v-else class="order-list">
-      <article v-for="order in visibleOrders" :key="order.id_wsh" class="order-card">
+      <article v-for="order in activeOrders" :key="order.id_wsh" class="order-card">
         <KeeperPetPhoto :order="order" />
         <header class="order-card__header">
           <div>
@@ -22,28 +21,17 @@
         </div>
         <div class="order-grid">
           <div>{{ order.start_date_wsh }} 至 {{ order.end_date_wsh }}</div>
-          <div>{{ order.merchant_name_wsh || '送达门店' }} · {{ order.merchant_address_wsh || order.delivery_address_wsh || '地址待确认' }}</div>
+          <div>{{ order.merchant_name_wsh || '送达门店' }} · {{ order.merchant_address_wsh || '地址待确认' }}</div>
           <div v-if="['pending','paid','confirmed'].includes(order.status_wsh)">送养 {{ formatDateTime(order.delivery_time_wsh) }} · 接收截止 {{ formatDateTime(order.receiver_available_end_wsh) }}</div>
         </div>
         <footer class="order-actions">
-          <!-- 池子里的订单尚未分配负责人，只能抢单：不能出现拒单/接单/动态入口，
-               否则点进去看到的是别人订单的履约时间线（后端也会 403） -->
-          <template v-if="subTab === 'pool'">
-            <button
-              class="btn btn-primary btn-sm"
-              :disabled="processingOrderNo === order.order_no_wsh"
-              @click="$emit('claim', order)"
-            >{{ processingOrderNo === order.order_no_wsh ? '抢单中...' : '抢单' }}</button>
-          </template>
-          <template v-else>
-            <button v-if="order.status_wsh === 'paid'" class="btn btn-danger btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="$emit('reject', order)">拒单</button>
-            <span v-else-if="order.status_wsh === 'pending'" class="order-waiting-note">待付款，暂不能接单</span>
-            <button v-if="order.status_wsh === 'confirmed'" class="btn btn-primary btn-sm" @click="openReceiveModal(order)">确认接收</button>
-            <button v-if="order.status_wsh === 'received'" class="btn btn-primary btn-sm" @click="openStartModal(order)">开始服务</button>
-            <button v-if="order.status_wsh === 'in_progress'" class="btn btn-success btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="openCheckoutModal(order)">确认接走</button>
-            <!-- 订单上下文的次要操作（发动态 / 聊天）由页面按订单注入，组件本身不关心 -->
-            <slot name="order-extra" :order="order" />
-          </template>
+          <button v-if="order.status_wsh === 'paid'" class="btn btn-danger btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="$emit('reject', order)">拒单</button>
+          <span v-else-if="order.status_wsh === 'pending'" class="order-waiting-note">待付款，暂不能接单</span>
+          <button v-if="order.status_wsh === 'confirmed'" class="btn btn-primary btn-sm" @click="openReceiveModal(order)">确认接收</button>
+          <button v-if="order.status_wsh === 'received'" class="btn btn-primary btn-sm" @click="openStartModal(order)">开始服务</button>
+          <button v-if="order.status_wsh === 'in_progress'" class="btn btn-success btn-sm" :disabled="processingOrderNo === order.order_no_wsh" @click="openCheckoutModal(order)">确认接走</button>
+          <!-- 订单上下文的次要操作（发动态 / 聊天）由页面按订单注入，组件本身不关心 -->
+          <slot name="order-extra" :order="order" />
         </footer>
       </article>
     </div>
@@ -52,7 +40,7 @@
       <div class="dialog-body">
         <p class="modal-hint">{{ receivingOrder.order_no_wsh }} · {{ receivingOrder.pet_name_wsh || '宠物' }}</p>
         <input v-model="receiveForm.handover_code_wsh" class="form-control code-input" inputmode="numeric" maxlength="4" placeholder="输入4位交接码">
-        <p class="modal-hint" :style="{ color: receiveForm.received_latitude_wsh ? '#2e7d32' : '#c62828' }">
+        <p class="modal-hint" :style="{ color: receiveForm.received_latitude_wsh ? 'var(--ref-success)' : 'var(--ref-danger)' }">
           <template v-if="locating">正在获取当前位置…</template>
           <template v-else-if="receiveForm.received_latitude_wsh">已获取当前位置，可确认接收</template>
           <template v-else>未获取到定位（不影响接收）</template>
@@ -100,7 +88,7 @@
         <p class="modal-hint">
           请在宠物交还主人后确认，接走码核验通过后订单即完成。
         </p>
-        <p v-if="checkoutError" class="modal-hint" style="color:#c62828">{{ checkoutError }}</p>
+        <p v-if="checkoutError" class="modal-hint" style="color:var(--ref-danger)">{{ checkoutError }}</p>
       </div>
       <template #footer>
         <button class="btn btn-secondary btn-sm" @click="closeCheckoutModal">取消</button>
@@ -124,23 +112,15 @@ import { formatDateTime as utilFormatDateTime } from '@/utils/format'
 // 生产构建不渲染调试开关：避免有人勾一下绕过 500 米交接围栏
 
 const props = defineProps({
-  poolOrders: { type: Array, default: () => [] },
   activeOrders: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
-  subTab: { type: String, default: 'pool' },
   receiving: { type: Boolean, default: false },
   startUploading: { type: Boolean, default: false },
   processingOrderNo: { type: String, default: '' },
   modalKey: { type: Number, default: 0 },
   nowMs: { type: Number, default: () => Date.now() },
 })
-const emit = defineEmits(['reject', 'claim', 'receive', 'start', 'checkout'])
-
-const visibleOrders = computed(() => props.subTab === 'pool' ? props.poolOrders : props.activeOrders)
-const emptyText = computed(() => {
-  if (props.subTab === 'pool') return '暂无可抢订单'
-  return '当前分类暂无订单'
-})
+const emit = defineEmits(['reject', 'receive', 'start', 'checkout'])
 
 // 父组件每次要关弹窗就把 modalKey 加一，这里跟着把三个弹窗的状态都清干净
 watch(() => props.modalKey, () => {
@@ -187,7 +167,7 @@ async function openReceiveModal(order) {
   await locateForReceive()
 }
 
-// 打开弹窗就先取一次位置，失败不阻断——用户可以点"重新定位"或勾调试开关
+// 打开弹窗就先取一次位置，失败不阻断——用户可以点"重新定位"
 async function locateForReceive() {
   locating.value = true
   try {

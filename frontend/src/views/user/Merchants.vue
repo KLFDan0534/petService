@@ -3,16 +3,7 @@
     <PageHeader
       title="门店"
       description="查看门店资质、营业状态与服务信息，再决定是否预约。"
-    >
-      <button
-        type="button"
-        class="btn btn-outline"
-        :disabled="loading || locating"
-        @click="nearbySearch"
-      >
-        {{ locating ? '定位中…' : nearby ? '查看全部门店' : '附近优先' }}
-      </button>
-    </PageHeader>
+    />
 
     <div class="stat-grid merchants-stats" aria-label="门店概览">
       <div class="stat-card">
@@ -40,18 +31,7 @@
             aria-label="搜索门店"
           >
         </label>
-        <div class="filter-chips" role="group" aria-label="排序方式">
-          <button
-            v-for="option in SORTS"
-            :key="option.key"
-            type="button"
-            class="btn btn-sm"
-            :class="{ 'is-selected': sort === option.key }"
-            :aria-pressed="sort === option.key"
-            @click="sort = option.key"
-          >
-            {{ option.label }}
-          </button>
+        <div class="filter-chips" role="group" aria-label="筛选方式">
           <button
             type="button"
             class="btn btn-sm"
@@ -65,36 +45,23 @@
       </div>
 
       <div class="toolbar__group merchant-actions">
-        <label class="radius-field">
-          <span>半径</span>
-          <input
-            v-model="radius"
-            type="number"
-            min="1"
-            max="100"
-            placeholder="5 km"
-            aria-label="附近搜索半径（公里）"
-            @keyup.enter="nearbySearch"
-          >
-        </label>
         <button type="button" class="btn btn-sm btn-outline" :disabled="openingMyMerchant" @click="openMyMerchant">
           {{ openingMyMerchant ? '查询中…' : '我的商家' }}
         </button>
-        <button type="button" class="btn btn-sm btn-primary" @click="openRegister">注册商家</button>
       </div>
     </div>
 
     <section aria-labelledby="merchant-list-title">
       <div class="section-heading">
         <div>
-          <h2 id="merchant-list-title">{{ nearby ? '附近的门店' : '全部门店' }}</h2>
-          <p>{{ nearby ? '按当前位置的直线距离排序，距离仅供参考。' : '支持按名称、地址或描述搜索。' }}</p>
+          <h2 id="merchant-list-title">全部门店</h2>
+          <p>支持按名称、地址或描述搜索，营业中的门店排在前面，同状态按距离由近到远。</p>
         </div>
       </div>
 
       <div v-if="loading" class="loading" role="status">
         <LoadingSpinner />
-        <span>{{ locating ? '正在获取位置并搜索附近门店' : '正在加载门店' }}</span>
+        <span>正在加载门店</span>
       </div>
 
       <EmptyState
@@ -103,7 +70,7 @@
         title="门店加载失败"
         :description="errorMsg"
       >
-        <button type="button" class="btn btn-primary" @click="reload">重试</button>
+        <button type="button" class="btn btn-primary" @click="loadMerchants">重试</button>
       </EmptyState>
 
       <template v-else-if="visible.length">
@@ -145,7 +112,7 @@
               </div>
 
               <div class="merchant-meta">
-                <span class="rating"><span aria-hidden="true">★</span> {{ Number(merchant.rating_wsh || 0).toFixed(1) }}</span>
+                <span v-if="merchant.rating_wsh != null">★ {{ merchant.rating_wsh }} 分</span>
                 <span v-if="merchant.distance_wsh">{{ formatDistanceKm(merchant.distance_wsh) }}</span>
                 <span v-if="merchant.address_wsh" class="merchant-address">{{ merchant.address_wsh }}</span>
               </div>
@@ -190,142 +157,44 @@
       </EmptyState>
     </section>
 
-    <AppDialog
-      :visible="showMerchantForm"
-      :title="editingMerchantId ? '编辑商家' : '注册商家'"
-      description="填写基础信息并选择地址，提交后进入平台审核。"
-      size="wide"
-      @close="closeMerchantForm"
-    >
-      <form id="merchant-form" class="merchant-form" @submit.prevent="saveMerchant">
-        <label class="form-field" for="mf-name">
-          <span>商家名称</span>
-          <input id="mf-name" v-model.trim="merchantForm.name_wsh" required placeholder="请输入商家名称">
-        </label>
-        <label class="form-field" for="mf-desc">
-          <span>门店描述</span>
-          <textarea id="mf-desc" v-model.trim="merchantForm.description_wsh" rows="3" placeholder="简要介绍门店服务"></textarea>
-        </label>
-        <label class="form-field" for="mf-phone">
-          <span>联系电话</span>
-          <input id="mf-phone" v-model.trim="merchantForm.phone_wsh" inputmode="tel" placeholder="请输入联系电话">
-        </label>
-        <div class="form-field">
-          <span>资质照片</span>
-          <div class="upload-row">
-            <input
-              ref="merchantQualificationInput"
-              type="file"
-              accept="image/*"
-              class="sr-only"
-              :disabled="qualificationUploading"
-              @change="uploadMerchantQualification"
-            >
-            <button
-              type="button"
-              class="btn btn-outline btn-sm"
-              :disabled="qualificationUploading"
-              @click="merchantQualificationInput?.click()"
-            >
-              {{ qualificationUploading ? '上传中…' : '选择图片' }}
-            </button>
-            <span class="field-hint">
-              {{ merchantForm.qualification_image_wsh ? '资质图片已上传' : '支持常见图片格式' }}
-            </span>
-          </div>
-        </div>
-        <div class="form-field">
-          <span>门店地址</span>
-          <AmapAddressPicker
-            v-model="merchantForm.address_wsh"
-            v-model:latitude="merchantForm.latitude_wsh"
-            v-model:longitude="merchantForm.longitude_wsh"
-            placeholder="搜索地址或点选位置"
-          />
-        </div>
-      </form>
-
-      <template #footer>
-        <button type="button" class="btn btn-outline" :disabled="submitting" @click="closeMerchantForm">取消</button>
-        <button type="submit" form="merchant-form" class="btn btn-primary" :disabled="submitting || qualificationUploading">
-          {{ submitting ? '提交中…' : editingMerchantId ? '保存修改' : '提交审核' }}
-        </button>
-      </template>
-    </AppDialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import {
-  createMerchant,
-  getMerchants,
-  getMyMerchant,
-  getNearbyMerchants,
-  updateMerchant,
-} from '@/api/merchant'
-import { uploadFileToDirectory } from '@/api/file'
-import AmapAddressPicker from '@/components/common/AmapAddressPicker.vue'
-import AppDialog from '@/components/common/AppDialog.vue'
+import { getMerchants, getMyMerchant } from '@/api/merchant'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import MediaWithFallback from '@/components/common/MediaWithFallback.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
-import { getCurrentAddress } from '@/composables/useAmapLocation'
-import { formatDistanceKm } from '@/composables/useServiceDistance'
+import { useServiceDistance, formatDistanceKm } from '@/composables/useServiceDistance'
+import { haversineMeters } from '@/utils/geo'
 import {
   MerchantStatus,
   MerchantStoreStatus,
   getStatusBadge,
   getStatusLabel,
 } from '@/constants/statusMaps'
-import { ensureProfileRequirement, PROFILE_ACTIONS } from '@/utils/profileRequirements'
 
-const SORTS = [
-  { key: 'rating', label: '评分优先' },
-  { key: 'distance', label: '距离优先' },
-  { key: 'orders', label: '服务单量' },
-]
 const PAGE_SIZE = 9
 
 const router = useRouter()
-const authStore = useAuthStore()
 const appStore = useAppStore()
+const { locateUser } = useServiceDistance()
 
 const merchants = ref([])
 const loading = ref(true)
-const locating = ref(false)
 const errorMsg = ref('')
-const nearby = ref(false)
-const radius = ref('')
 const keyword = ref('')
-const sort = ref('rating')
 const openOnly = ref(false)
 const page = ref(1)
 const pageSize = PAGE_SIZE
 
-const showMerchantForm = ref(false)
-const editingMerchantId = ref(null)
-const submitting = ref(false)
-const qualificationUploading = ref(false)
 const openingMyMerchant = ref(false)
-const merchantQualificationInput = ref(null)
 let listRequestVersion = 0
-
-const merchantForm = reactive({
-  name_wsh: '',
-  description_wsh: '',
-  phone_wsh: '',
-  address_wsh: '',
-  latitude_wsh: null,
-  longitude_wsh: null,
-  qualification_image_wsh: '',
-  business_license_wsh: '',
-})
 
 const openCount = computed(() => merchants.value.filter(item => Number(item.store_status_wsh) === 1).length)
 
@@ -346,12 +215,10 @@ const filtered = computed(() => {
 })
 
 const visible = computed(() => {
-  const sorters = {
-    rating: (a, b) => Number(b.rating_wsh || 0) - Number(a.rating_wsh || 0),
-    distance: (a, b) => (a.distance_wsh ?? Number.POSITIVE_INFINITY) - (b.distance_wsh ?? Number.POSITIVE_INFINITY),
-    orders: (a, b) => Number(b.order_count_wsh || 0) - Number(a.order_count_wsh || 0),
-  }
-  return [...filtered.value].sort(sorters[sort.value] || sorters.rating)
+  const isOpen = item => Number(item.store_status_wsh) === 1
+  return [...filtered.value].sort((a, b) =>
+    Number(isOpen(b)) - Number(isOpen(a))
+    || (a.distance_wsh ?? Number.POSITIVE_INFINITY) - (b.distance_wsh ?? Number.POSITIVE_INFINITY))
 })
 
 const pageCount = computed(() => Math.max(1, Math.ceil(visible.value.length / pageSize)))
@@ -361,7 +228,7 @@ const pagedMerchants = computed(() => {
   return visible.value.slice(start, start + pageSize)
 })
 
-watch([keyword, sort, openOnly, nearby], () => {
+watch([keyword, openOnly], () => {
   page.value = 1
 })
 
@@ -371,19 +238,25 @@ watch(pageCount, (count) => {
 
 onMounted(loadMerchants)
 
+// 距离由前端按商家经纬度算，定位失败时仅失去距离排序，不影响列表
+function withDistance(merchant, user) {
+  if (merchant.latitude_wsh == null || merchant.longitude_wsh == null) return merchant
+  const meters = haversineMeters(user.latitude_wsh, user.longitude_wsh, merchant.latitude_wsh, merchant.longitude_wsh)
+  return { ...merchant, distance_wsh: meters / 1000 }
+}
+
 async function loadMerchants() {
   const version = ++listRequestVersion
   loading.value = true
-  locating.value = false
   errorMsg.value = ''
   try {
-    const response = await getMerchants()
+    const [response, user] = await Promise.all([getMerchants(), locateUser()])
     if (version !== listRequestVersion) return
     if (response.code !== 200) {
       throw new Error(response.message || response.msg || '门店加载失败')
     }
-    merchants.value = Array.isArray(response.data) ? response.data : []
-    nearby.value = false
+    const list = Array.isArray(response.data) ? response.data : []
+    merchants.value = user ? list.map(merchant => withDistance(merchant, user)) : list
   } catch (error) {
     if (version !== listRequestVersion) return
     errorMsg.value = error?.response?.data?.message || error?.message || '门店服务暂时无法连接'
@@ -392,62 +265,10 @@ async function loadMerchants() {
   }
 }
 
-async function loadNearby() {
-  const version = ++listRequestVersion
-  loading.value = true
-  locating.value = true
-  errorMsg.value = ''
-  try {
-    const location = await getCurrentAddress()
-    const response = await getNearbyMerchants({
-      lat: location.latitude_wsh,
-      lng: location.longitude_wsh,
-      radius: radius.value || undefined,
-    })
-    if (version !== listRequestVersion) return
-    if (response.code !== 200) {
-      throw new Error(response.message || response.msg || '附近门店加载失败')
-    }
-    merchants.value = Array.isArray(response.data) ? response.data : []
-    nearby.value = true
-  } catch (error) {
-    if (version !== listRequestVersion) return
-    errorMsg.value = error?.message || '定位失败，无法搜索附近商家'
-  } finally {
-    if (version === listRequestVersion) {
-      loading.value = false
-      locating.value = false
-    }
-  }
-}
-
-function reload() {
-  if (nearby.value) loadNearby()
-  else loadMerchants()
-}
-
-function nearbySearch() {
-  if (loading.value || locating.value) return
-  if (nearby.value) loadMerchants()
-  else loadNearby()
-}
-
 function resetFilter() {
   keyword.value = ''
   openOnly.value = false
   page.value = 1
-}
-
-async function openRegister() {
-  const allowed = await ensureProfileRequirement(PROFILE_ACTIONS.APPLY_MERCHANT, {
-    authStore,
-    appStore,
-    router,
-  })
-  if (!allowed) return
-  editingMerchantId.value = null
-  resetMerchantForm()
-  showMerchantForm.value = true
 }
 
 async function openMyMerchant() {
@@ -470,85 +291,6 @@ async function openMyMerchant() {
 function viewMerchant(id) {
   if (id == null) return
   router.push(`/merchants/${id}`)
-}
-
-function resetMerchantForm() {
-  Object.assign(merchantForm, {
-    name_wsh: '',
-    description_wsh: '',
-    phone_wsh: '',
-    address_wsh: '',
-    latitude_wsh: null,
-    longitude_wsh: null,
-    qualification_image_wsh: '',
-    business_license_wsh: '',
-  })
-}
-
-function closeMerchantForm() {
-  if (submitting.value) return
-  showMerchantForm.value = false
-}
-
-async function uploadMerchantQualification(event) {
-  const file = event.target.files?.[0]
-  if (!file) return
-  if (!file.type.startsWith('image/')) {
-    appStore.addToast('请选择图片文件', 'warning')
-    event.target.value = ''
-    return
-  }
-  qualificationUploading.value = true
-  try {
-    const formData = new FormData()
-    formData.append('file', file)
-    const response = await uploadFileToDirectory('qualifications/merchants', formData)
-    if (response.code !== 200 || !response.data?.url_wsh) {
-      throw new Error(response.message || '资质上传失败')
-    }
-    merchantForm.qualification_image_wsh = response.data.url_wsh
-    merchantForm.business_license_wsh = response.data.url_wsh
-    appStore.addToast('资质上传成功', 'success')
-  } catch (error) {
-    appStore.addToast(error?.response?.data?.message || error?.message || '资质上传失败', 'error')
-  } finally {
-    qualificationUploading.value = false
-    event.target.value = ''
-  }
-}
-
-async function saveMerchant() {
-  if (submitting.value || qualificationUploading.value) return
-  if (!editingMerchantId.value) {
-    const allowed = await ensureProfileRequirement(PROFILE_ACTIONS.APPLY_MERCHANT, {
-      authStore,
-      appStore,
-      router,
-    })
-    if (!allowed) return
-  }
-  if (!merchantForm.address_wsh || merchantForm.latitude_wsh == null || merchantForm.longitude_wsh == null) {
-    appStore.addToast('请选择商家地址', 'warning')
-    return
-  }
-
-  submitting.value = true
-  try {
-    const payload = { ...merchantForm }
-    const response = editingMerchantId.value
-      ? await updateMerchant(editingMerchantId.value, payload)
-      : await createMerchant(payload)
-    if (response.code !== 200) {
-      throw new Error(response.message || response.msg || '商家信息保存失败')
-    }
-    appStore.addToast(editingMerchantId.value ? '商家信息已更新' : '商家注册已提交', 'success')
-    showMerchantForm.value = false
-    await loadMerchants()
-  } catch (error) {
-    appStore.addToast(error?.response?.data?.message || error?.message || '商家信息保存失败', 'error')
-  } finally {
-    submitting.value = false
-  }
 }
 </script>
 
@@ -585,21 +327,6 @@ async function saveMerchant() {
 
 .merchant-actions {
   justify-content: flex-end;
-}
-
-.radius-field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--ref-muted);
-  font-size: var(--text-xs);
-}
-
-.radius-field input {
-  width: 96px;
-  min-height: var(--control-height-sm);
-  padding: 4px var(--space-2);
-  font-size: var(--text-xs);
 }
 
 .section-heading {
@@ -697,16 +424,6 @@ async function saveMerchant() {
   font-size: var(--text-xs);
 }
 
-.rating {
-  color: var(--ref-ink-soft);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.rating span {
-  color: var(--ref-brand);
-}
-
 .merchant-address {
   min-width: 0;
   overflow: hidden;
@@ -742,32 +459,6 @@ async function saveMerchant() {
   color: var(--ref-brand-deep);
   font-size: var(--text-xs);
   font-weight: 600;
-}
-
-.merchant-form {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.form-field {
-  display: grid;
-  gap: var(--space-2);
-  color: var(--ref-ink-soft);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
-.upload-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.field-hint {
-  color: var(--ref-muted);
-  font-size: var(--text-xs);
-  font-weight: 400;
 }
 
 @media (max-width: 900px) {

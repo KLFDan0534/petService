@@ -131,8 +131,8 @@ async function load() {
   font-size: 12px;
   line-height: 18px;
 }
-.tag-success { background: #e6f7ec; color: #16894a; }
-.tag-info { background: #e6f0fa; color: #1a5fb4; }
-.tag-warning { background: #fdf3e3; color: #b06a00; }
-.tag-neutral { background: #f1f3f5; color: #5c6670; }
+.tag-success { background: color-mix(in srgb, var(--ref-success) 16%, transparent); color: var(--ref-success); }
+.tag-info { background: color-mix(in srgb, var(--ref-info) 16%, transparent); color: var(--ref-info); }
+.tag-warning { background: color-mix(in srgb, var(--ref-warning) 16%, transparent); color: var(--ref-warning); }
+.tag-neutral { background: var(--ref-sand); color: var(--ref-muted); }
 </style>

@@ -53,7 +53,17 @@
         <span>{{ loadError }}</span>
         <button class="btn btn-sm btn-secondary" type="button" @click="loadPets(true)">重试</button>
       </div>
-      <PetList :pets="visiblePets" @edit="editPet" @delete="requestDelete" @view="viewPet" />
+      <PetList :pets="pagedPets" @edit="editPet" @delete="requestDelete" @view="viewPet" />
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="宠物列表分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
+
     </template>
 
     <PetFormDialog
@@ -83,7 +93,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -95,6 +105,8 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import { ensureProfileRequirement, PROFILE_ACTIONS } from '@/utils/profileRequirements'
 import { getPets, createPet, updatePet, deletePet as deletePetApi } from '@/api/pet'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -122,6 +134,8 @@ const typeGroups = computed(() => {
   return [...counts].map(([type, count]) => ({ type, count }))
 })
 const visiblePets = computed(() => typeFilter.value === 'all' ? pets.value : pets.value.filter(pet => normalizeType(pet.type_wsh) === typeFilter.value))
+const { currentPage, pageSize, pageSizes, total, paged: pagedPets, setPage, setPageSize } = usePagination(visiblePets)
+watch(typeFilter, () => { currentPage.value = 1 })
 const incompleteCount = computed(() => pets.value.filter(pet => !pet.description_wsh).length)
 const summaryText = computed(() => {
   if (loading.value && !pets.value.length) return '正在同步宠物档案…'

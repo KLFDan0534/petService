@@ -6,7 +6,6 @@ export const mockMerchant = {
   address_wsh: '北京市朝阳区建国路88号',
   description_wsh: '专业的宠物寄养与美容服务',
   status_wsh: 1,
-  rating_wsh: 4.5,
   created_at_wsh: '2025-01-15T08:00:00Z',
   qualifications_wsh: [
     { id_wsh: 1, title_wsh: '宠物美容师资格证', file_url_wsh: '/uploads/qual1.jpg' },
@@ -18,7 +17,6 @@ export const mockKeeper = {
   name_wsh: '张三',
   avatar_wsh: '/uploads/keeper1.jpg',
   status_wsh: 1,
-  rating_wsh: 4.8,
   merchant_id_wsh: 1,
   merchant_name_wsh: 'PetCare宠物生活馆',
   experience_years_wsh: 5,
@@ -49,12 +47,6 @@ export const mockPet = {
   habits_wsh: '每天早晚各遛一次',
   owner_name_wsh: '李四',
 }
-
-// 两条评价，一条商家回过了、一条没回，用来测回复按钮的显示逻辑
-export const mockRatings = [
-  { id_wsh: 1, user_id_wsh: 1001, score_wsh: 5, content_wsh: '非常满意！', reply_wsh: '感谢您的支持', created_at_wsh: '2026-01-10T10:00:00Z' },
-  { id_wsh: 2, user_id_wsh: 1002, score_wsh: 4, content_wsh: '服务态度很好', reply_wsh: null, created_at_wsh: '2026-02-15T14:00:00Z' },
-]
 
 export const mockServices = [
   { id_wsh: 1, name_wsh: '日间寄养', type_wsh: 'boarding', category_name_wsh: '寄养服务', description_wsh: '日间专业寄养', price_wsh: 80, unit_wsh: 'night', images_wsh: '/img/svc1.jpg', status_wsh: 1 },

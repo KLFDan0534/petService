@@ -1,18 +1,7 @@
 <template>
   <div class="chat-page">
     <PageHeader title="消息" :description="headerDescription">
-      <button
-        type="button"
-        class="btn btn-secondary"
-        :disabled="assigning || sending"
-        @click="requestAgent"
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-        {{ assigning ? '接入中…' : '转人工客服' }}
-      </button>
+      <button type="button" class="btn btn-outline" @click="goBack">返回</button>
       <router-link to="/ai/chat" class="btn btn-primary">问 AI 助手</router-link>
     </PageHeader>
 
@@ -91,6 +80,7 @@
               <span class="conversation-heading">
                 <span class="conversation-name">
                   <template v-if="conversation.order_id_wsh">订单 #{{ conversation.order_id_wsh }} · </template>
+                  <template v-if="conversation.merchant_name_wsh">{{ conversation.merchant_name_wsh }} · </template>
                   {{ conversation.other_user_name_wsh || `用户 ${conversation.other_user_id_wsh}` }}
                 </span>
                 <span v-if="conversation.unread_count_wsh > 0" class="conversation-unread">
@@ -114,6 +104,7 @@
             <div class="conversation-pane__title">
               <h2>
                 {{ activeUserName }}
+                <template v-if="active.merchant_name_wsh"> · {{ active.merchant_name_wsh }}</template>
                 <template v-if="active.order_id_wsh"> · 订单 #{{ active.order_id_wsh }}</template>
               </h2>
               <p v-if="active.last_time_wsh">
@@ -249,10 +240,9 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { assignCustomerServiceAgent } from '@/api/chat'
 import { getFulfillment } from '@/api/order'
 import { chatKey, useChat } from '@/composables/useChat'
 import { useAppStore } from '@/stores/app'
@@ -260,6 +250,7 @@ import { useAuthStore } from '@/stores/auth'
 import { isImageUrl, normalizeMediaUrl } from '@/utils/media'
 
 const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const {
@@ -281,7 +272,6 @@ const {
   receive,
 } = useChat()
 
-const assigning = ref(false)
 let eventSource = null
 
 const currentUserId = computed(() => authStore.user?.id_wsh)
@@ -307,25 +297,9 @@ function handleComposerEnter(event) {
   send(event)
 }
 
-async function requestAgent() {
-  if (assigning.value) return
-  assigning.value = true
-  try {
-    const response = await assignCustomerServiceAgent()
-    if (response.code === 200 && response.data?.user_id_wsh) {
-      await openConversation({
-        other_user_id_wsh: response.data.user_id_wsh,
-        other_user_name_wsh: response.data.name_wsh,
-        other_user_avatar_wsh: response.data.avatar_wsh,
-      })
-    } else {
-      appStore.addToast(response.message || '暂无可用的在线客服，请稍后再试', 'error')
-    }
-  } catch (error) {
-    appStore.addToast(error?.response?.data?.message || '转接失败，请稍后再试', 'error')
-  } finally {
-    assigning.value = false
-  }
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.push('/dashboard')
 }
 
 function formatTime(value) {
@@ -381,6 +355,7 @@ onMounted(async () => {
     await openConversation({
       other_user_id_wsh: userId,
       other_user_name_wsh: route.query.name,
+      merchant_name_wsh: route.query.merchantName || '',
       order_id_wsh: orderId,
     })
   }

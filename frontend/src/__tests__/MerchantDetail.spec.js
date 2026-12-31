@@ -5,6 +5,8 @@ import MerchantDetail from '@/views/user/MerchantDetail.vue'
 import { useAppStore } from '@/stores/app'
 
 const state = vi.hoisted(() => ({ push: vi.fn(), route: null }))
+const chatMocks = vi.hoisted(() => ({ contactMerchantCs: vi.fn() }))
+const favoriteMocks = vi.hoisted(() => ({ check: vi.fn(), toggle: vi.fn() }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => state.route,
@@ -14,17 +16,30 @@ vi.mock('vue-router', () => ({
 vi.mock('@/domain/MerchantDomain', () => ({
   getFullProfile: vi.fn(),
 }))
+
+vi.mock('@/api/chat', () => ({
+  contactMerchantCs: chatMocks.contactMerchantCs,
+}))
+
+vi.mock('@/services/favoriteService', () => ({
+  check: favoriteMocks.check,
+  toggle: favoriteMocks.toggle,
+}))
 import { getFullProfile } from '@/domain/MerchantDomain'
+
+function fakeToken() {
+  const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))
+  return `e30.${payload}.sig`
+}
 
 let pinia
 
 // domain 层本来会返回一大包数据，这里只留用例关心的几块，其余的给空值凑数
-function mockProfile({ merchant, services = [], hours = [], ratings = [] }) {
+function mockProfile({ merchant, services = [], hours = [] }) {
   getFullProfile.mockResolvedValue({
     merchant,
     services,
     hours,
-    ratings,
     qualifications: [],
     stats: {},
     dayLabels: {},
@@ -56,6 +71,9 @@ function merchant({ storeStatus, futureBooking = 1 }) {
 describe('MerchantDetail.vue future booking', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    favoriteMocks.check.mockResolvedValue(false)
+    favoriteMocks.toggle.mockResolvedValue(true)
     pinia = createPinia()
     setActivePinia(pinia)
     state.route = reactive({ params: { id: '1' } })
@@ -141,6 +159,65 @@ describe('MerchantDetail.vue future booking', () => {
     expect(wrapper.text()).not.toContain('门店加载失败')
   })
 
+  it('drops the audit-status card and puts service items before store overview', async () => {
+    mockProfile({
+      merchant: merchant({ storeStatus: 1 }),
+      services: [{ id_wsh: 7, name_wsh: '寄养', price_wsh: 100, unit_wsh: 'night' }],
+    })
+
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('审核状态')
+    expect(wrapper.text()).not.toContain('已通过')
+    const services = wrapper.find('#merchant-services').element
+    const overview = wrapper.find('#merchant-overview').element
+    expect(services.compareDocumentPosition(overview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('联系商家 allocates a merchant CS agent and opens the chat', async () => {
+    mockProfile({ merchant: merchant({ storeStatus: 1 }) })
+    chatMocks.contactMerchantCs.mockResolvedValue({
+      code: 200,
+      data: { user_id_wsh: 80, name_wsh: '测试宠物店客服', merchant_name_wsh: '测试宠物店' },
+    })
+    localStorage.setItem('token', fakeToken())
+
+    const wrapper = mountDetail()
+    await flushPromises()
+    const contactButton = wrapper.findAll('button').find(button => button.text().includes('联系商家'))
+    await contactButton.trigger('click')
+    await flushPromises()
+
+    expect(chatMocks.contactMerchantCs).toHaveBeenCalledWith(1)
+    expect(state.push).toHaveBeenCalledWith({
+      path: '/chat',
+      query: { userId: 80, name: '测试宠物店客服', merchantName: '测试宠物店' },
+    })
+  })
+
+  it('toggles favorite on and off with the star button', async () => {
+    mockProfile({ merchant: merchant({ storeStatus: 1 }) })
+    localStorage.setItem('token', fakeToken())
+
+    const wrapper = mountDetail()
+    await flushPromises()
+    const favoriteButton = wrapper.find('.favorite-toggle')
+    expect(favoriteButton.text()).toContain('收藏')
+
+    await favoriteButton.trigger('click')
+    await flushPromises()
+    expect(favoriteMocks.toggle).toHaveBeenCalledWith(1, 'merchant')
+    expect(wrapper.find('.favorite-toggle').classes()).toContain('is-favorited')
+    expect(wrapper.find('.favorite-toggle').text()).toContain('已收藏')
+
+    await wrapper.find('.favorite-toggle').trigger('click')
+    await flushPromises()
+    expect(favoriteMocks.toggle).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.favorite-toggle').classes()).not.toContain('is-favorited')
+    expect(wrapper.find('.favorite-toggle').text()).not.toContain('已收藏')
+  })
+
   it('reloads when the route id changes while the same page instance is reused', async () => {
     mockProfile({ merchant: { ...merchant({ storeStatus: 1 }), id_wsh: 1, name_wsh: '第一家店' } })
     const wrapper = mountDetail()
@@ -149,7 +226,7 @@ describe('MerchantDetail.vue future booking', () => {
 
     getFullProfile.mockResolvedValueOnce({
       merchant: { ...merchant({ storeStatus: 1 }), id_wsh: 2, name_wsh: '第二家店' },
-      services: [], hours: [], ratings: [], qualifications: [], stats: {}, dayLabels: {},
+      services: [], hours: [], qualifications: [], stats: {}, dayLabels: {},
     })
     state.route.params.id = '2'
     await flushPromises()

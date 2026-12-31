@@ -38,7 +38,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in users" :key="item.id_wsh || item.user_id_wsh">
+            <tr v-for="item in pagedUsers" :key="item.id_wsh || item.user_id_wsh">
               <td>{{ item.user_id_wsh }}</td>
               <td>
                 <div class="plan-cell">
@@ -62,6 +62,15 @@
           </tbody>
         </table>
       </div>
+    <PaginationBar
+      :page="currentPage"
+      :page-size="pageSize"
+      :total="total"
+      :page-sizes="pageSizes"
+      label="会员用户列表分页"
+      @update:page="setPage"
+      @update:page-size="setPageSize"
+    />
     </section>
 
   </div>
@@ -76,12 +85,15 @@ import {
   getAdminMembershipUsers,
 } from '@/api/membership'
 import { useAppStore } from '@/stores/app'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 
 // 这几个管理页都是同一套路：顶部筛选 → 请求列表 → 表格渲染 → 操作完再拉一遍
 const appStore = useAppStore()
 const loading = ref(false)
 const statusFilter = ref('')
 const users = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedUsers, setPage, setPageSize } = usePagination(users)
 onMounted(loadAll)
 
 async function loadAll() {
@@ -227,18 +239,18 @@ function dateText(value) {
 }
 
 .status-badge.is-on {
-  background: rgba(34, 197, 94, 0.12);
-  color: #15803d;
+  background: color-mix(in srgb, var(--ref-success) 14%, transparent);
+  color: var(--ref-success);
 }
 
 .status-badge.is-wait {
-  background: rgba(245, 158, 11, 0.14);
-  color: #b45309;
+  background: color-mix(in srgb, var(--ref-warning) 14%, transparent);
+  color: var(--ref-warning);
 }
 
 .status-badge.is-off {
-  background: rgba(100, 116, 139, 0.14);
-  color: var(--color-muted-foreground);
+  background: color-mix(in srgb, var(--ref-muted) 14%, transparent);
+  color: var(--ref-muted);
 }
 
 .empty-cell {

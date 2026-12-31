@@ -1,6 +1,6 @@
 <template>
   <div class="merchant-cs-page">
-    <PageHeader title="客服人员" description="审核用户的客服申请，客服通过后只服务当前商家的工单和投诉。">
+    <PageHeader title="客服人员" description="审核客服申请。通过后，客服可代表本店回复用户消息。">
       <button class="btn btn-outline" type="button" :disabled="loading" @click="loadData">
         {{ loading ? '加载中...' : '刷新' }}
       </button>
@@ -21,7 +21,7 @@
     <template v-else>
       <section class="cs-section" aria-label="待审核申请">
         <h2 class="section-title">待审核申请</h2>
-        <DataTable :columns="pendingColumns" :data="pendingApplications" row-key="id_wsh" empty-text="暂无待审核的申请">
+        <DataTable :columns="pendingColumns" :data="pagedPending" row-key="id_wsh" empty-text="暂无待审核的申请">
           <template #default="{ row }">
             <div class="row-actions">
               <button class="btn btn-success btn-sm" type="button" @click="openReview(row, 'approve')">通过</button>
@@ -29,11 +29,29 @@
             </div>
           </template>
         </DataTable>
+      <PaginationBar
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="total"
+        :page-sizes="pageSizes"
+        label="待审核申请分页"
+        @update:page="setPage"
+        @update:page-size="setPageSize"
+      />
       </section>
 
       <section class="cs-section" aria-label="已通过客服">
         <h2 class="section-title">已通过客服</h2>
-        <DataTable :columns="staffColumns" :data="staffList" row-key="id_wsh" empty-text="还没有通过审核的客服" />
+        <DataTable :columns="staffColumns" :data="pagedStaff" row-key="id_wsh" empty-text="还没有通过审核的客服" />
+        <PaginationBar
+          :page="staffPage"
+          :page-size="staffPageSize"
+          :total="staffTotal"
+          :page-sizes="staffPageSizes"
+          label="已通过客服分页"
+          @update:page="setStaffPage"
+          @update:page-size="setStaffPageSize"
+        />
       </section>
     </template>
 
@@ -70,6 +88,8 @@ import { useAppStore } from '@/stores/app'
 import PageHeader from '@/components/common/PageHeader.vue'
 import AppDialog from '@/components/common/AppDialog.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
+import { usePagination } from '@/composables/usePagination'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import {
@@ -86,6 +106,8 @@ const submitting = ref(false)
 // 两份数据：还没审的申请，和已经通过、能干活儿的客服
 const pendingApplications = ref([])
 const staffList = ref([])
+const { currentPage, pageSize, pageSizes, total, paged: pagedPending, setPage, setPageSize } = usePagination(pendingApplications)
+const { currentPage: staffPage, pageSize: staffPageSize, pageSizes: staffPageSizes, total: staffTotal, paged: pagedStaff, setPage: setStaffPage, setPageSize: setStaffPageSize } = usePagination(staffList)
 const pendingReview = ref(null)   // 正在审的那条，null 就是没开弹窗
 const reviewNote = ref('')
 
