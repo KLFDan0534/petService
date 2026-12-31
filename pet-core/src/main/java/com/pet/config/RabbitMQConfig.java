@@ -5,9 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * RabbitMQ配置类
- * 定义直连交换机、六个持久化队列（order.create、order.cancel、
- * order.refund、message.send、ai.report、complaint.process）以及它们的绑定关系
+ * 声明业务队列、延迟队列、死信队列及其与直连交换机的绑定。
  * @author: wsh
  * @date: 2026/06/24 11:05
  */
@@ -23,11 +21,18 @@ public class RabbitMQConfig {
     public static final String QUEUE_ORDER_ACCEPT_TIMEOUT_DELAY = "order.accept.timeout.delay";
     public static final String QUEUE_ORDER_ACCEPT_TIMEOUT = "order.accept.timeout";
     public static final String QUEUE_ORDER_REFUND = "order.refund";
+    public static final String QUEUE_ORDER_REFUND_NOTIFY = "order.refund.notify";
+    public static final String QUEUE_ORDER_REFUND_NOTIFY_DEAD = "order.refund.notify.dead";
+    public static final String QUEUE_ORDER_REFUND_APPLY = "order.refund.apply";
+    public static final String QUEUE_ORDER_REFUND_APPLY_DEAD = "order.refund.apply.dead";
     public static final String QUEUE_MESSAGE_SEND = "message.send";
     public static final String QUEUE_AI_REPORT = "ai.report";
+    public static final String QUEUE_AI_REPORT_DEAD = "ai.report.dead";
     public static final String QUEUE_NOTICE_NOTIFICATION = "notice.notification";
     public static final String QUEUE_NOTICE_NOTIFICATION_DEAD_LETTER = "notice.notification.dead";
     public static final String QUEUE_COMPLAINT_PROCESS = "complaint.process";
+    public static final String QUEUE_CARE_RECORD_NOTIFY = "care.record.notify";
+    public static final String QUEUE_CARE_RECORD_NOTIFY_DEAD = "care.record.notify.dead";
     public static final int ORDER_PAYMENT_TIMEOUT_TTL_MS = 15 * 60 * 1000;
     public static final int ORDER_ACCEPT_TIMEOUT_TTL_MS = 30 * 60 * 1000;
 
@@ -137,6 +142,55 @@ public class RabbitMQConfig {
     }
 
     /**
+     * 创建order.refund.notify持久化队列
+     *
+     * 商家拒单、无人可分配自动取消等直接退款路径没有退款单，退款转账成功后
+     * 投递订单ID，由消费者异步创建站内通知并推送 SSE。
+     *
+     * @return 队列实例
+     */
+    @Bean
+    public Queue orderRefundNotifyQueue() {
+        return QueueBuilder.durable(QUEUE_ORDER_REFUND_NOTIFY)
+            .deadLetterExchange(EXCHANGE_DIRECT)
+            .deadLetterRoutingKey(QUEUE_ORDER_REFUND_NOTIFY_DEAD)
+            .maxLength(10000)
+            .overflow(QueueBuilder.Overflow.rejectPublish)
+            .build();
+    }
+
+    /**
+     * 创建order.refund.notify的死信队列
+     * @return 队列实例
+     */
+    @Bean
+    public Queue orderRefundNotifyDeadQueue() { return new Queue(QUEUE_ORDER_REFUND_NOTIFY_DEAD, true); }
+
+    /**
+     * 创建order.refund.apply持久化队列
+     *
+     * 用户提交退款申请后投递退款单ID，由消费者异步通知订单所属商家（谁、哪笔订单、金额、原因）。
+     *
+     * @return 队列实例
+     */
+    @Bean
+    public Queue orderRefundApplyQueue() {
+        return QueueBuilder.durable(QUEUE_ORDER_REFUND_APPLY)
+            .deadLetterExchange(EXCHANGE_DIRECT)
+            .deadLetterRoutingKey(QUEUE_ORDER_REFUND_APPLY_DEAD)
+            .maxLength(10000)
+            .overflow(QueueBuilder.Overflow.rejectPublish)
+            .build();
+    }
+
+    /**
+     * 创建order.refund.apply的死信队列
+     * @return 队列实例
+     */
+    @Bean
+    public Queue orderRefundApplyDeadQueue() { return new Queue(QUEUE_ORDER_REFUND_APPLY_DEAD, true); }
+
+    /**
      * 创建message.send持久化队列
      * @return 队列实例
      * @author: wsh
@@ -152,7 +206,15 @@ public class RabbitMQConfig {
      * @date: 2026/06/24 11:05
      */
     @Bean
-    public Queue aiReportQueue() { return new Queue(QUEUE_AI_REPORT, true); }
+    public Queue aiReportQueue() {
+        return QueueBuilder.durable(QUEUE_AI_REPORT)
+            .deadLetterExchange(EXCHANGE_DIRECT)
+            .deadLetterRoutingKey(QUEUE_AI_REPORT_DEAD)
+            .build();
+    }
+
+    @Bean
+    public Queue aiReportDeadQueue() { return new Queue(QUEUE_AI_REPORT_DEAD, true); }
 
     /**
      * 创建notice.notification持久化队列
@@ -183,6 +245,23 @@ public class RabbitMQConfig {
     public Queue complaintProcessQueue() { return new Queue(QUEUE_COMPLAINT_PROCESS, true); }
 
     /**
+     * 照护动态通知队列：照护师上传每日动态后异步通知订单宠物主，失败转入死信队列
+     * @return 队列实例
+     */
+    @Bean
+    public Queue careRecordNotifyQueue() {
+        return QueueBuilder.durable(QUEUE_CARE_RECORD_NOTIFY)
+            .deadLetterExchange(EXCHANGE_DIRECT)
+            .deadLetterRoutingKey(QUEUE_CARE_RECORD_NOTIFY_DEAD)
+            .maxLength(10000)
+            .overflow(QueueBuilder.Overflow.rejectPublish)
+            .build();
+    }
+
+    @Bean
+    public Queue careRecordNotifyDeadQueue() { return new Queue(QUEUE_CARE_RECORD_NOTIFY_DEAD, true); }
+
+    /**
      * 将order.create队列绑定到直连交换机，路由key为order.create
      * @return 绑定关系实例
      * @author: wsh
@@ -205,7 +284,7 @@ public class RabbitMQConfig {
     }
 
     /**
-     * 将order.refund队列绑定到直连交换机，路由key为order.refund
+     * 将退款完成事件的死信队列绑定到直连交换机
      * @return 绑定关系实例
      * @author: wsh
      * @date: 2026/06/24 11:05
@@ -271,6 +350,42 @@ public class RabbitMQConfig {
     }
 
     /**
+     * 将order.refund.notify队列绑定到直连交换机，路由key为order.refund.notify
+     * @return 绑定关系实例
+     */
+    @Bean
+    public Binding orderRefundNotifyBinding() {
+        return BindingBuilder.bind(orderRefundNotifyQueue()).to(directExchange()).with(QUEUE_ORDER_REFUND_NOTIFY);
+    }
+
+    /**
+     * 将order.refund.notify.dead死信队列绑定到直连交换机
+     * @return 绑定关系实例
+     */
+    @Bean
+    public Binding orderRefundNotifyDeadBinding() {
+        return BindingBuilder.bind(orderRefundNotifyDeadQueue()).to(directExchange()).with(QUEUE_ORDER_REFUND_NOTIFY_DEAD);
+    }
+
+    /**
+     * 将order.refund.apply队列绑定到直连交换机，路由key为order.refund.apply
+     * @return 绑定关系实例
+     */
+    @Bean
+    public Binding orderRefundApplyBinding() {
+        return BindingBuilder.bind(orderRefundApplyQueue()).to(directExchange()).with(QUEUE_ORDER_REFUND_APPLY);
+    }
+
+    /**
+     * 将order.refund.apply.dead死信队列绑定到直连交换机
+     * @return 绑定关系实例
+     */
+    @Bean
+    public Binding orderRefundApplyDeadBinding() {
+        return BindingBuilder.bind(orderRefundApplyDeadQueue()).to(directExchange()).with(QUEUE_ORDER_REFUND_APPLY_DEAD);
+    }
+
+    /**
      * 将message.send队列绑定到直连交换机，路由key为message.send
      * @return 绑定关系实例
      * @author: wsh
@@ -292,6 +407,11 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(aiReportQueue()).to(directExchange()).with(QUEUE_AI_REPORT);
     }
 
+    @Bean
+    public Binding aiReportDeadBinding() {
+        return BindingBuilder.bind(aiReportDeadQueue()).to(directExchange()).with(QUEUE_AI_REPORT_DEAD);
+    }
+
     /**
      * 将notice.notification队列绑定到直连交换机，路由key为notice.notification
      * @return 绑定关系实例
@@ -305,6 +425,11 @@ public class RabbitMQConfig {
             .with(QUEUE_NOTICE_NOTIFICATION);
     }
 
+    @Bean
+    public Binding noticeNotificationDeadBinding() {
+        return BindingBuilder.bind(noticeNotificationDeadLetterQueue()).to(directExchange()).with(QUEUE_NOTICE_NOTIFICATION_DEAD_LETTER);
+    }
+
     /**
      * 将complaint.process队列绑定到直连交换机，路由key为complaint.process
      * @return 绑定关系实例
@@ -314,5 +439,19 @@ public class RabbitMQConfig {
     @Bean
     public Binding complaintProcessBinding() {
         return BindingBuilder.bind(complaintProcessQueue()).to(directExchange()).with(QUEUE_COMPLAINT_PROCESS);
+    }
+
+    /**
+     * 将care.record.notify队列绑定到直连交换机，路由key为care.record.notify
+     * @return 绑定关系实例
+     */
+    @Bean
+    public Binding careRecordNotifyBinding() {
+        return BindingBuilder.bind(careRecordNotifyQueue()).to(directExchange()).with(QUEUE_CARE_RECORD_NOTIFY);
+    }
+
+    @Bean
+    public Binding careRecordNotifyDeadBinding() {
+        return BindingBuilder.bind(careRecordNotifyDeadQueue()).to(directExchange()).with(QUEUE_CARE_RECORD_NOTIFY_DEAD);
     }
 }

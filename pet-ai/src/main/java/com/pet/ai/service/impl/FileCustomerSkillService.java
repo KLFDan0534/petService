@@ -33,24 +33,24 @@ public class FileCustomerSkillService {
             }
             var matcher = FORMAT.matcher(markdown);
             if (!matcher.matches()) {
-                throw new IllegalStateException("客服 Skill 格式错误: " + resource.getDescription());
+                throw new IllegalStateException("客服技能格式错误：" + resource.getDescription());
             }
             String name = matcher.group(1);
             String description = matcher.group(2).trim();
             String content = matcher.group(3).trim();
             if ("human".equals(name) || description.isEmpty() || !content.startsWith("# ")) {
-                throw new IllegalStateException("客服 Skill 名称、简介或标题错误: " + name);
+                throw new IllegalStateException("客服技能名称、简介或标题错误：" + name);
             }
             String title = content.lines().findFirst().orElseThrow().substring(2).trim();
             if (title.isEmpty()) {
-                throw new IllegalStateException("客服 Skill 标题为空: " + name);
+                throw new IllegalStateException("客服技能标题为空：" + name);
             }
             if (skills.putIfAbsent(name, new CustomerSkill(name, description, title, content)) != null) {
-                throw new IllegalStateException("客服 Skill 名称重复: " + name);
+                throw new IllegalStateException("客服技能名称重复：" + name);
             }
         }
         if (skills.isEmpty()) {
-            throw new IllegalStateException("请提供 classpath:skills/*/SKILL.md 客服 Skill 文件");
+            throw new IllegalStateException("请提供 classpath:skills/*/SKILL.md 客服技能文件");
         }
     }
 
@@ -63,7 +63,7 @@ public class FileCustomerSkillService {
     public CustomerSkill get(String name) {
         CustomerSkill skill = skills.get(name);
         if (skill == null) {
-            throw new IllegalArgumentException("未知客服 Skill: " + name);
+            throw new IllegalArgumentException("未知客服技能：" + name);
         }
         return skill;
     }

@@ -11,30 +11,27 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
-import com.pet.common.BookingErrorCode;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.StatusCode;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.service.CouponService;
 import com.pet.mq.MessageSender;
 import com.pet.order.entity.PetOrder;
+import com.pet.order.event.OrderReassignedEvent;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.PaymentMapper;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
 import com.pet.pet.mapper.PetMapper;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
 import com.pet.system.mapper.UserMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -45,29 +42,29 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 负责人分配：抢单 / 商家指派 / 超时自动分配。
+ * 负责人分配：支付后系统自动派单 / 商家改派 / 超时兜底。
  * <p>
- * 覆盖三条关键约束：只有本商家看护者能抢；只有商家管理员能指派；
- * 无人可分配时必须取消并退款，不允许留下无负责人的有效订单。
+ * 覆盖关键约束：支付成功立即按负载与评分自动派单；暂无可用看护者时保持 paid 不退款；
+ * 商家只能改派已确认订单；无人可分配时超时兜底必须取消并退款。
  */
 @ExtendWith(MockitoExtension.class)
 class OrderAssignmentTest {
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
@@ -78,14 +75,12 @@ class OrderAssignmentTest {
     @Mock private UserMapper userMapper;
     @Mock private OrderSnapshotService orderSnapshotService;
     @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private QualificationService qualificationService;
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private CouponService couponService;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private RatingMapper ratingMapper;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
 
@@ -116,9 +111,9 @@ class OrderAssignmentTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
     private PetOrder unassignedPaidOrder() {
@@ -144,17 +139,7 @@ class OrderAssignmentTest {
         k.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
         k.setMax_pets_wsh(max);
         k.setCurrent_pets_wsh(current);
-        k.setRating_wsh(new BigDecimal("5.00"));
         return k;
-    }
-
-    private void stubApprovedQualification() {
-        QualificationDTO q = new QualificationDTO();
-        q.setStatus_wsh(QualificationService.STATUS_APPROVED);
-        q.setId_wsh(1L);
-        lenient().when(qualificationService.listByOwner(
-                eq(QualificationService.OWNER_TYPE_KEEPER), anyLong(), eq(false)))
-                .thenReturn(List.of(q));
     }
 
     private void stubEmptyCandidates() {
@@ -165,50 +150,98 @@ class OrderAssignmentTest {
         lenient().when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
     }
 
-    // ============ 抢单 ============
+    // ============ 支付后立即自动派单 ============
 
     @Test
-    void claimSucceedsForKeeperOfSameMerchant() {
+    void autoAssignPaidOrderPicksLowestLoadKeeper() {
         PetOrder order = unassignedPaidOrder();
         stubEmptyCandidates();
-        stubApprovedQualification();
+        when(keeperMapper.selectMaxPetsForUpdate(31L)).thenReturn(5);
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        Keeper me = keeper(20L, 10L, 0, 3);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(me);
+        // 负载 0.8 与 0.2 两名候选人，应选中 0.2
+        Keeper busy = keeper(30L, 10L, 4, 5);
+        Keeper idle = keeper(31L, 10L, 1, 5);
+        when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(busy, idle));
 
-        service().claimOrder(21L, "ORD-UNASSIGNED");
+        assertTrue(service().autoAssignPaidOrder("ORD-UNASSIGNED"));
 
+        assertEquals(31L, order.getKeeper_id_wsh());
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
-        assertEquals(20L, order.getKeeper_id_wsh());
-        verify(orderStatusBroadcaster).broadcast(order);
-        // 被接走后必须通知同商家其它看护者把这一单从「待抢单」移除
-        verify(orderStatusBroadcaster).broadcastPoolChange(order, "pool-removed");
     }
 
     @Test
-    void claimRejectedWhenOrderAlreadyAssigned() {
+    void autoAssignmentHonorsLowerLimitSetAfterRanking() {
         PetOrder order = unassignedPaidOrder();
-        order.setKeeper_id_wsh(99L);
+        PetOrder occupied = unassignedPaidOrder();
+        occupied.setId_wsh(101L);
+        occupied.setStatus_wsh(OrderStatus.CONFIRMED);
+        occupied.setKeeper_id_wsh(30L);
+        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+        when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(keeper(30L, 10L, 0, 5)));
+        when(keeperMapper.selectMaxPetsForUpdate(30L)).thenReturn(1);
+        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(occupied));
+
+        assertFalse(service().autoAssignPaidOrder("ORD-UNASSIGNED"));
+        verify(orderMapper, never()).update(any(PetOrder.class), any());
+    }
+
+    @Test
+    void autoAssignPaidOrderKeepsPaidWhenNoCandidate() {
+        PetOrder order = unassignedPaidOrder();
+        stubEmptyCandidates();
+        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+        when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        assertFalse(service().autoAssignPaidOrder("ORD-UNASSIGNED"));
+
+        // 立即派单失败不能取消/退款，留给接单超时链路重试
+        assertEquals(OrderStatus.PAID, order.getStatus_wsh());
+        assertNull(order.getKeeper_id_wsh());
+        verify(orderMapper, never()).update(any(PetOrder.class), any());
+        verify(couponService, never()).releaseForOrder(anyLong());
+    }
+
+    @Test
+    void autoAssignPaidOrderPausesWhenMerchantNotApproved() {
+        PetOrder order = unassignedPaidOrder();
+        stubEmptyCandidates();
+        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+        when(merchantMapper.selectById(10L))
+                .thenReturn(merchantWithStatus(StatusCode.MERCHANT_PENDING.getValue()));
+
+        assertFalse(service().autoAssignPaidOrder("ORD-UNASSIGNED"));
+
+        assertEquals(OrderStatus.PAID, order.getStatus_wsh());
+        verify(orderMapper, never()).update(any(PetOrder.class), any());
+    }
+
+    @Test
+    void autoAssignPaidOrderSkipsAssignedOrder() {
+        PetOrder order = unassignedPaidOrder();
+        order.setKeeper_id_wsh(20L);
+        order.setStatus_wsh(OrderStatus.CONFIRMED);
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
 
+        assertFalse(service().autoAssignPaidOrder("ORD-UNASSIGNED"));
+        verify(keeperMapper, never()).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    // ============ 商家改派（不再支持手动指派待分配订单） ============
+
+    @Test
+    void manualAssignRejectedForUnassignedPaidOrder() {
+        PetOrder order = unassignedPaidOrder();
+        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
+        when(merchantService.isOwner(10L, 21L)).thenReturn(true);
+        when(keeperMapper.selectById(20L)).thenReturn(keeper(20L, 10L, 0, 3));
+
         BusinessException error = assertThrows(BusinessException.class,
-                () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
+                () -> service().assignOrder(21L, "ORD-UNASSIGNED", 20L));
+
         assertEquals(400, error.getCode());
+        assertEquals(OrderStatus.PAID, order.getStatus_wsh());
+        assertNull(order.getKeeper_id_wsh());
     }
-
-    @Test
-    void claimRejectedForKeeperOfAnotherMerchant() {
-        PetOrder order = unassignedPaidOrder();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        // 该用户是别家商家的看护者 → 查不到本商家的 keeper 记录
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-        assertEquals(403, error.getCode());
-    }
-
-    // ============ 商家指派 ============
 
     @Test
     void assignRejectedWhenCallerIsNotMerchantOwner() {
@@ -221,31 +254,13 @@ class OrderAssignmentTest {
         assertEquals(403, error.getCode());
     }
 
-    @Test
-    void assignSucceedsForMerchantOwner() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        stubApprovedQualification();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        when(merchantService.isOwner(10L, 21L)).thenReturn(true);
-        Keeper target = keeper(20L, 10L, 0, 3);
-        when(keeperMapper.selectById(20L)).thenReturn(target);
-        lenient().when(merchantMapper.selectById(10L))
-                .thenReturn(merchantWithStatus(StatusCode.MERCHANT_APPROVED.getValue()));
-
-        service().assignOrder(21L, "ORD-UNASSIGNED", 20L);
-
-        assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
-        assertEquals(20L, order.getKeeper_id_wsh());
-    }
-
-    // ============ 超时自动分配 ============
+    // ============ 超时兜底自动分配 ============
 
     @Test
     void autoAssignPicksLowestLoadKeeper() {
         PetOrder order = unassignedPaidOrder();
         stubEmptyCandidates();
-        stubApprovedQualification();
+        when(keeperMapper.selectMaxPetsForUpdate(31L)).thenReturn(5);
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         // 负载 0.8 与 0.2 两名候选人，应选中 0.2
         Keeper busy = keeper(30L, 10L, 4, 5);
@@ -276,158 +291,22 @@ class OrderAssignmentTest {
     }
 
     @Test
-    void autoAssignSkipsKeepersWithoutQualification() {
+    void autoAssignAssignsActiveKeeperWithoutQualificationLookup() {
         PetOrder order = unassignedPaidOrder();
         stubEmptyCandidates();
+        when(keeperMapper.selectMaxPetsForUpdate(30L)).thenReturn(5);
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         when(keeperMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(keeper(30L, 10L, 0, 5)));
-        // 资质未通过 → 分配失败 → 无其他候选人 → 取消
-        lenient().when(qualificationService.listByOwner(
-                eq(QualificationService.OWNER_TYPE_KEEPER), anyLong(), eq(false)))
-                .thenReturn(List.of());
 
-        service().autoAcceptPaidOrderIfTimeout("ORD-UNASSIGNED");
+        assertTrue(service().autoAcceptPaidOrderIfTimeout("ORD-UNASSIGNED"));
 
-        assertEquals(OrderStatus.CANCELLED, order.getStatus_wsh());
-        assertNotNull(order.getOrder_no_wsh());
-    }
-    // ============ 待分配池的可见范围与上限 ============
-
-    @Test
-    void assignablePoolOnlyVisibleToBookableKeepers() {
-        lenient().when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-        var result = service().scrollAssignableForKeeper(21L, null, 50);
-        assertTrue(result.getList_wsh().isEmpty());
-        verify(orderMapper, never()).selectList(any(LambdaQueryWrapper.class));
-
-        ArgumentCaptor<LambdaQueryWrapper<Keeper>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(keeperMapper).selectList(captor.capture());
-        assertTrue(captor.getValue().getSqlSegment().contains("status_wsh"),
-                "待分配池必须限定看护者在职状态，否则离职/待审的人也能看到客户信息");
+        // 审核通过即视为资质通过，派单只认 keeper 状态
+        assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
+        assertEquals(30L, order.getKeeper_id_wsh());
     }
 
-    @Test
-    void assignablePoolScopesToMerchantAndSkipsExpired() {
-        Keeper me = keeper(20L, 10L, 0, 3);
-        lenient().when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(me));
-        lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-
-        service().scrollAssignableForKeeper(21L, null, 50);
-
-        ArgumentCaptor<LambdaQueryWrapper<PetOrder>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(orderMapper).selectList(captor.capture());
-        String sql = captor.getValue().getSqlSegment();
-        assertTrue(sql.contains("merchant_id_wsh"), "可抢池必须限定在本商家范围内");
-        assertTrue(sql.contains("end_date_wsh"), "服务已结束的订单不该再出现在可抢池");
-        assertTrue(sql.contains("keeper_id_wsh IS NULL"), "已分配的订单不可抢");
-        assertTrue(sql.contains("LIMIT 51"), "每页 50 条，多查 1 条判断是否还有下一页");
-    }
-
-    @Test
-    void claimOnlyAcceptsBookableKeeperStatus() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
-
-        assertThrows(BusinessException.class, () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-
-        ArgumentCaptor<LambdaQueryWrapper<Keeper>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
-        verify(keeperMapper).selectOne(captor.capture());
-        assertTrue(captor.getValue().getSqlSegment().contains("status_wsh"),
-                "抢单必须限定在职状态，否则离职看护者也能抢单");
-    }
-
-    @Test
-    void claimRejectedWhenKeeperNotClockedIn() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper(20L, 10L, 1, 3));
-        // 考勤服务拒绝：未打卡的看护者不能抢单
-        doThrow(new BusinessException(403, "看护者未上班打卡，不能进行当前操作"))
-                .when(keeperAttendanceService).requireKeeperOnDuty(anyLong(), anyLong());
-
-        assertThrows(BusinessException.class, () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-
-        verify(keeperAttendanceService).requireKeeperOnDuty(20L, 10L);
-        verify(orderMapper, never()).update(any(PetOrder.class), any());
-        assertEquals(OrderStatus.PAID, order.getStatus_wsh(), "抢单被拒后订单必须仍停在 paid");
-    }
-    // ============ 容量校验发生在分配环节（下单不再指定负责人） ============
-
-    @Test
-    void claimRejectedWhenKeeperCapacityIsFull() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        stubApprovedQualification();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        Keeper me = keeper(20L, 10L, 3, 3);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(me);
-        // 三张同区间的已接订单，把 max_pets=3 占满
-        lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class)))
-                .thenReturn(List.of(
-                        occupiedOrder(201L, order), occupiedOrder(202L, order), occupiedOrder(203L, order)));
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-
-        assertEquals(BookingErrorCode.CAPACITY_EXCEEDED, error.getErrorCode());
-    }
-
-    /** 构造一张与目标订单同区间、已分配给同一看护者的订单，用于占满容量。 */
-    private PetOrder occupiedOrder(Long id, PetOrder target) {
-        PetOrder o = new PetOrder();
-        o.setId_wsh(id);
-        o.setOrder_no_wsh("ORD-OCCUPIED-" + id);
-        o.setOwner_id_wsh(target.getOwner_id_wsh());
-        o.setPet_id_wsh(target.getPet_id_wsh());
-        o.setMerchant_id_wsh(target.getMerchant_id_wsh());
-        o.setKeeper_id_wsh(20L);
-        o.setBilling_unit_wsh("day");
-        o.setStart_date_wsh(target.getStart_date_wsh());
-        o.setEnd_date_wsh(target.getEnd_date_wsh());
-        o.setStatus_wsh(OrderStatus.CONFIRMED);
-        return o;
-    }
     // ============ 规则 B2：审核状态与新分配 ============
-
-    @Test
-    void pendingMerchantCannotClaimOrder() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        stubApprovedQualification();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        lenient().when(keeperMapper.selectOne(any(LambdaQueryWrapper.class)))
-                .thenReturn(keeper(20L, 10L, 0, 3));
-        when(merchantMapper.selectById(10L))
-                .thenReturn(merchantWithStatus(StatusCode.MERCHANT_PENDING.getValue()));
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service().claimOrder(21L, "ORD-UNASSIGNED"));
-
-        assertEquals(BookingErrorCode.MERCHANT_NOT_APPROVED, error.getErrorCode());
-        assertEquals(OrderStatus.PAID, order.getStatus_wsh());
-    }
-
-    @Test
-    void rejectedMerchantCannotBeAssignedByMerchant() {
-        PetOrder order = unassignedPaidOrder();
-        stubEmptyCandidates();
-        stubApprovedQualification();
-        when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        when(merchantService.isOwner(10L, 21L)).thenReturn(true);
-        when(keeperMapper.selectById(20L)).thenReturn(keeper(20L, 10L, 0, 3));
-        when(merchantMapper.selectById(10L))
-                .thenReturn(merchantWithStatus(StatusCode.MERCHANT_REJECTED.getValue()));
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> service().assignOrder(21L, "ORD-UNASSIGNED", 20L));
-
-        assertEquals(BookingErrorCode.MERCHANT_NOT_APPROVED, error.getErrorCode());
-        assertEquals(OrderStatus.PAID, order.getStatus_wsh());
-    }
 
     @Test
     void rejectedMerchantPausesAutoAssignmentWithoutCancellation() {
@@ -450,7 +329,7 @@ class OrderAssignmentTest {
     void assignmentResumesAfterMerchantReapproved() {
         PetOrder order = unassignedPaidOrder();
         stubEmptyCandidates();
-        stubApprovedQualification();
+        when(keeperMapper.selectMaxPetsForUpdate(31L)).thenReturn(5);
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
         Keeper idle = keeper(31L, 10L, 1, 5);
         lenient().when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(idle));
@@ -479,7 +358,7 @@ class OrderAssignmentTest {
         when(merchantMapper.selectById(10L))
                 .thenReturn(merchantWithStatus(StatusCode.MERCHANT_PENDING.getValue()));
         when(merchantService.isOwner(10L, 5L)).thenReturn(true);
-        stubApprovedQualification();
+        when(keeperMapper.selectMaxPetsForUpdate(21L)).thenReturn(3);
         lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(orderMapper.update(any(PetOrder.class), any())).thenReturn(1);
 
@@ -504,7 +383,7 @@ class OrderAssignmentTest {
         merchant.setId_wsh(10L);
         when(merchantMapper.selectById(10L)).thenReturn(merchant);
         when(merchantService.isOwner(10L, 5L)).thenReturn(true);
-        stubApprovedQualification();
+        when(keeperMapper.selectMaxPetsForUpdate(21L)).thenReturn(3);
         lenient().when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(orderMapper.update(any(PetOrder.class), any())).thenReturn(1);
 
@@ -513,6 +392,7 @@ class OrderAssignmentTest {
         assertEquals(21L, order.getKeeper_id_wsh());
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
         verify(orderStatusBroadcaster).broadcast(order);
+        verify(eventPublisher).publishEvent(new OrderReassignedEvent(100L, 20L, 21L, 5L));
     }
 
     @Test

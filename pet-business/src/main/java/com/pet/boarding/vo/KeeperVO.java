@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * 看护者视图对象（面向商家端看护管理页 MerchantKeepers.vue、用户端看护列表 Keepers.vue / 详情 KeeperDetail.vue）。
  *
- * <p>展示用途：展示看护者基本信息、所属商户、评分/接待量、资质，以及（按查询路径）商户距离与最低价。
+ * <p>展示用途：展示看护者基本信息、所属商户、接待量、资质，以及（按查询路径）商户距离与最低价。
  * 列表按门店批量补齐店名和最低服务价。详情和审核页另外查询资质，距离仅附近搜索返回。
  *
  * <p>敏感提示：{@code phone_wsh} 为看护者联系电话明文且未脱敏，经公开 GET 接口（{@code GET /api/keepers/**}，
@@ -58,9 +58,6 @@ public class KeeperVO {
     /** 展示含义：从业年限。数据来源：:681。计算/格式化：否。null：可 null。 */
     @Schema(description = "从业年限")
     private Integer experience_years_wsh;
-    /** 展示含义：看护者评分（0~5）。数据来源：:682。计算/格式化：否。null 可能性：可为 null；前端有默认值处理。 */
-    @Schema(description = "评分")
-    private BigDecimal rating_wsh;
     /** 展示含义：订单完成率（0~100）。数据来源：:683。计算/格式化：否。null 可能性：可为 null；前端 KeeperDetail.vue:273 判空后展示。 */
     @Schema(description = "完成率")
     private BigDecimal completion_rate_wsh;
@@ -75,8 +72,7 @@ public class KeeperVO {
      */
     @Schema(description = "所属商家在售服务的最低价（元）；无在售服务时为 null")
     private BigDecimal min_price_wsh;
-    /** 展示含义：最大可接待宠物数。数据来源：:685。计算/格式化：否。null 可能性：可为 null（ServiceAvailabilityServiceImpl.java:339 判 null 拒绝排期）。 */
-    @Schema(description = "最大可接待宠物数")
+    @Schema(description = "商家设置的每人同时接待宠物上限")
     private Integer max_pets_wsh;
     /** 展示含义：当前在接待的宠物数。数据来源：:686；另有 OrderServiceImpl.java:2319 回写。计算/格式化：是。null：可为 null；前端未直接消费。 */
     @Schema(description = "当前接待宠物数")

@@ -153,11 +153,11 @@ public class ServiceMediaServiceImpl implements ServiceMediaService {
         int covers = 0;
         for (ServiceMediaItemDTO item : items) {
             if (item.getFile_id_wsh() == null) {
-                throw new BusinessException(400, BookingErrorCode.MEDIA_FILE_NOT_FOUND, "file_id_wsh 不能为空");
+                throw new BusinessException(400, BookingErrorCode.MEDIA_FILE_NOT_FOUND, "文件ID不能为空");
             }
             if (!fileIds.add(item.getFile_id_wsh())) {
                 throw new BusinessException(400, BookingErrorCode.MEDIA_DUPLICATE_FILE,
-                        "重复引用文件: " + item.getFile_id_wsh());
+                        "重复引用文件：" + item.getFile_id_wsh());
             }
             // 排序号必须非负且互不重复
             Integer sort = item.getSort_order_wsh();

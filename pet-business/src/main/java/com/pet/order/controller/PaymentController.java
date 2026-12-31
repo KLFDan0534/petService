@@ -164,12 +164,12 @@ public class PaymentController {
     /**
      * 业务作用：请求体为 null 时抛 400，避免后续空指针。
      * 业务规则：请求体必填。
-     * 异常情况：body 为 null 抛 BusinessException(400, "Request body cannot be empty")。
+     * 异常情况：body 为 null 抛 BusinessException(400, "请求体不能为空")。
      * 注意事项：泛型方法，仅校验非空，不校验内部字段是否齐全。
      */
     private <T> T requireBody(T body) {
         if (body == null) {
-            throw new BusinessException(400, "Request body cannot be empty");
+            throw new BusinessException(400, "请求体不能为空");
         }
         return body;
     }

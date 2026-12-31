@@ -91,7 +91,7 @@ public class RealNameReviewController {
      */
     @PostMapping("/{userId}/approve")
     @PreAuthorize("hasRole('ADMIN')")
-    @LogOperation(module = "real-name-review", operation = "approve", description = "Approve real-name verification")
+    @LogOperation(module = "real-name-review", operation = "approve", description = "审核通过实名认证")
     @Operation(summary = "审核通过实名认证", description = "管理员审核通过用户的实名认证申请")
     public Result<Void> approve(@AuthenticationPrincipal JwtAuthenticationToken token,
                                 @Parameter(description = "用户ID") @PathVariable Long userId,
@@ -125,7 +125,7 @@ public class RealNameReviewController {
      */
     @PostMapping("/{userId}/reject")
     @PreAuthorize("hasRole('ADMIN')")
-    @LogOperation(module = "real-name-review", operation = "reject", description = "Reject real-name verification")
+    @LogOperation(module = "real-name-review", operation = "reject", description = "驳回实名认证")
     @Operation(summary = "驳回实名认证", description = "管理员驳回用户的实名认证申请")
     public Result<Void> reject(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Parameter(description = "用户ID") @PathVariable Long userId,

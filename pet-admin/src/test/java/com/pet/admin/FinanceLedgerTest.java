@@ -9,11 +9,11 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.RefundStatus;
-import com.pet.common.StatusCode;
 import com.pet.finance.controller.WalletController;
 import com.pet.finance.dto.WalletAdjustRequestDTO;
 import com.pet.finance.entity.Wallet;
@@ -32,7 +32,6 @@ import com.pet.order.mapper.RefundMapper;
 import com.pet.order.service.OrderService;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.order.service.impl.OrderServiceImpl;
 import com.pet.order.service.impl.PaymentServiceImpl;
 import com.pet.order.service.impl.RefundServiceImpl;
@@ -60,6 +59,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,6 +73,7 @@ class FinanceLedgerTest {
     @Mock private PaymentMapper paymentMapper;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private AccountingService accountingService;
     @Mock private CouponService couponService;
@@ -94,7 +95,6 @@ class FinanceLedgerTest {
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private BusinessHoursTargetResolver businessHoursTargetResolver;
-    @Mock private RatingMapper ratingMapper;
 
     private PaymentServiceImpl paymentService;
     private RefundServiceImpl refundService;
@@ -111,8 +111,9 @@ class FinanceLedgerTest {
                 couponService,
                 userService,
                 messageSender,
-                orderService);
-        refundService = new RefundServiceImpl(refundMapper, orderMapper, accountingService, messageSender, notificationService);
+                orderService,
+                eventPublisher);
+        refundService = new RefundServiceImpl(refundMapper, orderMapper, accountingService, messageSender, notificationService, keeperService);
         orderStatusService = new OrderServiceImpl(
                 orderMapper,
                 petMapper,
@@ -123,7 +124,6 @@ class FinanceLedgerTest {
                 userMapper,
                 orderSnapshotService,
                 eventPublisher,
-                qualificationService,
                 orderStatusBroadcaster,
                 messageSender,
                 accountingService,
@@ -131,8 +131,8 @@ class FinanceLedgerTest {
                 couponService,
                 businessHoursService,
                 businessHoursTargetResolver,
-                ratingMapper, serviceCategoryMapper);
-        walletController = new WalletController(walletService, accountingService);
+                serviceCategoryMapper, keeperService);
+        walletController = new WalletController(walletService, accountingService, notificationService);
     }
 
     @Test
@@ -182,12 +182,6 @@ class FinanceLedgerTest {
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class)))
                 .thenReturn(order)
                 .thenReturn(null);
-        Keeper keeper = new Keeper();
-        keeper.setId_wsh(order.getKeeper_id_wsh());
-        keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-        keeper.setMax_pets_wsh(3);
-        when(keeperMapper.selectById(order.getKeeper_id_wsh())).thenReturn(keeper);
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
         assertDoesNotThrow(() -> orderStatusService.updateOrderStatus(ORDER_NO, OrderStatus.IN_PROGRESS));
@@ -198,37 +192,58 @@ class FinanceLedgerTest {
     }
 
     @Test
-    void refundCanBeCreatedForConfirmedOrderAndRejectRestoresOriginalStatus() {
+    void refundCreationForConfirmedOrderCompletesDirectlyWithoutAudit() {
         PetOrder order = order(OrderStatus.CONFIRMED);
-        Refund refund = new Refund();
-        refund.setId_wsh(88L);
-        refund.setOrder_id_wsh(order.getId_wsh());
-        refund.setOrder_no_wsh(order.getOrder_no_wsh());
-        refund.setStatus_wsh(RefundStatus.PENDING);
-        refund.setOrder_status_before_refund_wsh(OrderStatus.CONFIRMED);
-
         when(orderMapper.selectByOrderNoForUpdate(ORDER_NO)).thenReturn(order);
         when(refundMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(refundMapper.update(any(Refund.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(accountingService.systemUserId()).thenReturn(0L);
         doAnswer(invocation -> {
             Refund inserted = invocation.getArgument(0);
-            inserted.setId_wsh(refund.getId_wsh());
+            inserted.setId_wsh(88L);
             return 1;
         }).when(refundMapper).insert(any(Refund.class));
 
         Refund created = refundService.createRefund(OWNER_ID, ORDER_NO, "change plan");
 
         assertEquals(OrderStatus.CONFIRMED, created.getOrder_status_before_refund_wsh());
-        assertEquals(OrderStatus.REFUNDING, order.getStatus_wsh());
+        assertEquals(RefundStatus.COMPLETED, created.getStatus_wsh());
+        assertEquals(OrderStatus.REFUNDED, order.getStatus_wsh());
+        verify(accountingService).transfer(
+                eq(0L), eq(OWNER_ID), eq(new BigDecimal("80.00")),
+                eq("refund"), eq(ORDER_ID), eq("refund"), eq("88"), eq("refund:complete:88"),
+                eq("订单退款 - " + ORDER_NO));
+    }
 
-        when(refundMapper.selectById(refund.getId_wsh())).thenReturn(refund);
-        when(orderMapper.selectById(order.getId_wsh())).thenReturn(order);
+    @Test
+    void refundForReceivedOrderWaitsForAdminAuditAndRejectRestoresOriginalStatus() {
+        PetOrder order = order(OrderStatus.RECEIVED);
+        order.setReceived_at_wsh(LocalDateTime.now().minusHours(1));
+        when(orderMapper.selectByOrderNoForUpdate(ORDER_NO)).thenReturn(order);
+        when(refundMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        doAnswer(invocation -> {
+            Refund inserted = invocation.getArgument(0);
+            inserted.setId_wsh(88L);
+            return 1;
+        }).when(refundMapper).insert(any(Refund.class));
+
+        Refund created = refundService.createRefund(OWNER_ID, ORDER_NO, "change plan");
+
+        assertEquals(OrderStatus.RECEIVED, created.getOrder_status_before_refund_wsh());
+        assertEquals(RefundStatus.PENDING, created.getStatus_wsh());
+        assertEquals(OrderStatus.REFUNDING, order.getStatus_wsh());
+        verify(accountingService, never()).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
+
+        when(refundMapper.selectById(88L)).thenReturn(created);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
         when(refundMapper.update(any(Refund.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
-        refundService.rejectRefund(refund.getId_wsh(), "门店当天满房，无法接待");
+        refundService.rejectRefund(88L, "门店当天满房，无法接待");
 
-        assertEquals(RefundStatus.REJECTED, refund.getStatus_wsh());
-        assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
+        assertEquals(RefundStatus.REJECTED, created.getStatus_wsh());
+        assertEquals(OrderStatus.RECEIVED, order.getStatus_wsh());
     }
 
     @Test
@@ -243,17 +258,24 @@ class FinanceLedgerTest {
         verify(refundMapper, never()).insert(any(Refund.class));
     }
 
-    /** 宠物已接收/服务中不再允许全额退款（本期简化：避免没有合法交接流程的退款）。 */
+    /** 宠物已接收/服务中的订单可以申请退款，但必须等待管理员审核。 */
     @Test
-    void refundCreationRejectsOrdersAlreadyInStore() {
+    void refundCreationForInStoreOrdersWaitsForAdminAudit() {
         for (String status : new String[]{OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS}) {
             PetOrder order = order(status);
+            order.setReceived_at_wsh(LocalDateTime.now().minusHours(1));
             when(orderMapper.selectByOrderNoForUpdate(ORDER_NO)).thenReturn(order);
+            when(refundMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+            when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
-            assertThrows(BusinessException.class,
-                    () -> refundService.createRefund(OWNER_ID, ORDER_NO, "in store"));
+            Refund created = refundService.createRefund(OWNER_ID, ORDER_NO, "in store");
+
+            assertEquals(RefundStatus.PENDING, created.getStatus_wsh());
+            assertEquals(OrderStatus.REFUNDING, order.getStatus_wsh());
+            assertEquals(status, created.getOrder_status_before_refund_wsh());
         }
-        verify(refundMapper, never()).insert(any(Refund.class));
+        verify(refundMapper, times(2)).insert(any(Refund.class));
+        verify(accountingService, never()).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -267,14 +289,18 @@ class FinanceLedgerTest {
     }
 
     @Test
-    void refundCreationRejectsOrdersWhosePetWasAlreadyReceived() {
+    void refundCreationForOrderWithReceivedTimestampWaitsForAdminAudit() {
         PetOrder received = order(OrderStatus.CONFIRMED);
         received.setReceived_at_wsh(LocalDateTime.now().minusHours(1));
         when(orderMapper.selectByOrderNoForUpdate(ORDER_NO)).thenReturn(received);
+        when(refundMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
-        assertThrows(BusinessException.class, () -> refundService.createRefund(OWNER_ID, ORDER_NO, "in store"));
+        Refund created = refundService.createRefund(OWNER_ID, ORDER_NO, "in store");
 
-        verify(refundMapper, never()).insert(any(Refund.class));
+        assertEquals(RefundStatus.PENDING, created.getStatus_wsh());
+        assertEquals(OrderStatus.REFUNDING, received.getStatus_wsh());
+        verify(accountingService, never()).transfer(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -331,6 +357,16 @@ class FinanceLedgerTest {
                 eq("front-adjust-001"),
                 eq("manual credit"),
                 eq(1L));
+        ArgumentCaptor<com.pet.operation.entity.Notification> notificationCaptor =
+                ArgumentCaptor.forClass(com.pet.operation.entity.Notification.class);
+        verify(notificationService).create(notificationCaptor.capture());
+        assertEquals(OWNER_ID, notificationCaptor.getValue().getUser_id_wsh());
+        assertEquals("钱包余额变动", notificationCaptor.getValue().getTitle_wsh());
+        assertEquals("wallet", notificationCaptor.getValue().getType_wsh());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                notificationCaptor.getValue().getContent_wsh().contains("15.00"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                notificationCaptor.getValue().getContent_wsh().contains("manual credit"));
     }
 
     @Test

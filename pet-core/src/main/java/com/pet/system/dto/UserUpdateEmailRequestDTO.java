@@ -21,8 +21,8 @@ public class UserUpdateEmailRequestDTO {
      * 合法值：非空且合法邮箱格式；约束：非空 + 邮箱格式注解；
      * 非法处理：空/格式错 → 400（E1）；含 {@code ***} 的掩码值被服务端视为「未修改」，不落库（IGNORED）。
      */
-    @NotBlank(message = "Email is required")
-    @Email(message = "Invalid email")
+    @NotBlank(message = "邮箱不能为空")
+    @Email(message = "邮箱格式不正确")
     @Schema(description = "邮箱")
     private String email_wsh;
 }

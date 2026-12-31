@@ -61,6 +61,15 @@ public interface NotificationService {
     void markAsRead(Long id, Long userId);
 
     /**
+     * 批量将指定通知标记为已读（仅属于该用户的通知生效）。
+     * 用于聚合列表里整组标记已读。
+     *
+     * @param ids    通知ID集合
+     * @param userId 用户ID
+     */
+    void markBatchAsRead(java.util.List<Long> ids, Long userId);
+
+    /**
      * 将用户的所有未读通知一次性标记为已读
      *
      * @param userId 用户ID

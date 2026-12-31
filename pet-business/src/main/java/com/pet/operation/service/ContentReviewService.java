@@ -4,8 +4,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.pet.common.PageRequestDTO;
 import com.pet.operation.entity.ContentReview;
 
-import java.util.List;
-
 /**
  * 内容审核服务接口，提供内容举报、审核（通过/驳回）及查询功能。
  * <p>
@@ -13,20 +11,6 @@ import java.util.List;
  * 审核状态包括：待审核（PENDING）、已通过（APPROVED）、已驳回（REJECTED）。
  */
 public interface ContentReviewService {
-    /**
-     * 获取所有待审核的举报记录，按创建时间倒序
-     *
-     * @return 待审核内容列表
-     */
-    List<ContentReview> listPending();
-
-    /**
-     * 获取所有内容审核记录（包含已处理），按创建时间倒序
-     *
-     * @return 全部审核记录列表
-     */
-    List<ContentReview> listAll();
-
     /**
      * 分页查询待审核的举报记录
      *

@@ -18,34 +18,34 @@ import java.math.BigDecimal;
  */
 @Getter
 @Setter
-@Schema(description = "Member plan create request")
+@Schema(description = "会员方案创建请求")
 public class MemberPlanCreateRequestDTO {
     /** 约束：小写值被静默转大写后入库；非法处理：空/格式错/重复由 Service 抛 400。 */
-    @NotBlank(message = "Plan code cannot be empty")
-    @Schema(description = "Stable plan code")
+    @NotBlank(message = "方案编码不能为空")
+    @Schema(description = "稳定的方案编码")
     private String code_wsh;
 
     /** 约束：服务端 trim 后入库；非法处理：空白/超长由 Service 抛 400。 */
-    @NotBlank(message = "Plan name cannot be empty")
-    @Schema(description = "Plan name")
+    @NotBlank(message = "方案名称不能为空")
+    @Schema(description = "方案名称")
     private String name_wsh;
 
     /** 约束：无白名单；非法处理：缺/≤0 由 @Valid 或 Service 抛 400。 */
-    @NotNull(message = "Plan level cannot be empty")
-    @Min(value = 1, message = "Plan level must be greater than zero")
-    @Schema(description = "Plan level")
+    @NotNull(message = "方案等级不能为空")
+    @Min(value = 1, message = "方案等级必须大于 0")
+    @Schema(description = "方案等级")
     private Integer level_wsh;
 
     /** 约束：无上限；非法处理：缺/负由 @Valid 或 Service 抛 400。 */
-    @NotNull(message = "Plan price cannot be empty")
-    @DecimalMin(value = "0.00", message = "Plan price cannot be negative")
-    @Schema(description = "Plan price")
+    @NotNull(message = "方案价格不能为空")
+    @DecimalMin(value = "0.00", message = "方案价格不能为负数")
+    @Schema(description = "方案价格")
     private BigDecimal price_wsh;
 
     /** 约束：无上限；非法处理：缺/≤0 由 @Valid 或 Service 抛 400。 */
-    @NotNull(message = "Plan duration cannot be empty")
-    @Min(value = 1, message = "Plan duration must be greater than zero")
-    @Schema(description = "Plan duration in days")
+    @NotNull(message = "方案时长不能为空")
+    @Min(value = 1, message = "方案时长必须大于 0")
+    @Schema(description = "方案有效天数")
     private Integer duration_days_wsh;
 
     @Schema(description = "开通或续费赠送的会员满减券模板")
@@ -54,14 +54,14 @@ public class MemberPlanCreateRequestDTO {
     private Integer coupon_count_wsh;
 
     /** 约束：null 默认 1；非法处理：非 0/1 由 Service 抛 400。 */
-    @Schema(description = "0 disabled, 1 enabled")
+    @Schema(description = "0 表示停用，1 表示启用")
     private Integer status_wsh;
 
     /** 约束：null 默认 0；非法处理：无校验，原样入库。 */
-    @Schema(description = "Sort order")
+    @Schema(description = "排序值")
     private Integer sort_order_wsh;
 
     /** 约束：服务端 trim，空白转 null；非法处理：无校验，原样入库。 */
-    @Schema(description = "Remark")
+    @Schema(description = "备注")
     private String remark_wsh;
 }

@@ -44,7 +44,7 @@ class VoiceHandshakeInterceptorTest {
     @Test
     void missingTokenIsRejectedWith403() {
         SseTokenService tokens = mock(SseTokenService.class);
-        when(tokens.requireUserId(null)).thenThrow(new BusinessException(401, "Invalid token"));
+        when(tokens.requireUserId(null)).thenThrow(new BusinessException(401, "登录状态已失效，请重新登录"));
         ServerHttpResponse response = mock(ServerHttpResponse.class);
         Map<String, Object> attributes = new HashMap<>();
 

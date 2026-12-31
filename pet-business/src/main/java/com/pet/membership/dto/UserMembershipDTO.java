@@ -39,8 +39,6 @@ public class UserMembershipDTO {
     private Long remaining_days_wsh;
     /** 用途：会员来源。来源：内部组装（实体）。必填：不适用。合法值：待确认（无常量/白名单证据）。约束：客户端赋值不生效。非法处理：不适用。 */
     private String source_wsh;
-    /** 用途：最近一次会员订单ID。来源：内部组装（实体）。必填：不适用。合法值：订单主键或 null。约束：客户端赋值不生效。非法处理：不适用。 */
-    private Long last_order_id_wsh;
     /** 用途：创建时间。来源：内部组装（实体）。必填：不适用。合法值：服务端时间。约束：客户端赋值不生效。非法处理：不适用。 */
     private LocalDateTime created_at_wsh;
     /** 用途：更新时间。来源：内部组装（实体）。必填：不适用。合法值：服务端时间。约束：客户端赋值不生效。非法处理：不适用。 */

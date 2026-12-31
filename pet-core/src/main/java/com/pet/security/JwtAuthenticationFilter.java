@@ -51,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (blacklisted != null) {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write("{\"code\":401,\"message\":\"Token expired\"}");
+                    response.getWriter().write("{\"code\":401,\"message\":\"登录已过期，请重新登录\"}");
                     return;
                 }
             } catch (Exception ignored) {

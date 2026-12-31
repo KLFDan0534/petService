@@ -402,7 +402,7 @@ public class ServiceItemController {
      * 业务作用：管理端接口的商家维度权限校验。
      * 数据处理：从 SecurityContext 取 JWT，管理员直接放行，否则用 userId 与 merchantId 调 isOwner。
      * 业务规则：token 为 null 或 isOwner 返回 false 时拒绝。
-     * 异常情况：不满足条件抛 BusinessException(403, "No permission to manage this merchant service")。
+     * 异常情况：不满足条件抛 BusinessException(403, "无权管理该商家服务")。
      * 注意事项：错误提示文案固定为 service，但本方法也用于商家维度的列表接口，提示语不够精确。
      */
     private void assertMerchantOwnerOrAdmin(Long merchantId) {
@@ -412,7 +412,7 @@ public class ServiceItemController {
             return;
         }
         if (token == null || !merchantService.isOwner(merchantId, token.getUserId())) {
-            throw new BusinessException(403, "No permission to manage this merchant service");
+            throw new BusinessException(403, "无权管理该商家服务");
         }
     }
 

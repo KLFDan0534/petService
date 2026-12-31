@@ -9,14 +9,11 @@ import com.pet.order.entity.PetOrder;
 import com.pet.sse.SseHub;
 import com.pet.sse.SseTestSupport;
 import com.pet.sse.SseTestSupport.CapturingSseEmitter;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
@@ -36,11 +33,8 @@ import static org.mockito.Mockito.when;
 /**
  * {@link OrderStatusBroadcaster} 行为测试。
  *
- * <p>该类比另外两套多出两个真实差异点，单独覆盖：</p>
- * <ul>
- *   <li><b>接收人解析</b>：订单主人 + 看护者账号 + 商家账号，用 LinkedHashSet 去重；</li>
- *   <li><b>事务后置</b>：{@code broadcastPoolChange} 在事务中注册 afterCommit，避免前端读到未提交数据。</li>
- * </ul>
+ * <p>覆盖：接收人解析（订单主人 + 看护者账号 + 商家账号，用 LinkedHashSet 去重）、
+ * 同一用户多连接投递、异常清理与并发安全。</p>
  */
 @ExtendWith(MockitoExtension.class)
 class OrderStatusBroadcasterTest {
@@ -57,13 +51,6 @@ class OrderStatusBroadcasterTest {
     void setUp() {
         hub = new SseHub();
         broadcaster = new OrderStatusBroadcaster(hub, keeperMapper, merchantMapper);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
     }
 
     // ---------- 1. 单用户连接 ----------
@@ -172,63 +159,6 @@ class OrderStatusBroadcasterTest {
         broadcaster.broadcast(order(1L, null, null));
 
         assertEquals(0, bystander.sendCount());
-    }
-
-    // ---------- 待分配池：事务后置 ----------
-
-    @Test
-    void broadcastPoolChange_withoutTransaction_sendsImmediately() {
-        when(keeperMapper.selectList(any())).thenReturn(List.of(keeper(5L, 2L)));
-
-        CapturingSseEmitter keeperUser = new CapturingSseEmitter();
-        SseTestSupport.inject(hub, 2L, keeperUser);
-
-        broadcaster.broadcastPoolChange(order(1L, null, 9L), "pool-new");
-
-        assertEquals(1, keeperUser.sendCount(), "无事务时应立即推送");
-        assertEquals(List.of("pool-new"), keeperUser.eventNames(),
-                "待分配池事件名由调用方指定（pool-new / pool-removed）");
-    }
-
-    @Test
-    void broadcastPoolChange_insideTransaction_defersUntilAfterCommit() {
-        when(keeperMapper.selectList(any())).thenReturn(List.of(keeper(5L, 2L)));
-
-        CapturingSseEmitter keeperUser = new CapturingSseEmitter();
-        SseTestSupport.inject(hub, 2L, keeperUser);
-
-        TransactionSynchronizationManager.initSynchronization();
-        broadcaster.broadcastPoolChange(order(1L, null, 9L), "pool-new");
-
-        assertEquals(0, keeperUser.sendCount(), "事务未提交前不得推送");
-
-        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
-        assertEquals(1, syncs.size(), "应注册一个 afterCommit 同步器");
-        syncs.forEach(TransactionSynchronization::afterCommit);
-
-        assertEquals(1, keeperUser.sendCount(), "提交后才推送");
-    }
-
-    @Test
-    void broadcastPoolChange_nullMerchant_isNoOp() {
-        CapturingSseEmitter emitter = new CapturingSseEmitter();
-        SseTestSupport.inject(hub, 2L, emitter);
-
-        broadcaster.broadcastPoolChange(order(1L, null, null), "pool-new");
-
-        assertEquals(0, emitter.sendCount());
-    }
-
-    @Test
-    void broadcastPoolChange_noActiveKeepers_isNoOp() {
-        when(keeperMapper.selectList(any())).thenReturn(List.of());
-
-        CapturingSseEmitter emitter = new CapturingSseEmitter();
-        SseTestSupport.inject(hub, 2L, emitter);
-
-        broadcaster.broadcastPoolChange(order(1L, null, 9L), "pool-new");
-
-        assertEquals(0, emitter.sendCount());
     }
 
     // ---------- 5/7. 异常与清理 ----------

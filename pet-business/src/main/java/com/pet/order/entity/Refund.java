@@ -73,10 +73,19 @@ public class Refund {
     private String reject_reason_wsh;
 
     /**
+     * 商家申诉理由：由商家后台在退款待审核期间提交，供平台管理员审核时查看。
+     * 约束：FREE（DB varchar(500) 可空，无 CHECK）；仅商家本人针对本店订单的待审核退款可写入，
+     * 不改变退款状态，最终是否退款仍由管理员审核决定。
+     */
+    @TableField(value = "merchant_reason_wsh")
+    @Schema(description = "商家申诉理由")
+    private String merchant_reason_wsh;
+
+    /**
      * 退款状态：退款单的生命周期状态。
      * 约束：LOGICAL（DB varchar(20) DEFAULT 'pending'，无 CHECK；Service 前置态判断 + CAS）。
-     * 合法值：pending（申请中）/ approved（通过）/ rejected（驳回）/ completed（完成）
-     * （来源：RefundStatus）；只有 pending 可转 approved/rejected，approved 可转 completed。
+     * 合法值：pending（申请中）/ approved（事务内过渡态，兼容历史数据）/ rejected（驳回）/ completed（完成）
+     * （来源：RefundStatus）；pending 可审核通过并立即转 completed，或转 rejected。
      * 非法值处理：审核接口 CAS 失败抛 400；数据库可存任意字符串，直连改库写非法值会导致退款单
      * 在待审列表中漏查、流程卡死；客户端不可直接指定。
      */

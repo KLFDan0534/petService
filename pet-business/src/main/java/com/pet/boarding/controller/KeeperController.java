@@ -37,7 +37,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * 权限要求：
  * - 公开接口（GET）：任意用户可查看
  * - 创建/更新：需登录（isAuthenticated）
- * - 管理员审核（approve/reject/online-status）：仅 ADMIN
+ * - 管理员监管（online-status）：仅 ADMIN
  * - 商户审核（merchant-approve/merchant-reject/terminate）：仅 MERCHANT
  * - 看护者自身操作（resign）：仅 KEEPER
  *
@@ -300,6 +300,16 @@ public class KeeperController {
         return Result.success();
     }
 
+    @PutMapping("/{id}/max-pets")
+    @PreAuthorize("hasRole('MERCHANT')")
+    @Operation(summary = "设置寄养员最大接待宠物数", description = "仅所属商家可修改，max_pets_wsh 必须为正整数。返回更新后的在住数、上限及状态")
+    public Result<KeeperVO> updateMaxPets(@PathVariable Long id,
+                                      @RequestBody java.util.Map<String, Number> body,
+                                      @AuthenticationPrincipal JwtAuthenticationToken token) {
+        var keeper = keeperService.setMaxPets(id, body.get("max_pets_wsh"), token.getUserId());
+        return Result.success(keeperService.toListItem(keeper));
+    }
+
     /**
      * 【看护者辞职】
      *
@@ -361,58 +371,6 @@ public class KeeperController {
                                           @AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 merchantTerminate()");
         keeperService.terminateByMerchant(id, token.getUserId());
-        return Result.success();
-    }
-
-    /**
-     * 【管理员审核通过看护者】
-     *
-     * API: POST /api/keepers/{id}/approve
-     *
-     * 权限：仅 ADMIN
-     *
-     * 状态变化：KEEPER_PENDING → KEEPER_APPROVED
-     *
-     * 触发联动：看护者状态置为在线（ACTIVE），可开始接单。
-     */
-    @PostMapping("/{id}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "审核通过看护者", description = "管理员审核通过看护者申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<Void> approve(@Parameter(description = "看护者ID") @PathVariable Long id) {
-        log.info("调用 approve()");
-        keeperService.approve(id);
-        return Result.success();
-    }
-
-    /**
-     * 【管理员驳回看护者申请】
-     *
-     * API: POST /api/keepers/{id}/reject
-     *
-     * 权限：仅 ADMIN
-     *
-     * 状态变化：KEEPER_PENDING → KEEPER_REJECTED
-     *
-     * 触发联动：看护者状态置为离线（OFFLINE），需重新提交申请。
-     */
-    @PostMapping("/{id}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "驳回看护者", description = "管理员驳回看护者申请")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "请求参数错误"),
-        @ApiResponse(responseCode = "403", description = "权限不足"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<Void> reject(@Parameter(description = "看护者ID") @PathVariable Long id) {
-        log.info("调用 reject()");
-        keeperService.reject(id);
         return Result.success();
     }
 
@@ -561,7 +519,7 @@ public class KeeperController {
      * 业务作用：更新看护者前做三重身份校验：平台管理员、看护者本人、或所属商家负责人。
      * 业务规则：三种身份满足任一即放行；token 为 null 时只能靠管理员分支（但该分支也会因 token 为 null 返回 false）。
      * 异常情况：
-     * 三种身份都不满足时抛 BusinessException(403, "No permission to update this keeper")；看护者不存在时由 keeperService.getById 抛异常。
+     * 三种身份都不满足时抛 BusinessException(403, "无权更新该看护者")；看护者不存在时由 keeperService.getById 抛异常。
      * 注意事项：从 SecurityContext 重新取令牌而不是用方法参数，若安全上下文缺失会直接判为无权限。
      */
     private void assertKeeperEditable(Long keeperId) {
@@ -577,7 +535,7 @@ public class KeeperController {
         if (token != null && merchantService.isOwner(keeper.getMerchant_id_wsh(), token.getUserId())) {
             return;
         }
-        throw new BusinessException(403, "No permission to update this keeper");
+        throw new BusinessException(403, "无权更新该看护者");
     }
 
     /**

@@ -170,7 +170,7 @@ public class VoiceWebSocketHandler extends TextWebSocketHandler {
             int elapsed = payload.path("elapsed_ms_wsh").asInt(-1);
             int count = payload.path("count_wsh").asInt(-1);
             if (turn < 0 || turn > 100000 || elapsed < 0 || elapsed > 3600000 || count < 0 || count > 10000) return;
-            log.info("voice_action session={} turn={} tool={} event={} elapsed_ms={} count={}",
+            log.info("语音操作 session={} turn={} tool={} event={} elapsed_ms={} count={}",
                     session.getId(), turn, tool, event, elapsed, count);
         } else if ("ui_result".equals(type)) {
             bridge.completeFunction(payload.path("id").asText(""), payload.path("content").asText(""));

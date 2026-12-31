@@ -108,6 +108,20 @@ public final class BookingUnit {
         return unit != null && CANONICAL.contains(unit);
     }
 
+    /** 返回单位的展示文案（夜/次/小时）；未知单位原样返回。 */
+    public static String labelOf(String unit) {
+        if (NIGHT.equals(unit)) {
+            return "夜";
+        }
+        if (SESSION.equals(unit)) {
+            return "次";
+        }
+        if (HOUR.equals(unit)) {
+            return "小时";
+        }
+        return unit == null ? "" : unit;
+    }
+
     /** 按单位推导预约模式；非法/未知单位返回 null。 */
     public static String bookingMode(String unit) {
         // 次与小时都按时间槽位占用
@@ -177,7 +191,7 @@ public final class BookingUnit {
     public static void validateUnitSupported(String unit) {
         if (!isSupported(unit)) {
             throw new BusinessException(400, BookingErrorCode.UNSUPPORTED_SERVICE_UNIT,
-                    "不支持的服务计费单位: " + unit);
+                    "不支持的服务计费单位：" + unit);
         }
     }
 
@@ -186,7 +200,7 @@ public final class BookingUnit {
      */
     private static BusinessException invalidDuration(String unit, int duration) {
         return new BusinessException(400, BookingErrorCode.DURATION_INVALID,
-                "服务时长不合法(" + unit + ", " + duration + "分钟)，要求 15..1440 分钟"
+                "服务时长不合法（按" + labelOf(unit) + "计费，" + duration + "分钟），要求 15 至 1440 分钟"
                         + (HOUR.equals(unit) ? "且为 " + HOUR_GRANULARITY_STEP_MINUTES + " 分钟的整数倍" : ""));
     }
 }

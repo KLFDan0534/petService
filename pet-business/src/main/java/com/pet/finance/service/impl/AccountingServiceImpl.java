@@ -191,10 +191,9 @@ public class AccountingServiceImpl implements AccountingService {
     private void saveTransaction(Wallet wallet, String type, BigDecimal amount, Wallet before, Wallet after,
                                  String direction, Long orderId, String businessType, String businessId,
                                  String requestId, String description, Long operatorId) {
-        // type_wsh 是 VARCHAR(20)：超长必须在这里明确失败，
-        // 不能留到 JDBC 层抛 DataTruncation——那样错误信息里没有调用方上下文
-        if (type != null && type.length() > 20) {
-            throw new BusinessException(400, "流水类型超长(上限20): " + type);
+        // 与 wallet_transaction_wsh.type_wsh 的 VARCHAR(32) 字符上限一致。
+        if (type != null && type.codePointCount(0, type.length()) > 32) {
+            throw new BusinessException(400, "流水类型最多 32 个字符");
         }
         Transaction tx = new Transaction();
         tx.setWallet_id_wsh(wallet.getId_wsh());

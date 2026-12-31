@@ -1,7 +1,7 @@
 package com.pet.admin;
 
-import com.pet.customer.entity.Complaint;
-import com.pet.customer.mapper.ComplaintMapper;
+import com.pet.customer.entity.Ticket;
+import com.pet.customer.mapper.TicketMapper;
 import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.customer.mq.ComplaintProcessListener;
 import com.pet.operation.entity.Notification;
@@ -47,7 +47,7 @@ class ComplaintProcessListenerTest {
     private static final long COMPLAINT_ID = 12L;
     private static final long OWNER_ID = 10L;
 
-    @Mock private ComplaintMapper complaintMapper;
+    @Mock private TicketMapper ticketMapper;
     @Mock private NotificationService notificationService;
     @Mock private MqConsumeLogMapper consumeLogMapper;
     @Mock private Channel channel;
@@ -57,7 +57,7 @@ class ComplaintProcessListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new ComplaintProcessListener(complaintMapper, notificationService, consumeLogMapper);
+        listener = new ComplaintProcessListener(ticketMapper, notificationService, consumeLogMapper);
         message = mock(Message.class);
         MessageProperties props = new MessageProperties();
         props.setDeliveryTag(1L);
@@ -72,7 +72,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("首次消费：抢占台账成功后创建一条通知")
     void firstConsumeCreatesNotification() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
         consume(COMPLAINT_ID);
@@ -84,7 +84,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("重复消费：台账冲突时不再创建第二条通知")
     void duplicateConsumeSkipsNotification() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
         when(consumeLogMapper.insertClaim(anyString(), anyString()))
                 .thenThrow(new DuplicateKeyException("uk_consumer_event"));
 
@@ -96,7 +96,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("同一事件重复投递两次只产生一条通知")
     void twoDeliveriesOfSameEventProduceOneNotification() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("rejected", "不符合受理条件"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("rejected", "不符合受理条件"));
         // 第一次插入成功，第二次触发唯一键冲突
         when(consumeLogMapper.insertClaim(anyString(), anyString()))
                 .thenReturn(1)
@@ -111,7 +111,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("事件键带终态：不同终态各自成事件，不会被误判为重复")
     void eventKeyIncludesStatus() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("rejected", "驳回"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("rejected", "驳回"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
         consume(COMPLAINT_ID);
@@ -122,7 +122,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("通知创建失败时释放台账占位，允许重投后重试")
     void failureReleasesClaim() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已处理"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
         doThrow(new RuntimeException("db down")).when(notificationService).create(any(Notification.class));
 
@@ -136,7 +136,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("投诉不存在时跳过，不抢占台账也不发通知")
     void missingComplaintSkipsEverything() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(null);
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(null);
 
         consume(COMPLAINT_ID);
 
@@ -147,9 +147,9 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("投诉没有所有者时跳过通知，但仍不重复占用台账")
     void complaintWithoutOwnerSkips() {
-        Complaint complaint = complaint("resolved", "已处理");
-        complaint.setOwner_id_wsh(null);
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint);
+        Ticket complaint = complaint("resolved", "已处理");
+        complaint.setUser_id_wsh(null);
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint);
 
         consume(COMPLAINT_ID);
 
@@ -160,7 +160,7 @@ class ComplaintProcessListenerTest {
     @Test
     @DisplayName("通知内容包含投诉标题与处理结果，且类型为 complaint")
     void notificationCarriesBusinessFields() {
-        when(complaintMapper.selectById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已退款"));
+        when(ticketMapper.selectComplaintById(COMPLAINT_ID)).thenReturn(complaint("resolved", "已退款"));
         when(consumeLogMapper.insertClaim(anyString(), anyString())).thenReturn(1);
 
         consume(COMPLAINT_ID);
@@ -175,10 +175,10 @@ class ComplaintProcessListenerTest {
         assertTrue(n.getContent_wsh().contains("投诉标题"), "投诉标题必须出现在通知里");
     }
 
-    private Complaint complaint(String status, String result) {
-        Complaint complaint = new Complaint();
+    private Ticket complaint(String status, String result) {
+        Ticket complaint = new Ticket();
         complaint.setId_wsh(COMPLAINT_ID);
-        complaint.setOwner_id_wsh(OWNER_ID);
+        complaint.setUser_id_wsh(OWNER_ID);
         complaint.setTitle_wsh("投诉标题");
         complaint.setStatus_wsh(status);
         complaint.setResult_wsh(result);

@@ -24,4 +24,6 @@ public class CsConversationDTO {
     private LocalDateTime last_time_wsh;
     @Schema(description = "未读消息数")
     private long unread_count_wsh;
+    @Schema(description = "对端客服所属商家名称")
+    private String merchant_name_wsh;
 }

@@ -32,7 +32,7 @@ public interface MerchantCustomerServiceService {
      * 业务作用：用户申请成为指定商家的客服。 如果已存在被拒绝/辞职/终止的记录，会复用并重置为待审核状态。
      * 业务规则：商家需存在且状态正常；用户不可重复申请已生效的客服。
      * 异常情况：商家不存在或状态异常抛 BusinessException；用户已是该商家客服抛异常。
-     * 注意事项：商家主人无需申请即可管理。
+     * 注意事项：商家负责人可审核其他人的申请，不能成为本店客服。
      *
      * @param userId 申请用户ID
      * @param request 申请请求，包含商家ID和申请备注

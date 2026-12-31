@@ -18,8 +18,6 @@ import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,7 +57,6 @@ class ServiceAvailabilityServiceTest {
     @Mock private KeeperMapper keeperMapper;
     @Mock private OrderMapper orderMapper;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private QualificationService qualificationService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
 
@@ -69,7 +66,7 @@ class ServiceAvailabilityServiceTest {
     void setUp() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
                 keeperMapper, orderMapper, businessHoursService, resolver,
-                qualificationService, 30, 91);
+                30, 91);
     }
 
     private LocalDate nextOrSame(DayOfWeek day) {
@@ -118,12 +115,6 @@ class ServiceAvailabilityServiceTest {
     private void defaultStubs() {
         when(serviceItemMapper.selectById(11L)).thenReturn(serviceItem(11L, 7L));
         when(merchantMapper.selectById(7L)).thenReturn(merchant(7L));
-    }
-
-    private QualificationDTO approvedQual() {
-        QualificationDTO q = new QualificationDTO();
-        q.setStatus_wsh(QualificationService.STATUS_APPROVED);
-        return q;
     }
 
     private DayAvailabilityVO day(ServiceAvailabilityVO vo, int index) {
@@ -243,7 +234,7 @@ class ServiceAvailabilityServiceTest {
         defaultStubs();
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
                 keeperMapper, orderMapper, businessHoursService, resolver,
-                qualificationService, 15, 91);
+                15, 91);
         when(businessHoursService.getByMerchantId(7L)).thenReturn(
                 List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(10, 0), 0)));
         LocalDate mon = nextOrSame(DayOfWeek.MONDAY);
@@ -374,7 +365,7 @@ class ServiceAvailabilityServiceTest {
     void bookingWindowDaysIsConfigurable() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
                 keeperMapper, orderMapper, businessHoursService, resolver,
-                qualificationService, 30, 31);
+                30, 31);
         defaultStubs();
         when(businessHoursService.getByMerchantId(7L)).thenReturn(
                 List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(18, 0), 0)));
@@ -517,24 +508,9 @@ class ServiceAvailabilityServiceTest {
     }
 
     @Test
-    void keeperNotQualifiedRejected() {
-        defaultStubs();
-        when(keeperMapper.selectById(5L)).thenReturn(keeper(5L, 7L));
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(5L), eq(false)))
-                .thenReturn(List.of());
-
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.getAvailability(11L, nextOrSame(DayOfWeek.MONDAY), nextOrSame(DayOfWeek.MONDAY), 5L));
-        assertEquals(400, ex.getCode());
-        assertEquals(BookingErrorCode.KEEPER_NOT_QUALIFIED, ex.getErrorCode());
-    }
-
-    @Test
     void capacityFullMarksDayNotBookable() {
         defaultStubs();
         when(keeperMapper.selectById(5L)).thenReturn(keeper(5L, 7L));
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(5L), eq(false)))
-                .thenReturn(List.of(approvedQual()));
         when(businessHoursService.getByMerchantId(7L)).thenReturn(
                 List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(18, 0), 0)));
         LocalDate mon = nextOrSame(DayOfWeek.MONDAY);
@@ -563,8 +539,6 @@ class ServiceAvailabilityServiceTest {
     void capacityCountsOnceForWindowInsteadOfPerDay() {
         defaultStubs();
         when(keeperMapper.selectById(5L)).thenReturn(keeper(5L, 7L));
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(5L), eq(false)))
-                .thenReturn(List.of(approvedQual()));
         when(businessHoursService.getByMerchantId(7L)).thenReturn(List.of());
         when(orderMapper.selectList(any())).thenReturn(List.of());
         LocalDate from = nextOrSame(DayOfWeek.MONDAY);

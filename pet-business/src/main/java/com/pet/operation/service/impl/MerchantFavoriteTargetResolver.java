@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * 商家（Merchant）收藏目标解析器，将收藏的商家解析为卡片展示信息。
  * <p>
- * 组装信息包括：商家名称、描述/地址、评分、地址详情。
+ * 组装信息包括：商家名称、描述/地址、地址详情。
  */
 @Component
 @RequiredArgsConstructor
@@ -47,7 +47,6 @@ public class MerchantFavoriteTargetResolver implements FavoriteTargetResolver {
             card.setTitle_wsh(merchant.getName_wsh());
             // 简介为空时退回地址作为描述
             card.setDescription_wsh(firstNonBlank(merchant.getDescription_wsh(), merchant.getAddress_wsh()));
-            card.setPrimary_info_wsh(merchant.getRating_wsh() == null ? null : "Rating " + merchant.getRating_wsh());
             card.setSecondary_info_wsh(merchant.getAddress_wsh());
             card.setDetail_url_wsh(FavoriteTargetType.detailPath(FavoriteTargetType.MERCHANT, merchant.getId_wsh()));
             result.put(merchant.getId_wsh(), card);

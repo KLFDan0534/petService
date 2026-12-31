@@ -3,7 +3,6 @@ package com.pet.system.vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -103,23 +102,6 @@ public class UserVO {
      */
     @Schema(description = "实名状态：0-未认证 1-待审核 2-已认证 3-已驳回")
     private Integer real_name_status_wsh;
-    /**
-     * 展示含义：用户地址。数据来源：用户端 :685 / 管理端 BeanUtil。计算/格式化：否。null 可能性：可 null。
-     */
-    @Schema(description = "地址")
-    private String address_wsh;
-    /**
-     * 展示含义：用户纬度。数据来源：用户端 :686 / 管理端 BeanUtil。计算/格式化：否。
-     * null 可能性：可 null（AgentServiceImpl.java:1289 判空后回退）。
-     */
-    @Schema(description = "纬度")
-    private BigDecimal latitude_wsh;
-    /**
-     * 展示含义：用户经度。数据来源：用户端 :687 / 管理端 BeanUtil。计算/格式化：否。
-     * null 可能性：可 null（同上）。
-     */
-    @Schema(description = "经度")
-    private BigDecimal longitude_wsh;
     /**
      * 展示含义：账号启用状态。
      * 数据来源：用户端 :688 / 管理端 BeanUtil；另管理端 {@code PUT /api/users/{id}/status} 以本 VO 为入参只取此字段。

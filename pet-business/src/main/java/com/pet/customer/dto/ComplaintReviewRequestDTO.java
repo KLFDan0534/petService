@@ -14,6 +14,7 @@ import lombok.Setter;
 @Setter
 public class ComplaintReviewRequestDTO {
     /** 合法值：终态幂等/拒绝覆盖。；非法处理：resolved/rejected 再处理 → 400（:697-698）（拒绝）。 */
+    @jakarta.validation.constraints.NotBlank(message = "请填写处理意见")
     @Schema(description = "处理结果")
     private String result_wsh;
 }

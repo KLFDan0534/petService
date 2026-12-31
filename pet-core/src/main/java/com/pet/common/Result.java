@@ -44,14 +44,14 @@ public class Result<T> {
      * 返回成功响应，携带业务数据
      */
     public static <T> Result<T> success(T data) {
-        return new Result<>(200, "success", data);
+        return new Result<>(200, "操作成功", data);
     }
 
     /**
      * 返回成功响应，无业务数据（仅确认操作成功）
      */
     public static <T> Result<T> success() {
-        return new Result<>(200, "success", null);
+        return new Result<>(200, "操作成功", null);
     }
 
     /**
@@ -68,12 +68,5 @@ public class Result<T> {
      */
     public static <T> Result<T> error(int code, String errorCode, String message) {
         return new Result<>(code, errorCode, message, null);
-    }
-
-    /**
-     * 返回服务器内部错误响应（默认500）
-     */
-    public static <T> Result<T> error(String message) {
-        return new Result<>(500, message, null);
     }
 }

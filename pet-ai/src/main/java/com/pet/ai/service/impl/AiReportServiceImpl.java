@@ -16,6 +16,7 @@ import com.pet.pet.entity.Pet;
 import com.pet.pet.entity.CareRecord;
 import com.pet.pet.mapper.PetMapper;
 import com.pet.pet.mapper.CareRecordMapper;
+import com.pet.pet.service.CareRecordTypeLabel;
 import com.pet.common.BusinessException;
 import com.pet.system.mapper.RoleMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -474,7 +475,7 @@ public class AiReportServiceImpl implements AiReportService {
                 + "类型: " + (pet != null ? valueOrDefault(pet.getType_wsh(), "未知") : "系统未找到该宠物，请按通用宠物护理场景生成") + "\n"
                 + "品种: " + (pet != null ? valueOrDefault(pet.getBreed_wsh(), "未知") : "未知") + "\n"
                 + "年龄: " + (pet != null && pet.getAge_wsh() != null ? pet.getAge_wsh() + "岁" : "未知") + "\n"
-                + "体重: " + (pet != null && pet.getWeight_wsh() != null ? pet.getWeight_wsh() + "kg" : "未知") + "\n"
+                + "体重: " + (pet != null && pet.getWeight_wsh() != null ? pet.getWeight_wsh() + "公斤" : "未知") + "\n"
                 + "过敏信息: " + (pet != null ? valueOrDefault(pet.getAllergies_wsh(), "无") : "未知") + "\n"
                 + "生活习惯: " + (pet != null ? valueOrDefault(pet.getHabits_wsh(), "无") : "未知") + "\n"
                 + "看护员: " + (keeper != null ? keeper.getName_wsh() : "未指定") + "\n"
@@ -561,7 +562,7 @@ public class AiReportServiceImpl implements AiReportService {
         for (CareRecord record : records) {
             sb.append("- ")
                     .append(record.getRecord_time_wsh() != null ? record.getRecord_time_wsh().format(DTF) : "未记录时间")
-                    .append(" [").append(valueOrDefault(record.getType_wsh(), "note")).append("] ")
+                    .append(" [").append(CareRecordTypeLabel.labelOf(record.getType_wsh())).append("] ")
                     .append(valueOrDefault(record.getContent_wsh(), "仅上传了图片/附件"));
             if (record.getImages_wsh() != null && !record.getImages_wsh().isBlank()) {
                 sb.append("（含图片）");

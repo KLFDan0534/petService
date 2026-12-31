@@ -13,11 +13,11 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.StatusCode;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.service.CouponService;
 import com.pet.mq.MessageSender;
@@ -74,6 +74,7 @@ class OrderCheckoutTest {
     private static final String ORDER_NO = "ORD-CHECKOUT-1";
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
@@ -91,7 +92,6 @@ class OrderCheckoutTest {
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private CouponService couponService;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private RatingMapper ratingMapper;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
 
@@ -111,9 +111,9 @@ class OrderCheckoutTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
     private PetOrder inProgressNightOrder() {

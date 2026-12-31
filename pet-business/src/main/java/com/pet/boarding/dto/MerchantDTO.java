@@ -34,10 +34,10 @@ public class MerchantDTO {
     private String description_wsh;
     @Schema(description = "营业执照")
     private String business_license_wsh;
-    @Schema(description = "评分")
-    private BigDecimal rating_wsh;
     @Schema(description = "距离(公里)")
     private Double distance_wsh;
+    @Schema(description = "商家评分：旗下服务评价的平均分，无评价时为空")
+    private Double rating_wsh;
     @Schema(description = "状态")
     private Integer status_wsh;
     @Schema(description = "店铺模式")
@@ -46,6 +46,10 @@ public class MerchantDTO {
     private Integer store_status_wsh;
     @Schema(description = "是否接受未来预约: 0-关闭 1-开启")
     private Integer future_booking_enabled_wsh;
+    @Schema(description = "是否要求打卡后才能接单: 0-关闭 1-开启")
+    private Integer attendance_required_wsh;
+    @Schema(description = "新加入寄养员默认最大接待宠物数")
+    private Integer default_max_pets_wsh;
     @Schema(description = "店主昵称(店铺归属人)")
     private String owner_name_wsh;
     @Schema(description = "店主头像URL")

@@ -82,7 +82,7 @@ public class UserController {
      * </p>
      */
     @PutMapping("/me")
-    @LogOperation(module = "user", operation = "update", description = "Update personal info")
+    @LogOperation(module = "user", operation = "update", description = "更新个人信息")
     @Operation(summary = "更新当前用户信息", description = "更新当前登录用户的个人信息")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -98,9 +98,6 @@ public class UserController {
         userVO.setNickname_wsh(vo.getNickname_wsh());
         userVO.setAvatar_wsh(vo.getAvatar_wsh());
         userVO.setGender_wsh(vo.getGender_wsh());
-        userVO.setAddress_wsh(vo.getAddress_wsh());
-        userVO.setLatitude_wsh(vo.getLatitude_wsh());
-        userVO.setLongitude_wsh(vo.getLongitude_wsh());
         return Result.success(userService.updateUser(token.getUserId(), userVO));
     }
 
@@ -121,7 +118,7 @@ public class UserController {
      * </p>
      */
     @PutMapping("/me/phone")
-    @LogOperation(module = "user", operation = "update-phone", description = "Update bound phone")
+    @LogOperation(module = "user", operation = "update-phone", description = "更新绑定手机号")
     @Operation(summary = "更新手机号", description = "更新当前用户的手机号")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -154,7 +151,7 @@ public class UserController {
      * </p>
      */
     @PutMapping("/me/email")
-    @LogOperation(module = "user", operation = "update-email", description = "Update email")
+    @LogOperation(module = "user", operation = "update-email", description = "更新邮箱")
     @Operation(summary = "更新邮箱", description = "更新当前用户的邮箱")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -187,7 +184,7 @@ public class UserController {
      * </p>
      */
     @PutMapping("/me/real-name")
-    @LogOperation(module = "user", operation = "update-real-name", description = "Submit real-name verification")
+    @LogOperation(module = "user", operation = "update-real-name", description = "提交实名认证")
     @Operation(summary = "提交实名认证", description = "提交当前用户的实名认证信息")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -223,7 +220,7 @@ public class UserController {
      * </p>
      */
     @PutMapping("/me/payment-password")
-    @LogOperation(module = "user", operation = "set-payment-password", description = "Set payment password")
+    @LogOperation(module = "user", operation = "set-payment-password", description = "设置支付密码")
     @Operation(summary = "设置支付密码", description = "设置或重置当前用户的支付密码")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -255,7 +252,7 @@ public class UserController {
      * </p>
      */
     @DeleteMapping("/me")
-    @LogOperation(module = "user", operation = "delete", description = "Delete current account")
+    @LogOperation(module = "user", operation = "delete", description = "注销当前账号")
     @Operation(summary = "注销账号", description = "注销当前登录用户账号")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -320,7 +317,7 @@ public class UserController {
      */
     @PutMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")
-    @LogOperation(module = "user", operation = "update-status", description = "Update user status")
+    @LogOperation(module = "user", operation = "update-status", description = "更新用户状态")
     @Operation(summary = "更新用户状态", description = "管理员启用或禁用用户")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "更新成功"),

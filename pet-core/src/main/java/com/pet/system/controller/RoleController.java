@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 public class RoleController {
     private static final String CUSTOMER_SERVICE_ROLE_CODE = "CUSTOMER_SERVICE";
     private static final String CUSTOMER_SERVICE_MANAGED_MESSAGE =
-            "CUSTOMER_SERVICE role is managed by merchant customer service applications";
+            "客服角色由商家客服申请流程管理";
 
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
@@ -295,7 +295,7 @@ public class RoleController {
 
         // 客服角色只能走商家审批，禁止手工分配
         if (customerServiceRoleId != null && requestedRoleIds.contains(customerServiceRoleId) && !alreadyCustomerService) {
-            throw new BusinessException(400, "CUSTOMER_SERVICE role must be granted by merchant approval");
+            throw new BusinessException(400, "客服角色需通过商家审核授予");
         }
         requestedRoleIds.remove(customerServiceRoleId);
 

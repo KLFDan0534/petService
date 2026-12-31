@@ -21,7 +21,7 @@ public class LoginRequestDTO {
      * 来源：客户端 JSON；必填性：HARD {@code @NotBlank}（调用方带 {@code @Valid}，注解生效）；
      * 合法值：trim 后非空白；约束：非空注解 + BCrypt/用户查询校验；非法处理：空 → 400，账号不存在或密码错 → 401。
      */
-    @NotBlank(message = "Username is required")
+    @NotBlank(message = "用户名不能为空")
     @Schema(description = "用户名")
     private String username_wsh;
 
@@ -30,7 +30,7 @@ public class LoginRequestDTO {
      * 来源：客户端 JSON；必填性：HARD {@code @NotBlank}（调用方带 {@code @Valid}，注解生效）；
      * 合法值：非空字符串；约束：BCrypt 比对；非法处理：空 → 400，密码错误 → 401。
      */
-    @NotBlank(message = "Password is required")
+    @NotBlank(message = "密码不能为空")
     @Schema(description = "密码")
     private String password_wsh;
 

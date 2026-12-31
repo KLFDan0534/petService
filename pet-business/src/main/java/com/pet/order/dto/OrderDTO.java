@@ -48,7 +48,7 @@ public class OrderDTO {
     private String merchant_name_wsh;
     @Schema(description = "商家电话")
     private String merchant_phone_wsh;
-    @Schema(description = "商家地址")
+    @Schema(description = "下单时约定的交接门店地址，缺少快照时取当前门店地址")
     private String merchant_address_wsh;
     @Schema(description = "开始日期")
     private LocalDate start_date_wsh;
@@ -93,46 +93,21 @@ public class OrderDTO {
     private String pickup_code_wsh;
     @Schema(description = "首次合法接走确认的服务端时间（冻结值）")
     private LocalDateTime checkout_confirmed_at_wsh;
-    @Schema(description = "配送地址")
-    private String delivery_address_wsh;
-    @Schema(description = "配送纬度")
-    private BigDecimal delivery_latitude_wsh;
-    @Schema(description = "配送经度")
-    private BigDecimal delivery_longitude_wsh;
-    @Schema(description = "配送位置来源")
-    private String delivery_location_source_wsh;
-    @Schema(description = "配送时间")
+    @Schema(description = "预约到店时间")
     private LocalDateTime delivery_time_wsh;
     @Schema(description = "接收人可用开始时间")
     private LocalDateTime receiver_available_start_wsh;
     @Schema(description = "接收人可用结束时间")
     private LocalDateTime receiver_available_end_wsh;
-    @Schema(description = "紧急联系人姓名")
+    @Schema(description = "联系人姓名")
     private String emergency_contact_name_wsh;
-    @Schema(description = "紧急联系人电话")
+    @Schema(description = "联系电话")
     private String emergency_contact_phone_wsh;
-    @Schema(description = "接宠地址")
-    private String pickup_address_wsh;
-    @Schema(description = "接宠纬度")
-    private BigDecimal pickup_latitude_wsh;
-    @Schema(description = "接宠经度")
-    private BigDecimal pickup_longitude_wsh;
-    @Schema(description = "接宠位置来源")
-    private String pickup_location_source_wsh;
     @Schema(description = "接宠时间")
     private LocalDateTime pickup_time_wsh;
     /** 合法值：当前代码无写入点 */
     @Schema(description = "送达时间")
     private LocalDateTime delivered_at_wsh;
-    /** 合法值：当前代码无写入点 */
-    @Schema(description = "送达地址")
-    private String delivered_address_wsh;
-    @Schema(description = "送达纬度")
-    private BigDecimal delivered_latitude_wsh;
-    @Schema(description = "送达经度")
-    private BigDecimal delivered_longitude_wsh;
-    @Schema(description = "送达精度")
-    private BigDecimal delivered_accuracy_wsh;
     @Schema(description = "接收时间")
     private LocalDateTime received_at_wsh;
     @Schema(description = "接收地址")
@@ -153,8 +128,5 @@ public class OrderDTO {
     private LocalDateTime completed_at_wsh;
     @Schema(description = "创建时间")
     private LocalDateTime created_at_wsh;
-    /** 合法值：按评价表聚合 */
-    @Schema(description = "是否已有反馈（评价）")
-    private Boolean has_feedback_wsh;
 
 }

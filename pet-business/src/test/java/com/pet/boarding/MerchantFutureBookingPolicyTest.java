@@ -12,9 +12,9 @@ import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.qualification.service.QualificationService;
 import com.pet.security.JwtAuthenticationToken;
 import com.pet.system.mapper.UserMapper;
@@ -25,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,8 +51,27 @@ class MerchantFutureBookingPolicyTest {
     @Mock private KeeperService keeperService;
     @Mock private MerchantService merchantService;
     @Mock private UserMapper userMapper;
-    @Mock private RatingMapper ratingMapper;
     @Mock private RoleGrantService roleGrantService;
+    @Mock private ReviewResultNotifier reviewResultNotifier;
+
+    @Test
+    void changingStoreLocationRequiresACompleteValidPoint() {
+        var create = new MerchantCreateRequestDTO();
+        create.setAddress_wsh("门店");
+        create.setLatitude_wsh(BigDecimal.ONE);
+        assertThrows(BusinessException.class, () -> service().create(create, 1L));
+        var update = new MerchantUpdateRequestDTO();
+        update.setAddress_wsh("新门店");
+        assertThrows(BusinessException.class, () -> service().update(10L, update));
+        update.setLatitude_wsh(BigDecimal.ZERO);
+        update.setLongitude_wsh(new BigDecimal("181"));
+        assertThrows(BusinessException.class, () -> service().update(10L, update));
+        update.setLongitude_wsh(BigDecimal.TEN);
+        when(merchantMapper.selectById(10L)).thenReturn(new Merchant());
+        service().update(10L, update);
+        verify(merchantMapper).update(argThat(patch -> BigDecimal.ZERO.equals(patch.getLatitude_wsh())
+                && BigDecimal.TEN.equals(patch.getLongitude_wsh()) && "新门店".equals(patch.getAddress_wsh())), any());
+    }
 
     @Test
     void createDefaultsFutureBookingEnabledToOnWhenOmitted() {
@@ -78,26 +99,16 @@ class MerchantFutureBookingPolicyTest {
 
     @Test
     void updateChangesFutureBookingPolicy() {
-        Merchant existing = new Merchant();
-        existing.setId_wsh(10L);
-        existing.setFuture_booking_enabled_wsh(1);
-        when(merchantMapper.selectById(10L)).thenReturn(existing);
-
+        when(merchantMapper.selectById(10L)).thenReturn(new Merchant());
         MerchantUpdateRequestDTO dto = new MerchantUpdateRequestDTO();
         dto.setFuture_booking_enabled_wsh(0);
 
-        Merchant updated = service().update(10L, dto);
-
-        assertEquals(0, updated.getFuture_booking_enabled_wsh());
+        service().update(10L, dto);
+        verify(merchantMapper).update(argThat(patch -> patch.getFuture_booking_enabled_wsh() == 0), any());
     }
 
     @Test
     void updateRejectsInvalidFutureBookingValue() {
-        Merchant existing = new Merchant();
-        existing.setId_wsh(10L);
-        existing.setFuture_booking_enabled_wsh(1);
-        when(merchantMapper.selectById(10L)).thenReturn(existing);
-
         MerchantUpdateRequestDTO dto = new MerchantUpdateRequestDTO();
         dto.setFuture_booking_enabled_wsh(2);
 
@@ -116,7 +127,21 @@ class MerchantFutureBookingPolicyTest {
         Merchant updated = service().update(10L, dto);
 
         assertEquals(1, updated.getFuture_booking_enabled_wsh());
-        verify(merchantMapper).updateById(existing);
+        verify(merchantMapper).update(argThat(patch -> patch.getFuture_booking_enabled_wsh() == null),
+                argThat(change -> change.getSqlSet() == null));
+    }
+
+    @Test
+    void onlyExplicitPositiveIntegersChangeDefaultCapacity() throws Exception {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Merchant.class);
+        when(merchantMapper.selectById(10L)).thenReturn(new Merchant());
+        MerchantUpdateRequestDTO dto = objectMapper.readValue(
+                "{\"default_max_pets_wsh\":8}", MerchantUpdateRequestDTO.class);
+        service().update(10L, dto);
+        verify(merchantMapper).update(any(), argThat(change -> change.getSqlSet().contains("default_max_pets_wsh")));
+        dto.setDefault_max_pets_wsh(1.5);
+        assertThrows(BusinessException.class, () -> service().update(10L, dto));
     }
 
     @Test
@@ -221,6 +246,6 @@ class MerchantFutureBookingPolicyTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper, roleGrantService);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, roleGrantService, reviewResultNotifier);
     }
 }

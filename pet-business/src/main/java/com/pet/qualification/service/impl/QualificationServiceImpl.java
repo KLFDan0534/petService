@@ -3,6 +3,7 @@ package com.pet.qualification.service.impl;
 import lombok.RequiredArgsConstructor;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.common.BusinessException;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.qualification.dto.QualificationDTO;
 import com.pet.qualification.entity.Qualification;
 import com.pet.qualification.mapper.QualificationMapper;
@@ -16,6 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class QualificationServiceImpl implements QualificationService {
     private final QualificationMapper qualificationMapper;
+    private final ReviewResultNotifier reviewResultNotifier;
 
     /**
      * 创建一条待审核的资质记录。若未提供文件地址则返回 null。
@@ -116,7 +118,25 @@ public class QualificationServiceImpl implements QualificationService {
         q.setStatus_wsh(STATUS_APPROVED);
         q.setReviewer_id_wsh(reviewerId);
         qualificationMapper.updateById(q);
+        reviewResultNotifier.notifyResult(q.getUser_id_wsh(), q.getId_wsh(),
+                qualificationSubject(q), true, null);
         return toDTO(q);
+    }
+
+    @Override
+    public void approvePendingByOwner(String ownerType, Long ownerId, Long reviewerId) {
+        if (!StringUtils.hasText(ownerType) || ownerId == null) {
+            return;
+        }
+        List<Qualification> pending = qualificationMapper.selectList(new LambdaQueryWrapper<Qualification>()
+                .eq(Qualification::getOwner_type_wsh, ownerType)
+                .eq(Qualification::getOwner_id_wsh, ownerId)
+                .eq(Qualification::getStatus_wsh, STATUS_PENDING));
+        for (Qualification q : pending) {
+            q.setStatus_wsh(STATUS_APPROVED);
+            q.setReviewer_id_wsh(reviewerId);
+            qualificationMapper.updateById(q);
+        }
     }
 
     /**
@@ -141,7 +161,16 @@ public class QualificationServiceImpl implements QualificationService {
         q.setReviewer_id_wsh(reviewerId);
         q.setReview_remark_wsh(remark);
         qualificationMapper.updateById(q);
+        reviewResultNotifier.notifyResult(q.getUser_id_wsh(), q.getId_wsh(),
+                qualificationSubject(q), false, remark);
         return toDTO(q);
+    }
+
+    private String qualificationSubject(Qualification q) {
+        if (StringUtils.hasText(q.getTitle_wsh())) {
+            return "资质「" + q.getTitle_wsh() + "」";
+        }
+        return "资质";
     }
 
     /**

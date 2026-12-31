@@ -11,7 +11,7 @@ import org.springframework.util.StringUtils;
  *
  * 业务作用：为SSE（Server-Sent Events）连接提供令牌验证能力，校验SSE事件流连接中的JWT令牌有效性及黑名单状态， 确保SSE长连接的安全性
  * 业务规则：token为空、在黑名单中、JWT无效时均抛BusinessException(401)；校验通过返回用户ID
- * 异常情况：校验失败抛BusinessException(401, "Invalid token")
+ * 异常情况：校验失败抛BusinessException(401, "登录状态已失效，请重新登录")
  * 注意事项：SSE长连接的令牌校验与普通API请求的过滤器校验是两套独立机制，两者均需维护
  */
 @Component
@@ -26,12 +26,12 @@ public class SseTokenService {
      *
      * 业务作用：校验SSE事件流连接中的JWT令牌，包含空值、黑名单和有效性三重校验，通过后返回用户ID
      * 业务规则：三重校验（空值/黑名单/JWT有效）全部通过才返回用户ID；任一校验失败抛BusinessException
-     * 异常情况：BusinessException(401, "Invalid token") — token为空、在黑名单中或JWT无效时触发
+     * 异常情况：BusinessException(401, "登录状态已失效，请重新登录") — token为空、在黑名单中或JWT无效时触发
      * 注意事项：此方法抛出BusinessException会被全局异常处理器捕获，返回401 JSON响应
      */
     public Long requireUserId(String token) {
         if (!StringUtils.hasText(token) || isBlacklisted(token) || !jwtUtil.validateToken(token)) {
-            throw new BusinessException(401, "Invalid token");
+            throw new BusinessException(401, "登录状态已失效，请重新登录");
         }
         return jwtUtil.getUserIdFromToken(token);
     }

@@ -2,6 +2,7 @@ package com.pet.ai.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pet.boarding.dto.AddressCreateRequestDTO;
 import com.pet.boarding.dto.ServiceProductDetailVO;
 import com.pet.boarding.service.ServiceAvailabilityService;
 import com.pet.boarding.service.ServiceItemService;
@@ -47,7 +48,7 @@ public class AgentBookingService {
                           List<Coupon> coupons_wsh, Long coupon_id_wsh) {}
     public record ChangeCoupon(@NotNull UUID token_wsh, Long coupon_id_wsh) {}
     public record Confirm(@NotNull UUID token_wsh, @NotBlank @Size(max = 50) String contact_wsh,
-                          @NotBlank @Pattern(regexp = "(?=(?:[^0-9]*[0-9]){6})[0-9+() -]{6,20}") String phone_wsh) {}
+                          @NotBlank @Pattern(regexp = AddressCreateRequestDTO.PHONE_PATTERN) String phone_wsh) {}
     private record Draft(OrderPreviewRequestDTO request, BigDecimal amount) {}
 
     String slots(long serviceId, LocalDate date) {

@@ -2,6 +2,7 @@ package com.pet.customer.service;
 
 import com.pet.customer.dto.ChatAgentAssignDTO;
 import com.pet.customer.dto.ChatMessageDTO;
+import com.pet.customer.dto.CsConversationDTO;
 import com.pet.customer.entity.ChatMessage;
 
 import java.util.List;
@@ -17,21 +18,8 @@ public interface ChatService {
     /** 每页最大查询条数 */
     int MAX_PAGE_SIZE = 200;
 
-    /**
-     * 获取历史会话记录（默认分页）
-     *
-     * 业务作用：获取两个用户之间的历史会话记录，默认取最近100条。
-     * 业务规则：orderId 为空时返回非订单维度的通用聊天。
-     * 注意事项：默认取最近100条。
-     *
-     * @param userId1 会话参与方1的用户ID
-     * @param userId2 会话参与方2的用户ID
-     * @param orderId 关联订单ID，为空则只返回非订单维度的通用聊天
-     * @return 按时间正序排列的聊天消息列表
-     */
-    default List<ChatMessageDTO> getConversation(Long userId1, Long userId2, Long orderId) {
-        return getConversation(userId1, userId2, orderId, null, DEFAULT_PAGE_SIZE);
-    }
+    /** 本人参与且仍可访问的会话。 */
+    List<CsConversationDTO> conversations(Long userId, boolean admin);
 
     /**
      * 获取历史会话记录（游标分页）
@@ -109,24 +97,11 @@ public interface ChatService {
     void markConversationAsRead(Long currentUserId, Long otherUserId, Long orderId);
 
     /**
-     * 随机分配人工客服
+     * 联系商家客服：从指定商家的已授权客服中分配（优先在线客服）。
      *
-     * 业务作用：从系统中拥有客服角色的有效用户中随机挑选一名（排除当前用户自己），用于智能客服转人工后直接接入一对一实时聊天。
-     * 业务规则：候选为空（无在线客服）时抛 BusinessException(400) 提示稍后再试。
-     * 异常情况：无可用客服时抛 BusinessException(400)。
-     *
-     * @param userId 当前用户ID
-     * @return 随机分配的客服信息（用户ID/名称/头像）
+     * @param userId     当前用户ID
+     * @param merchantId 要咨询的商家ID
+     * @return 分配的客服信息与所属商家名称
      */
-    ChatAgentAssignDTO assignCustomerServiceAgent(Long userId);
-
-    /**
-     * AI 对话转人工：仅从指定商家已授权且真实在线的客服中分配，并把当前 AI 对话原文带入普通客服会话。
-     *
-     * @param userId       当前用户ID
-     * @param merchantId   当前相关商家ID
-     * @param contextLines 当前用户当前 AI 会话的原文上下文（已按角色标注）
-     * @return 分配的客服信息
-     */
-    ChatAgentAssignDTO handoffFromAi(Long userId, Long merchantId, List<String> contextLines);
+    ChatAgentAssignDTO contactMerchantCs(Long userId, Long merchantId);
 }

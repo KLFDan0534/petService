@@ -9,10 +9,8 @@ import com.pet.membership.dto.MemberPlanCreateRequestDTO;
 import com.pet.membership.dto.MemberPlanDTO;
 import com.pet.membership.dto.MemberPlanUpdateRequestDTO;
 import com.pet.membership.entity.MemberPlan;
-import com.pet.membership.entity.MembershipOrder;
 import com.pet.membership.entity.UserMembership;
 import com.pet.membership.mapper.MemberPlanMapper;
-import com.pet.membership.mapper.MembershipOrderMapper;
 import com.pet.membership.mapper.UserMembershipMapper;
 import com.pet.membership.service.MemberPlanService;
 import org.springframework.beans.BeanUtils;
@@ -35,7 +33,6 @@ public class MemberPlanServiceImpl implements MemberPlanService {
 
     private final MemberPlanMapper memberPlanMapper;
     private final UserMembershipMapper userMembershipMapper;
-    private final MembershipOrderMapper membershipOrderMapper;
     private final CouponService couponService;
 
     @Override
@@ -60,15 +57,15 @@ public class MemberPlanServiceImpl implements MemberPlanService {
     @Override
     public MemberPlanDTO createPlan(MemberPlanCreateRequestDTO request) {
         if (request == null) {
-            throw new BusinessException(400, "Member plan request cannot be empty");
+            throw new BusinessException(400, "会员方案请求不能为空");
         }
         MemberPlan plan = new MemberPlan();
         plan.setCode_wsh(normalizeCode(request.getCode_wsh()));
         ensureCodeAvailable(plan.getCode_wsh(), null);
         plan.setName_wsh(normalizeName(request.getName_wsh()));
-        plan.setLevel_wsh(positiveInteger(request.getLevel_wsh(), "Plan level must be greater than zero"));
-        plan.setPrice_wsh(money(request.getPrice_wsh(), "Plan price cannot be empty"));
-        plan.setDuration_days_wsh(positiveInteger(request.getDuration_days_wsh(), "Plan duration must be greater than zero"));
+        plan.setLevel_wsh(positiveInteger(request.getLevel_wsh(), "方案等级必须大于 0"));
+        plan.setPrice_wsh(money(request.getPrice_wsh(), "方案价格不能为空"));
+        plan.setDuration_days_wsh(positiveInteger(request.getDuration_days_wsh(), "方案时长必须大于 0"));
         plan.setCoupon_count_wsh(couponCount(request.getCoupon_count_wsh()));
         couponService.requireMembershipTemplate(request.getCoupon_template_id_wsh());
         plan.setCoupon_template_id_wsh(request.getCoupon_template_id_wsh());
@@ -79,7 +76,7 @@ public class MemberPlanServiceImpl implements MemberPlanService {
         try {
             memberPlanMapper.insert(plan);
         } catch (DuplicateKeyException e) {
-            throw new BusinessException(400, "Member plan code already exists");
+            throw new BusinessException(400, "会员方案编码已存在");
         }
         return toDTO(plan);
     }
@@ -88,7 +85,7 @@ public class MemberPlanServiceImpl implements MemberPlanService {
     @Override
     public MemberPlanDTO updatePlan(Long id, MemberPlanUpdateRequestDTO request) {
         if (request == null) {
-            throw new BusinessException(400, "Member plan request cannot be empty");
+            throw new BusinessException(400, "会员方案请求不能为空");
         }
         MemberPlan plan = requirePlan(id);
         // 改编码前重新校验唯一性
@@ -101,13 +98,13 @@ public class MemberPlanServiceImpl implements MemberPlanService {
             plan.setName_wsh(normalizeName(request.getName_wsh()));
         }
         if (request.getLevel_wsh() != null) {
-            plan.setLevel_wsh(positiveInteger(request.getLevel_wsh(), "Plan level must be greater than zero"));
+            plan.setLevel_wsh(positiveInteger(request.getLevel_wsh(), "方案等级必须大于 0"));
         }
         if (request.getPrice_wsh() != null) {
-            plan.setPrice_wsh(money(request.getPrice_wsh(), "Plan price cannot be empty"));
+            plan.setPrice_wsh(money(request.getPrice_wsh(), "方案价格不能为空"));
         }
         if (request.getDuration_days_wsh() != null) {
-            plan.setDuration_days_wsh(positiveInteger(request.getDuration_days_wsh(), "Plan duration must be greater than zero"));
+            plan.setDuration_days_wsh(positiveInteger(request.getDuration_days_wsh(), "方案时长必须大于 0"));
         }
         if (request.getCoupon_count_wsh() != null) {
             plan.setCoupon_count_wsh(couponCount(request.getCoupon_count_wsh()));
@@ -128,7 +125,7 @@ public class MemberPlanServiceImpl implements MemberPlanService {
         try {
             memberPlanMapper.updateById(plan);
         } catch (DuplicateKeyException e) {
-            throw new BusinessException(400, "Member plan code already exists");
+            throw new BusinessException(400, "会员方案编码已存在");
         }
         return toDTO(plan);
     }
@@ -146,16 +143,11 @@ public class MemberPlanServiceImpl implements MemberPlanService {
     @Override
     public void deletePlan(Long id) {
         requirePlan(id);
-        // 有会员或订单引用时禁止删除
+        // 有会员记录引用时禁止删除
         Long membershipCount = userMembershipMapper.selectCount(
                 new LambdaQueryWrapper<UserMembership>().eq(UserMembership::getPlan_id_wsh, id));
         if (membershipCount != null && membershipCount > 0) {
-            throw new BusinessException(400, "Member plan has membership history; disable it instead");
-        }
-        Long orderCount = membershipOrderMapper.selectCount(
-                new LambdaQueryWrapper<MembershipOrder>().eq(MembershipOrder::getPlan_id_wsh, id));
-        if (orderCount != null && orderCount > 0) {
-            throw new BusinessException(400, "Member plan has membership history; disable it instead");
+            throw new BusinessException(400, "会员方案已有会员记录，请改为停用");
         }
         memberPlanMapper.deleteById(id);
     }
@@ -177,11 +169,11 @@ public class MemberPlanServiceImpl implements MemberPlanService {
 
     private MemberPlan requirePlan(Long id) {
         if (id == null) {
-            throw new BusinessException(400, "Member plan id cannot be empty");
+            throw new BusinessException(400, "会员方案ID不能为空");
         }
         MemberPlan plan = memberPlanMapper.selectById(id);
         if (plan == null) {
-            throw new BusinessException(404, "Member plan does not exist");
+            throw new BusinessException(404, "会员方案不存在");
         }
         return plan;
     }
@@ -191,28 +183,28 @@ public class MemberPlanServiceImpl implements MemberPlanService {
                 .eq(MemberPlan::getCode_wsh, code)
                 .ne(excludeId != null, MemberPlan::getId_wsh, excludeId));
         if (count != null && count > 0) {
-            throw new BusinessException(400, "Member plan code already exists");
+            throw new BusinessException(400, "会员方案编码已存在");
         }
     }
 
     private String normalizeCode(String code) {
         if (code == null || code.isBlank()) {
-            throw new BusinessException(400, "Member plan code cannot be empty");
+            throw new BusinessException(400, "会员方案编码不能为空");
         }
         String normalized = code.trim().toUpperCase(Locale.ROOT);
         if (!PLAN_CODE_PATTERN.matcher(normalized).matches()) {
-            throw new BusinessException(400, "Member plan code must use 2-50 uppercase letters, numbers, or underscores");
+            throw new BusinessException(400, "会员方案编码只能包含 2-50 位大写字母、数字或下划线");
         }
         return normalized;
     }
 
     private String normalizeName(String name) {
         if (name == null || name.isBlank()) {
-            throw new BusinessException(400, "Member plan name cannot be empty");
+            throw new BusinessException(400, "会员方案名称不能为空");
         }
         String normalized = name.trim();
         if (normalized.length() > 100) {
-            throw new BusinessException(400, "Member plan name cannot exceed 100 characters");
+            throw new BusinessException(400, "会员方案名称不能超过 100 个字符");
         }
         return normalized;
     }
@@ -230,7 +222,7 @@ public class MemberPlanServiceImpl implements MemberPlanService {
         }
         BigDecimal money = value.setScale(2, RoundingMode.HALF_UP);
         if (money.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(400, "Amount cannot be negative");
+            throw new BusinessException(400, "金额不能为负数");
         }
         return money;
     }
@@ -244,10 +236,10 @@ public class MemberPlanServiceImpl implements MemberPlanService {
 
     private Integer normalizeStatus(Integer status) {
         if (status == null) {
-            throw new BusinessException(400, "Member plan status cannot be empty");
+            throw new BusinessException(400, "会员方案状态不能为空");
         }
         if (status != STATUS_ENABLED && status != STATUS_DISABLED) {
-            throw new BusinessException(400, "Unsupported member plan status");
+            throw new BusinessException(400, "不支持的会员方案状态");
         }
         return status;
     }

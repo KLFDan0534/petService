@@ -82,25 +82,24 @@ public class ProductMediaMigrationReadiness implements ApplicationRunner {
         }
         if (!ledgerOk || !tableOk) {
             throw new IllegalStateException(
-                    "Product media migration is missing on MySQL (" + productName + "): "
-                            + "expected migration version '" + requiredVersion + "' recorded in "
-                            + "migration_ledger_wsh and table pet_service_media_wsh. "
-                            + "Run the v6 建表语句（见 pet-admin/src/main/resources/db/schema.sql 中的 pet_service_media_wsh / 迁移台账）并更新台账 "
-                            + "as an explicit deployment step before starting the application.");
+                    "MySQL（" + productName + "）缺少商品媒体迁移："
+                            + "迁移台账 migration_ledger_wsh 中未记录预期版本 '" + requiredVersion + "'，"
+                            + "或数据表 pet_service_media_wsh 不存在。"
+                            + "请在启动应用前执行 v6 建表语句（见 pet-admin/src/main/resources/db/schema.sql 中的 pet_service_media_wsh / 迁移台账）并更新台账。");
         }
         log.info("商品媒体迁移就绪检查通过: 已存在版本 {}", requiredVersion);
     }
 
     /**
      * 业务作用：通过 JDBC 元数据获取当前数据库产品名称。
-     * 异常情况：获取连接或读取元数据失败时抛 IllegalStateException「Cannot read database product name for migration readiness」。
+     * 异常情况：获取连接或读取元数据失败时抛 IllegalStateException「无法读取数据库产品名称，无法检查商品媒体迁移是否就绪」。
      * 注意事项：每次启动只调用一次，不缓存结果。
      */
     private String databaseProductName() {
         try (Connection connection = dataSource.getConnection()) {
             return connection.getMetaData().getDatabaseProductName();
         } catch (Exception e) {
-            throw new IllegalStateException("Cannot read database product name for migration readiness", e);
+            throw new IllegalStateException("无法读取数据库产品名称，无法检查商品媒体迁移是否就绪", e);
         }
     }
 

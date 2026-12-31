@@ -4,6 +4,7 @@ import com.pet.boarding.dto.KeeperCreateRequestDTO;
 import com.pet.boarding.dto.KeeperUpdateRequestDTO;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.vo.KeeperVO;
+import com.pet.common.BusinessException;
 
 import java.util.Collection;
 import java.util.List;
@@ -86,8 +87,7 @@ public interface KeeperService {
 
     /**
      * 业务作用：用户提交看护者入驻申请，创建或复用看护者记录并同步提交资质审核材料。
-     * 数据处理：校验商家存在性；如果用户已有被驳回/离职/解雇的历史记录，则复用并更新该记录， 否则新建。设置 status = KEEPER_PENDING，初始评分 5.0，同步创建或更新资质审核记录。
-     * 业务规则：一个用户不可同时拥有多个待审核/已通过的申请；创建后需经过平台或商家审核才能 ACTIVE。
+     * 新申请和重新申请均使用本次申请商家的默认接待上限，待商家审核后生效。
      * 异常情况：商家不存在时抛异常；已有待审核/已通过申请时抛异常。
      *
      * @param dto    看护者创建请求DTO
@@ -97,15 +97,22 @@ public interface KeeperService {
      */
     Keeper create(KeeperCreateRequestDTO dto, Long userId);
 
-    /**
-     * 业务作用：修改看护者的基础信息（姓名、电话、头像、经验、定价等）。
-     *
-     * @param id  看护者ID
-     * @param dto 看护者更新请求DTO
-     * @return 更新后的看护者实体
-     * @throws BusinessException 如果看护者不存在
-     */
+    /** 仅更新姓名、电话、头像、经验和简介，返回最新档案。 */
     Keeper update(Long id, KeeperUpdateRequestDTO dto);
+
+    /** 所属商家单独调整寄养员的接待上限。 */
+    Keeper setMaxPets(Long id, Number maxPets, Long merchantUserId);
+
+    /** 在住数量或接待上限变化时，在同一事务中刷新在住数和在线状态。 */
+    Keeper refreshCurrentPets(Long keeperId);
+
+    // 用 Number 接收原始数值，避免 Jackson 将小数直接截成整数。
+    static int requireMaxPets(Number value) {
+        if (!(value instanceof Integer maxPets) || maxPets < 1) {
+            throw new BusinessException(400, "最大接待宠物数必须为正整数");
+        }
+        return maxPets;
+    }
 
     /**
      * 业务作用：从数据库中物理删除看护者记录并回收其 KEEPER 角色。
@@ -137,24 +144,6 @@ public interface KeeperService {
     void terminateByMerchant(Long id, Long merchantUserId);
 
     /**
-     * 业务作用：平台管理员审核通过看护者入驻申请，使其成为活跃看护者。
-     * 异常情况：不是待审核状态时抛 BusinessException。
-     *
-     * @param id 看护者ID
-     * @throws BusinessException 如果不是待审核状态
-     */
-    void approve(Long id);
-
-    /**
-     * 业务作用：平台管理员驳回看护者入驻申请。
-     * 异常情况：不是待审核状态时抛 BusinessException。
-     *
-     * @param id 看护者ID
-     * @throws BusinessException 如果不是待审核状态
-     */
-    void reject(Long id);
-
-    /**
      * 业务作用：将看护者实体转换为前端展示所需的 VO（含资质信息）。
      *
      * @param entity 看护者实体
@@ -175,25 +164,10 @@ public interface KeeperService {
      */
     void fillMerchantInfo(List<KeeperVO> keepers);
 
-    /**
-     * 业务作用：看护者手动切换自己的在线/离线状态。
-     * 数据处理：校验状态值合法性（仅 ACTIVE/OFFLINE/BUSY 有效）；校验当前状态是否可切换； BUSY 状态禁止手动切换，须等订单完成自动恢复。
-     * 业务规则：忙碌状态不可手动切换；只有 ACTIVE/OFFLINE/BUSY 状态的看护者可以切换。
-     * 异常情况：状态值无效抛 BusinessException；当前状态不可切换抛 BusinessException；忙碌状态抛 BusinessException。
-     *
-     * @param id     看护者ID
-     * @param status 目标状态
-     * @throws BusinessException 如果状态值无效、当前状态不允许切换、或忙碌状态手动切换
-     */
+    /** 管理员修正在职人员的在线状态。忙碌时不能手动切换，已满员时上线仍显示忙碌。 */
     void setOnlineStatus(Long id, int status);
 
-    /**
-     * 业务作用：商家店铺开门/关门时同步通知旗下所有看护者的在线状态。
-     * 业务规则：仅变更 OFFLINE→ACTIVE（开门时）或 ACTIVE→OFFLINE（关门时），BUSY 状态不受影响。
-     *
-     * @param merchantId 商家ID
-     * @param storeOpen  true 表示开门，false 表示关门
-     */
+    /** 关店时让在线人员离线。开店时仅恢复系统离线人员，已满员的恢复为忙碌。 */
     void syncMerchantStoreStatus(Long merchantId, boolean storeOpen);
 
     /**

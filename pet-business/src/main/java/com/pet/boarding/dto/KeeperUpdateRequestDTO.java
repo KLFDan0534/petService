@@ -32,10 +32,6 @@ public class KeeperUpdateRequestDTO {
     private Integer experience_years_wsh;
 
     /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "最大接单数量")
-    private Integer max_pets_wsh;
-
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
     @Schema(description = "简介")
     private String bio_wsh;
 

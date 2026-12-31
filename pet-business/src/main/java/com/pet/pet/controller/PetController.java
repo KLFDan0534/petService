@@ -180,7 +180,7 @@ public class PetController {
      **/
     @PostMapping
     @PreAuthorize("isAuthenticated()")
-    @LogOperation(module = "pet", operation = "create", description = "Create pet")
+    @LogOperation(module = "pet", operation = "create", description = "新增宠物")
     @Operation(summary = "新增宠物", description = "用户添加新宠物")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -206,7 +206,7 @@ public class PetController {
      **/
     @PutMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
-    @LogOperation(module = "pet", operation = "update", description = "Update pet")
+    @LogOperation(module = "pet", operation = "update", description = "更新宠物信息")
     @Operation(summary = "更新宠物信息", description = "根据ID更新宠物信息")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -237,7 +237,7 @@ public class PetController {
      **/
     @DeleteMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
-    @LogOperation(module = "pet", operation = "delete", description = "Delete pet")
+    @LogOperation(module = "pet", operation = "delete", description = "删除宠物")
     @Operation(summary = "删除宠物", description = "根据ID删除宠物")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),

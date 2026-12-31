@@ -15,24 +15,24 @@ import java.math.BigDecimal;
  */
 @Getter
 @Setter
-@Schema(description = "Member plan update request")
+@Schema(description = "会员方案更新请求")
 public class MemberPlanUpdateRequestDTO {
-    @Schema(description = "Stable plan code")
+    @Schema(description = "稳定的方案编码")
     private String code_wsh;
 
-    @Schema(description = "Plan name")
+    @Schema(description = "方案名称")
     private String name_wsh;
 
-    @Min(value = 1, message = "Plan level must be greater than zero")
-    @Schema(description = "Plan level")
+    @Min(value = 1, message = "方案等级必须大于 0")
+    @Schema(description = "方案等级")
     private Integer level_wsh;
 
-    @DecimalMin(value = "0.00", message = "Plan price cannot be negative")
-    @Schema(description = "Plan price")
+    @DecimalMin(value = "0.00", message = "方案价格不能为负数")
+    @Schema(description = "方案价格")
     private BigDecimal price_wsh;
 
-    @Min(value = 1, message = "Plan duration must be greater than zero")
-    @Schema(description = "Plan duration in days")
+    @Min(value = 1, message = "方案时长必须大于 0")
+    @Schema(description = "方案有效天数")
     private Integer duration_days_wsh;
 
     @Schema(description = "开通或续费赠送的会员满减券模板")
@@ -40,12 +40,12 @@ public class MemberPlanUpdateRequestDTO {
     @Schema(description = "每次成功支付赠送张数，1 或 2")
     private Integer coupon_count_wsh;
 
-    @Schema(description = "0 disabled, 1 enabled")
+    @Schema(description = "0 表示停用，1 表示启用")
     private Integer status_wsh;
 
-    @Schema(description = "Sort order")
+    @Schema(description = "排序值")
     private Integer sort_order_wsh;
 
-    @Schema(description = "Remark")
+    @Schema(description = "备注")
     private String remark_wsh;
 }

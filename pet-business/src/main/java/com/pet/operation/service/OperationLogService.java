@@ -10,8 +10,6 @@ import com.pet.operation.mapper.OperationLogMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-
 @Service
 @RequiredArgsConstructor
 public class OperationLogService {
@@ -44,17 +42,7 @@ public class OperationLogService {
      */
     @Transactional
     public void save(OperationLog log) {
-        System.out.println("save() called");
+        System.out.println("save() 被调用");
         operationLogMapper.insert(log);
-    }
-
-    /**
-     * 清理创建时间早于指定天数的历史日志
-     */
-    @Transactional
-    public void cleanOlderThan(int days) {
-        // 删除创建时间早于指定天数的历史日志
-        operationLogMapper.delete(new LambdaQueryWrapper<OperationLog>()
-                .lt(OperationLog::getCreated_at_wsh, LocalDateTime.now().minusDays(days)));
     }
 }

@@ -8,33 +8,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 【RabbitMQ 消息生产者】
- *
- * 业务作用：
- * 统一的消息发送入口，所有需要异步处理的核心业务事件都通过此类发送到 pet.direct 交换机。
- * 生产者模块（OrderService、ComplaintService 等）在关键业务节点调用此服务发送消息。
- *
- * 消息路由概览：
- * ┌──────────────────────────┬──────────────────────────────┬────────────────────────────┐
- * │ 方法                     │ Routing Key                  │ 消费者                     │
- * ├──────────────────────────┼──────────────────────────────┼────────────────────────────┤
- * │ sendOrderCreate          │ order.create                 │ OrderCreateListener        │
- * │ sendOrderCancel          │ order.cancel                 │ OrderCancelListener        │
- * │ sendOrderPaymentTimeout  │ order.payment.timeout.delay  │ 延迟队列 → payment.timeout │
- * │ sendOrderAcceptTimeout   │ order.accept.timeout.delay   │ 延迟队列 → accept.timeout  │
- * │ sendOrderRefund          │ order.refund                 │ OrderRefundCompleteListener│
- * │ sendMessage              │ message.send                 │ MessageSendListener        │
- * │ sendAiReport             │ ai.report                    │ AiReportListener           │
- * │ sendComplaintProcess     │ complaint.process            │ ComplaintProcessListener   │
- * │ sendNoticeNotification   │ notice.notification          │ NoticeNotificationListener │
- * └──────────────────────────┴──────────────────────────────┴────────────────────────────┘
- *
- * 注意事项：
- * - 所有消息通过 DirectExchange(pet.direct) 发送
- * - 超时相关消息使用 TTL 延迟队列，到期后自动转入实际处理队列
- * - 死信消息不经过本类：由消费者 basicNack(requeue=false) 后经 DLX 自动转投
- * - AI 报告的生成由 pet-ai 的 OrderCompletedReportListener 通过事务事件完成，
- *   ai.report 队列仅做日志记录
+ * 业务消息通过 pet.direct 交换机投递，延迟和死信路由由 RabbitMQConfig 声明。
  */
 @Component
 @RequiredArgsConstructor
@@ -42,46 +16,6 @@ public class MessageSender {
 
     private static final Logger log = LoggerFactory.getLogger(MessageSender.class);
     private final RabbitTemplate rabbitTemplate;
-
-    /**
-     * 【订单创建事件】
-     *
-     * 业务作用：
-     * 订单创建成功后发送异步通知。
-     *
-     * 触发时机：
-     * OrderService.createOrder() 执行成功后。
-     *
-     * 消费者：
-     * OrderCreateListener.handleOrderCreate() — 当前仅记录日志确认消息。
-     *
-     * @param orderNo 订单号
-     */
-    public void sendOrderCreate(String orderNo) {
-        log.info("发送订单创建事件: {}", orderNo);
-        rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
-                RabbitMQConfig.QUEUE_ORDER_CREATE, orderNo);
-    }
-
-    /**
-     * 【订单取消事件】
-     *
-     * 业务作用：
-     * 订单取消时发送异步通知（用户取消/系统自动取消）。
-     *
-     * 触发时机：
-     * OrderService.cancelOrder() 或自动超时取消时。
-     *
-     * 消费者：
-     * OrderCancelListener.handleOrderCancel() — 当前仅记录日志确认消息。
-     *
-     * @param orderNo 订单号
-     */
-    public void sendOrderCancel(String orderNo) {
-        log.info("发送订单取消事件: {}", orderNo);
-        rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
-                RabbitMQConfig.QUEUE_ORDER_CANCEL, orderNo);
-    }
 
     /**
      * 【订单支付超时事件（延迟消息）】
@@ -152,23 +86,41 @@ public class MessageSender {
     }
 
     /**
-     * 【消息发送事件】
+     * 【订单直接退款完成通知事件】
      *
-     * 业务作用：
-     * 聊天消息/系统通知发送时异步处理。
+     * 业务作用：商家拒单、无人可分配自动取消等直接退款（无退款单）成功后，
+     * 异步通知订单主人退款已完成。
      *
-     * 触发时机：
-     * ChatService 发送消息时。
+     * 触发时机：OrderService.refundPaidOrder() 转账成功后（事务提交后投递）。
      *
      * 消费者：
-     * MessageSendListener.handleMessageSend() — 当前仅记录日志确认消息。
+     * OrderRefundNotifyListener.handleOrderRefundNotify() — 创建退款完成站内通知并推送 SSE。
      *
-     * @param payload 消息内容负载
+     * @param orderId 订单 ID
      */
-    public void sendMessage(String payload) {
-        log.info("发送消息事件: {}", payload);
+    public void sendOrderRefundNotify(Long orderId) {
+        log.info("发送订单退款完成通知事件: {}", orderId);
         rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
-                RabbitMQConfig.QUEUE_MESSAGE_SEND, payload);
+                RabbitMQConfig.QUEUE_ORDER_REFUND_NOTIFY, String.valueOf(orderId));
+    }
+
+    /**
+     * 【用户发起退款申请事件】
+     *
+     * 业务作用：用户提交退款申请后异步通知订单所属商家（谁、哪笔订单、金额、原因），
+     * 商家可在退款处理页查看并提交申诉理由。
+     *
+     * 触发时机：RefundServiceImpl.createRefund() 事务提交后。
+     *
+     * 消费者：
+     * OrderRefundApplyListener.handleOrderRefundApply() — 给商家账号创建站内通知并推送 SSE。
+     *
+     * @param refundId 退款单 ID
+     */
+    public void sendOrderRefundApply(String refundId) {
+        log.info("发送退款申请商家通知事件: {}", refundId);
+        rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
+                RabbitMQConfig.QUEUE_ORDER_REFUND_APPLY, refundId);
     }
 
     /**
@@ -181,9 +133,7 @@ public class MessageSender {
      * OrderFulfillmentService.completeOrder() 订单完成时。
      *
      * 消费者：
-     * AiReportListener.handleAiReport() — 当前仅记录日志确认消息。
-     * AI 报告的真实生成由 pet-ai 的 OrderCompletedReportListener 通过 Spring 事务事件完成，
-     * 不消费本队列。
+     * pet-ai 的 AiReportMessageListener：生成寄养总结报告并通知宠物主。
      *
      * 消息载荷：{"orderId": 123}
      *
@@ -235,5 +185,29 @@ public class MessageSender {
         log.info("发送通知事件: {}", noticeId);
         rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
                 RabbitMQConfig.QUEUE_NOTICE_NOTIFICATION, noticeId.toString());
+    }
+
+    /**
+     * 【照护动态更新事件】
+     *
+     * 业务作用：
+     * 照护师上传每日动态（护理记录）后，异步通知订单对应的宠物主。
+     *
+     * 触发时机：
+     * OrderFulfillmentServiceImpl.createTimelineRecord() / createTimelineRecordWithFiles()
+     * 事务提交之后。
+     *
+     * 消费者：
+     * CareRecordNotificationListener.handleCareRecordNotification()
+     *
+     * @param recordId 护理记录 ID
+     */
+    public void sendCareRecordNotification(Long recordId) {
+        if (recordId == null) {
+            return;
+        }
+        log.info("发送照护动态通知事件: {}", recordId);
+        rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_DIRECT,
+                RabbitMQConfig.QUEUE_CARE_RECORD_NOTIFY, recordId.toString());
     }
 }

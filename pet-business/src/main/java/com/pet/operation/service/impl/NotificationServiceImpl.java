@@ -208,6 +208,27 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     /**
+     * 批量将指定通知标记为已读（仅属于该用户的通知生效）
+     */
+    @Transactional
+    @Override
+    @Caching(evict = {
+            @CacheEvict(value = CACHE_NOTIFICATION, key = "#userId", condition = "#userId != null"),
+            @CacheEvict(value = CACHE_UNREAD_COUNT, key = "#userId", condition = "#userId != null")
+    })
+    public void markBatchAsRead(java.util.List<Long> ids, Long userId) {
+        if (ids == null || ids.isEmpty() || userId == null) {
+            return;
+        }
+        notificationMapper.update(
+                new Notification() {{ setIs_read_wsh(1); }},
+                new LambdaQueryWrapper<Notification>()
+                        .in(Notification::getId_wsh, ids)
+                        .eq(Notification::getUser_id_wsh, userId)
+                        .eq(Notification::getIs_read_wsh, 0));
+    }
+
+    /**
      * 将用户所有未读通知一次性标记为已读
      */
     @Transactional

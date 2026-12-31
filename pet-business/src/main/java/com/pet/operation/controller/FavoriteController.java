@@ -114,7 +114,7 @@ public class FavoriteController {
     /**
      * 业务作用：判断当前用户是否收藏了指定目标。
      * 业务规则：需登录；目标 ID 必填，缺失直接抛 400。
-     * 异常情况：targetId 为空抛 BusinessException(400, "target_id_wsh is required")；类型不受支持由服务层抛 400。
+     * 异常情况：targetId 为空抛 BusinessException(400, "收藏目标ID不能为空")；类型不受支持由服务层抛 400。
      * 注意事项：目标类型允许为空，此时服务层会做归一化处理。
      */
     @GetMapping("/check")
@@ -129,7 +129,7 @@ public class FavoriteController {
         Long targetId = target_id_wsh != null ? target_id_wsh : legacyTargetId;
         String targetType = firstNonBlank(target_type_wsh, legacyTargetType);
         if (targetId == null) {
-            throw new BusinessException(400, "target_id_wsh is required");
+            throw new BusinessException(400, "收藏目标ID不能为空");
         }
         return Result.success(favoriteService.isFavorited(token.getUserId(), targetId, targetType));
     }

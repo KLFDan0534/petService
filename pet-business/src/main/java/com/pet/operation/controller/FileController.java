@@ -91,7 +91,11 @@ public class FileController {
                                         @Parameter(description = "存储目录") @RequestParam String directory,
                                         @AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("调用 upload()");
-        var image = "qualifications".equals(directory) ? imageValidator.validate(file) : null;
+        var image = switch (directory) {
+            case "qualifications" -> imageValidator.validateForQualification(file);
+            case "complaints" -> imageValidator.validate(file);
+            default -> null;
+        };
         String objectName = image == null ? minIoService.uploadFile(file, directory)
                 : minIoService.uploadFile(file, directory, image.extension(), image.contentType());
         FileRecord record = new FileRecord();
@@ -99,7 +103,7 @@ public class FileController {
         record.setObject_name_wsh(objectName);
         record.setSize_wsh(file.getSize());
         record.setContent_type_wsh(image == null ? file.getContentType() : image.contentType());
-        if (image != null) record.setPurpose_wsh("qualification");
+        if (image != null) record.setPurpose_wsh("complaints".equals(directory) ? "complaint" : "qualification");
         record.setUser_id_wsh(token.getUserId());
         fileRecordService.create(record);
         return Result.success(toDTO(record));

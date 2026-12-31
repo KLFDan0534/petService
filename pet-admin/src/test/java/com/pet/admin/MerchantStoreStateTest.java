@@ -9,8 +9,8 @@ import com.pet.boarding.mapper.BusinessHoursMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.common.StatusCode;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.service.RoleGrantService;
@@ -35,8 +35,8 @@ class MerchantStoreStateTest {
     @Mock private BusinessHoursMapper businessHoursMapper;
     @Mock private KeeperService keeperService;
     @Mock private UserMapper userMapper;
-    @Mock private RatingMapper ratingMapper;
     @Mock private RoleGrantService roleGrantService;
+    @Mock private ReviewResultNotifier reviewResultNotifier;
 
     @Test
     void approvedMerchantWithoutBusinessHoursStaysClosedByDefault() {
@@ -69,6 +69,20 @@ class MerchantStoreStateTest {
         service().approve(10L);
 
         verify(roleGrantService).grantRoleToUser(77L, "MERCHANT");
+        verify(reviewResultNotifier).notifyResult(77L, 10L, "商家入驻申请", true, null);
+    }
+
+    @Test
+    void rejectingMerchantNotifiesOwner() {
+        Merchant merchant = new Merchant();
+        merchant.setId_wsh(10L);
+        merchant.setUser_id_wsh(77L);
+        merchant.setStatus_wsh(StatusCode.MERCHANT_PENDING.getValue());
+        when(merchantMapper.selectById(10L)).thenReturn(merchant);
+
+        service().reject(10L);
+
+        verify(reviewResultNotifier).notifyResult(77L, 10L, "商家入驻申请", false, null);
     }
 
     @Test
@@ -97,6 +111,6 @@ class MerchantStoreStateTest {
     }
 
     private MerchantServiceImpl service() {
-        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, ratingMapper, roleGrantService);
+        return new MerchantServiceImpl(merchantMapper, qualificationService, businessHoursMapper, keeperService, userMapper, roleGrantService, reviewResultNotifier);
     }
 }

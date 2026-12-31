@@ -10,6 +10,7 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -19,6 +20,7 @@ import com.pet.finance.service.WalletService;
 import com.pet.marketing.service.CouponService;
 import com.pet.system.service.UserService;
 import com.pet.mq.MessageSender;
+import com.pet.order.controller.OrderController;
 import com.pet.order.entity.Payment;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
@@ -27,12 +29,10 @@ import com.pet.order.mq.OrderAcceptTimeoutListener;
 import com.pet.order.service.OrderService;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.order.service.impl.OrderServiceImpl;
 import com.pet.order.service.impl.PaymentServiceImpl;
 import com.pet.pet.mapper.PetMapper;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
+import com.pet.security.JwtAuthenticationToken;
 import com.pet.system.mapper.UserMapper;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.Test;
@@ -43,6 +43,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -57,7 +58,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class OrderAutoAcceptTimeoutTest {
@@ -65,6 +69,7 @@ class OrderAutoAcceptTimeoutTest {
     @Mock private PaymentMapper paymentMapper;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private AccountingService accountingService;
     @Mock private CouponService couponService;
@@ -78,13 +83,11 @@ class OrderAutoAcceptTimeoutTest {
     @Mock private UserMapper userMapper;
     @Mock private OrderSnapshotService orderSnapshotService;
     @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private QualificationService qualificationService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private OrderService orderService;
     @Mock private WalletService walletService;
     @Mock private BusinessHoursService businessHoursService;
     @Mock private BusinessHoursTargetResolver businessHoursTargetResolver;
-    @Mock private RatingMapper ratingMapper;
     @Mock private Channel channel;
 
     @Test
@@ -102,13 +105,15 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                userService, messageSender, orderService);
+                userService, messageSender, orderService, eventPublisher);
 
         paymentService.pay(7L, "PAY001", "123456");
 
         verify(couponService).markUsedForOrder(100L, "ORD001");
         verify(orderStatusBroadcaster).broadcast(order);
         verify(messageSender).sendOrderAcceptTimeout("ORD001");
+        // 支付成功后立即触发系统自动派单
+        verify(orderService).autoAssignPaidOrder("ORD001");
     }
 
     @Test
@@ -120,7 +125,7 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                userService, messageSender, orderService);
+                userService, messageSender, orderService, eventPublisher);
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> paymentService.createPayment(7L, "ORD_EXPIRED_CREATE", "balance"));
@@ -142,7 +147,7 @@ class OrderAutoAcceptTimeoutTest {
 
         PaymentServiceImpl paymentService = new PaymentServiceImpl(
                 paymentMapper, orderMapper, orderStatusBroadcaster, accountingService, couponService,
-                userService, messageSender, orderService);
+                userService, messageSender, orderService, eventPublisher);
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> paymentService.pay(7L, "PAY_EXPIRED", "123456"));
@@ -154,30 +159,20 @@ class OrderAutoAcceptTimeoutTest {
     }
 
     @Test
-    void autoAcceptTimeoutConfirmsOnlyStillPaidOrders() {
+    void autoAcceptTimeoutAutoAssignsStillPaidOrders() {
         PetOrder order = order(100L, "ORD002", OrderStatus.PAID);
-        order.setKeeper_id_wsh(20L);
         order.setMerchant_id_wsh(10L);
-        Keeper keeper = new Keeper();
-        keeper.setId_wsh(20L);
-        keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-        keeper.setMax_pets_wsh(3);
-
-        QualificationDTO qualification = new QualificationDTO();
-        qualification.setStatus_wsh(QualificationService.STATUS_APPROVED);
+        stubAvailableKeeper();
 
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        when(keeperMapper.selectById(20L)).thenReturn(keeper);
-        when(merchantMapper.selectById(10L)).thenReturn(futureBookingMerchant());
-        when(qualificationService.listByOwner(QualificationService.OWNER_TYPE_KEEPER, 20L, false))
-                .thenReturn(List.of(qualification));
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
         OrderServiceImpl orderServiceImpl = orderService();
 
         assertTrue(orderServiceImpl.autoAcceptPaidOrderIfTimeout("ORD002"));
         assertEquals(OrderStatus.CONFIRMED, order.getStatus_wsh());
+        assertEquals(20L, order.getKeeper_id_wsh());
         verify(orderStatusBroadcaster).broadcast(order);
     }
 
@@ -194,28 +189,15 @@ class OrderAutoAcceptTimeoutTest {
     }
 
     @Test
-    void fallbackScannerAutoAcceptsPaidOrdersWithOldSuccessfulPayments() {
+    void fallbackScannerAutoAcceptsTimedOutPaidOrders() {
         PetOrder order = order(103L, "ORD_TIMEOUT", OrderStatus.PAID);
-        order.setKeeper_id_wsh(20L);
         order.setMerchant_id_wsh(10L);
-
-        Keeper keeper = new Keeper();
-        keeper.setId_wsh(20L);
-        keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-        keeper.setMax_pets_wsh(3);
-
-        QualificationDTO qualification = new QualificationDTO();
-        qualification.setStatus_wsh(QualificationService.STATUS_APPROVED);
+        stubAvailableKeeper();
 
         // 兜底扫描直接查订单表（status=paid 且 updated_at 早于阈值），不再从支付记录反查
-        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(order));
+        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(order), List.of());
         // 批量扫描逐单委托给单笔方法（各自独立事务），单笔方法按订单号重新查一次
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        when(keeperMapper.selectById(20L)).thenReturn(keeper);
-        when(merchantMapper.selectById(10L)).thenReturn(futureBookingMerchant());
-        when(qualificationService.listByOwner(QualificationService.OWNER_TYPE_KEEPER, 20L, false))
-                .thenReturn(List.of(qualification));
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
         int accepted = orderService().autoAcceptPaidOrdersIfTimeout();
@@ -255,21 +237,11 @@ class OrderAutoAcceptTimeoutTest {
     @Test
     void autoAcceptUsesConditionalPaidToConfirmedUpdate() {
         PetOrder order = order(100L, "ORD006", OrderStatus.PAID);
-        order.setKeeper_id_wsh(20L);
         order.setMerchant_id_wsh(10L);
-        Keeper keeper = new Keeper();
-        keeper.setId_wsh(20L);
-        keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-        keeper.setMax_pets_wsh(3);
-        QualificationDTO qualification = new QualificationDTO();
-        qualification.setStatus_wsh(QualificationService.STATUS_APPROVED);
+        stubAvailableKeeper();
 
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(order);
-        when(keeperMapper.selectById(20L)).thenReturn(keeper);
-        when(merchantMapper.selectById(10L)).thenReturn(futureBookingMerchant());
-        when(qualificationService.listByOwner(QualificationService.OWNER_TYPE_KEEPER, 20L, false))
-                .thenReturn(List.of(qualification));
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
 
         orderService().autoAcceptPaidOrderIfTimeout("ORD006");
@@ -277,6 +249,39 @@ class OrderAutoAcceptTimeoutTest {
         ArgumentCaptor<PetOrder> updateCaptor = ArgumentCaptor.forClass(PetOrder.class);
         verify(orderMapper).update(updateCaptor.capture(), any(LambdaUpdateWrapper.class));
         assertEquals(OrderStatus.CONFIRMED, updateCaptor.getValue().getStatus_wsh());
+    }
+
+    @Test
+    void cancellationRequiresOrderId() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(
+                new OrderController(orderService, keeperMapper, merchantService, null, null)).build();
+        var owner = new JwtAuthenticationToken(7L, "owner", List.of());
+        mvc.perform(post("/api/orders/cancel").principal(owner).contentType("application/json")
+                        .content("{\"order_no_wsh\":\"ORD001\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(orderService);
+        mvc.perform(post("/api/orders/cancel").principal(owner).contentType("application/json")
+                        .content("{\"order_id_wsh\":1}"))
+                .andExpect(status().isOk());
+        verify(orderService).cancelOrder(7L, 1L);
+    }
+
+    @Test
+    void onlyOwnerCanCancelPendingOrderOnce() {
+        PetOrder pending = order(1L, "ORD001", OrderStatus.PENDING);
+        pending.setOwner_id_wsh(7L);
+        when(orderMapper.selectById(1L)).thenReturn(pending);
+        when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(0, 1);
+        OrderService service = orderService();
+        assertThrows(BusinessException.class, () -> service.cancelOrder(8L, 1L));
+        verify(orderMapper, never()).update(any(PetOrder.class), any(LambdaUpdateWrapper.class));
+        assertThrows(BusinessException.class, () -> service.cancelOrder(7L, 1L));
+        verifyNoInteractions(couponService);
+
+        service.cancelOrder(7L, 1L);
+        assertEquals(OrderStatus.CANCELLED, pending.getStatus_wsh());
+        assertThrows(BusinessException.class, () -> service.cancelOrder(7L, 1L));
+        verify(couponService).releaseForOrder(1L);
     }
 
     private OrderServiceImpl orderService() {
@@ -290,7 +295,6 @@ class OrderAutoAcceptTimeoutTest {
                 userMapper,
                 orderSnapshotService,
                 eventPublisher,
-                qualificationService,
                 orderStatusBroadcaster,
                 messageSender,
                 accountingService,
@@ -298,7 +302,7 @@ class OrderAutoAcceptTimeoutTest {
                 couponService,
                 businessHoursService,
                 businessHoursTargetResolver,
-                ratingMapper, serviceCategoryMapper);
+                serviceCategoryMapper, keeperService);
     }
 
     private Payment payment(String payNo, Long id, Long orderId, BigDecimal amount) {
@@ -324,26 +328,20 @@ class OrderAutoAcceptTimeoutTest {
         return order;
     }
 
-    private Keeper keeper(Long keeperId, Long userId) {
+    private void stubAvailableKeeper() {
         Keeper keeper = new Keeper();
-        keeper.setId_wsh(keeperId);
-        keeper.setUser_id_wsh(userId);
+        keeper.setId_wsh(20L);
+        keeper.setUser_id_wsh(2L);
+        keeper.setMerchant_id_wsh(10L);
         keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
         keeper.setMax_pets_wsh(3);
-        return keeper;
-    }
+        when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(keeper));
+        when(keeperMapper.selectMaxPetsForUpdate(20L)).thenReturn(keeper.getMax_pets_wsh());
 
-    private Merchant futureBookingMerchant() {
         Merchant merchant = new Merchant();
         merchant.setId_wsh(10L);
         merchant.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
         merchant.setFuture_booking_enabled_wsh(1);
-        return merchant;
-    }
-
-    private QualificationDTO approvedQualification() {
-        QualificationDTO qualification = new QualificationDTO();
-        qualification.setStatus_wsh(QualificationService.STATUS_APPROVED);
-        return qualification;
+        when(merchantMapper.selectById(10L)).thenReturn(merchant);
     }
 }

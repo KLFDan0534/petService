@@ -118,11 +118,11 @@ public class BusinessHoursServiceImpl implements BusinessHoursService {
         log.info("delete(merchantId, id) 被调用");
         BusinessHours existing = businessHoursMapper.selectById(id);
         if (existing == null) {
-            throw new BusinessException(404, "Business hours not found");
+            throw new BusinessException(404, "营业时间记录不存在");
         }
         // 防越权，只能删自己商家的配置
         if (!merchantId.equals(existing.getMerchant_id_wsh())) {
-            throw new BusinessException(403, "No permission to delete this business hours record");
+            throw new BusinessException(403, "无权删除该营业时间记录");
         }
         delete(id);
     }

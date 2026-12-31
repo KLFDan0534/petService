@@ -22,10 +22,14 @@ public class RefundDTO {
     private BigDecimal amount_wsh;
     @Schema(description = "退款原因")
     private String reason_wsh;
-    @Schema(description = "驳回原因（仅驳回时存在）")
+    @Schema(description = "驳回原因（管理员驳回时填写，仅驳回时存在）")
     private String reject_reason_wsh;
+    @Schema(description = "商家申诉理由（商家后台提交，供管理员审核参考）")
+    private String merchant_reason_wsh;
     @Schema(description = "退款状态")
     private String status_wsh;
+    @Schema(description = "当前订单状态（实时读取）")
+    private String order_status_wsh;
     @Schema(description = "退款前订单状态")
     private String order_status_before_refund_wsh;
     @Schema(description = "创建时间")

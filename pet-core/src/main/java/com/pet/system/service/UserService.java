@@ -7,9 +7,6 @@ import com.pet.system.dto.RegisterRequestDTO;
 import com.pet.system.vo.LoginResponseVO;
 import com.pet.system.vo.RegisterCaptchaVO;
 import com.pet.system.vo.UserVO;
-import com.pet.system.entity.User;
-
-import java.util.List;
 
 public interface UserService {
 
@@ -73,13 +70,6 @@ public interface UserService {
     UserVO getUserInfo(Long userId);
 
     /**
-     * 业务作用：按 ID 返回用户实体本身（不脱敏、不组装 VO），供服务端内部业务使用。
-     * 业务规则：**不得直接暴露给前端接口**。getUserInfo() 返回的 VO 会对手机号/邮箱脱敏， 需要真实号码或内部字段时用本方法。
-     * 异常情况：无（用户不存在返回 null，由调用方决定语义）
-     */
-    User getById(Long userId);
-
-    /**
      * 业务作用：部分更新用户个人资料，仅修改VO中非空的字段
      * 业务规则：仅更新VO中非null/非空字符串的字段，未传字段保持原值；修改手机号需校验唯一性（排除当前用户）
      * 异常情况：用户不存在 → BusinessException；手机号已被其他用户绑定 → BusinessException
@@ -107,13 +97,6 @@ public interface UserService {
     void verifyPaymentPassword(Long userId, String paymentPassword);
 
     /**
-     * 业务作用：查询全部用户列表（最多返回1000条），含角色信息
-     * 业务规则：最多返回1000条记录防止OOM；按创建时间倒序排列；每个UserVO附带角色编码列表
-     * 注意事项：数据量大时建议使用listPage分页查询代替全量加载
-     */
-    List<UserVO> listAll();
-
-    /**
      * 业务作用：按关键词分页模糊搜索用户，支持多字段匹配
      * 业务规则：keyword为空时查询全部不加where条件；keyword非空时对四个字段做OR like匹配；按创建时间倒序排列
      * 注意事项：模糊查询使用like %keyword%而非全文索引，数据量大时可能有性能问题，建议后续引入ES
@@ -121,23 +104,15 @@ public interface UserService {
     IPage<UserVO> listPage(PageRequestDTO pageParam, String keyword);
 
     /**
-     * 业务作用：查询指定用户拥有的所有角色编码（code），用于权限标识
-     * 业务规则：仅返回未逻辑删除的角色和用户-角色关联；角色编码如"OWNER"、"ADMIN"、"STAFF"等
-     * 异常情况：无（用户不存在或没有任何角色时返回空列表而非抛异常）
-     * 注意事项：返回的是角色编码(code)而非角色名称(name)，用于JWT中的权限标识和接口鉴权
-     */
-    List<String> getUserRoles(Long userId);
-
-    /**
-     * 业务作用：通过邮箱重置用户密码，生成随机临时密码并BCrypt加密更新
+     * 业务作用：通过邮箱或手机号重置用户密码，生成随机临时密码并BCrypt加密更新
      * 调用链：
      * AuthController ↓ forgotPassword() → UserMapper.selectOne → 生成8位随机密码 → BCrypt加密 → UserMapper.updateById
-     * 数据处理：email → 查询用户 → 生成8位随机字母数字密码(大小写+数字) → BCrypt加密 → 更新数据库 → 返回明文临时密码
-     * 业务规则：邮箱必须关联已存在的用户；新密码为8位随机字符串(大写字母+小写字母+数字)
-     * 异常情况：邮箱未找到关联用户 → BusinessException
+     * 数据处理：account → 先按 email_wsh 查，未命中再按 phone_wsh 查 → 生成8位随机字母数字密码(大小写+数字) → BCrypt加密 → 更新数据库 → 返回明文临时密码
+     * 业务规则：入参可为邮箱或手机号，必须关联已存在的用户；新密码为8位随机字符串(大写字母+小写字母+数字)
+     * 异常情况：邮箱/手机号未找到关联用户 → BusinessException
      * 注意事项：当前实现直接返回临时密码明文，仅为开发调试用途；生产环境应对接邮件服务发送密码而非直接返回
      */
-    String forgotPassword(String email);
+    String forgotPassword(String account);
 
     /**
      * 业务作用：声明批量重置所有用户密码的能力。

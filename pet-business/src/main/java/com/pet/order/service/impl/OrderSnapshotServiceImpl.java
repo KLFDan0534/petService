@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
-import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderSnapshotDTO;
 import com.pet.order.entity.OrderSnapshot;
 import com.pet.order.entity.PetOrder;
@@ -53,7 +52,6 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
      * @param merchant 商家
      * @param keeper   看护者
      * @param service  服务
-     * @param request  创建请求
      * @return 快照实体
      */
     @Override
@@ -62,8 +60,7 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
                                         Pet pet,
                                         Merchant merchant,
                                         Keeper keeper,
-                                        ServiceItem service,
-                                        OrderCreateRequestDTO request) {
+                                        ServiceItem service) {
         // 各实体快照序列化后整体落库
         OrderSnapshot snapshot = new OrderSnapshot();
         snapshot.setOrder_id_wsh(order.getId_wsh());
@@ -73,7 +70,7 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
         snapshot.setMerchant_snapshot_wsh(toJson(merchantSnapshot(merchant)));
         snapshot.setKeeper_snapshot_wsh(toJson(keeperSnapshot(keeper)));
         snapshot.setService_snapshot_wsh(toJson(serviceSnapshot(service)));
-        snapshot.setAddress_snapshot_wsh(toJson(addressSnapshot(request, merchant)));
+        snapshot.setAddress_snapshot_wsh(toJson(addressSnapshot(order)));
         snapshot.setPrice_snapshot_wsh(toJson(priceSnapshot(order)));
         orderSnapshotMapper.insert(snapshot);
         return snapshot;
@@ -83,7 +80,7 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
      * 【回填看护者快照（实现）】
      *
      * 业务作用：
-     * 待分配订单在抢单/指派/超时自动分配成功后，把负责人身份补进快照。
+     * 待分配订单在自动分配/改派成功后，把负责人身份补进快照。
      *
      * 数据处理：
      * 按订单ID查出快照，只覆盖 keeper_snapshot_wsh；快照不存在时静默跳过（历史订单可能没有快照）。
@@ -145,7 +142,12 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
         dto.setMerchant_snapshot_wsh(fromJson(snapshot.getMerchant_snapshot_wsh()));
         dto.setKeeper_snapshot_wsh(fromJson(snapshot.getKeeper_snapshot_wsh()));
         dto.setService_snapshot_wsh(fromJson(snapshot.getService_snapshot_wsh()));
-        dto.setAddress_snapshot_wsh(fromJson(snapshot.getAddress_snapshot_wsh()));
+        // 旧快照可能含主人住址和坐标，只返回预约时间与本单联系方式。
+        var handover = new LinkedHashMap<>(fromJson(snapshot.getAddress_snapshot_wsh()));
+        handover.keySet().retainAll(Set.of("delivery_time_wsh", "pickup_time_wsh",
+                "receiver_available_start_wsh", "receiver_available_end_wsh",
+                "emergency_contact_name_wsh", "emergency_contact_phone_wsh"));
+        dto.setAddress_snapshot_wsh(handover);
         dto.setPrice_snapshot_wsh(fromJson(snapshot.getPrice_snapshot_wsh()));
         dto.setCreated_at_wsh(snapshot.getCreated_at_wsh());
         return dto;
@@ -192,7 +194,7 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
     }
 
     /**
-     * 业务作用：留存下单时商家的名称、电话、地址、营业执照与评分。
+     * 业务作用：留存下单时商家的名称、电话、地址与营业执照。
      * 业务规则：merchant 为 null（平台自营或未归属）时返回空 Map。
      * 注意事项：商家电话未脱敏，与 owner 快照的处理方式不一致。
      */
@@ -204,13 +206,12 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
             data.put("phone_wsh", merchant.getPhone_wsh());
             data.put("address_wsh", merchant.getAddress_wsh());
             data.put("business_license_wsh", merchant.getBusiness_license_wsh());
-            data.put("rating_wsh", merchant.getRating_wsh());
         }
         return data;
     }
 
     /**
-     * 业务作用：留存下单时看护者的经验年限、评分、单价、接单上限与简介。
+     * 业务作用：留存下单时看护者的经验年限、接单上限与简介。
      * 业务规则：keeper 为 null（商家自营或尚未分配）时返回空 Map。
      * 注意事项：单价以快照为准，看护者后续调价不影响历史订单。
      */
@@ -221,7 +222,6 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
             data.put("name_wsh", keeper.getName_wsh());
             data.put("phone_wsh", keeper.getPhone_wsh());
             data.put("experience_years_wsh", keeper.getExperience_years_wsh());
-            data.put("rating_wsh", keeper.getRating_wsh());
             data.put("max_pets_wsh", keeper.getMax_pets_wsh());
             data.put("bio_wsh", keeper.getBio_wsh());
         }
@@ -249,22 +249,16 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
         return data;
     }
 
-    /**
-     * 业务作用：留存送接地址、时间窗与紧急联系人等履约信息。
-     * 业务规则：请求未填地址时使用商家默认地址；紧急联系人字段不做格式校验。
-     * 注意事项：request 不可为 null（上游 createOrder 已保证）；merchant 为 null 时回落值为 null。
-     */
-    private Map<String, Object> addressSnapshot(OrderCreateRequestDTO request, Merchant merchant) {
+    private Map<String, Object> addressSnapshot(PetOrder order) {
         Map<String, Object> data = new LinkedHashMap<>();
-        // 未填地址时回落到商家地址
-        data.put("delivery_address_wsh", firstText(request.getDelivery_address_wsh(), merchant != null ? merchant.getAddress_wsh() : null));
-        data.put("delivery_time_wsh", request.getDelivery_time_wsh());
-        data.put("receiver_available_start_wsh", request.getReceiver_available_start_wsh());
-        data.put("receiver_available_end_wsh", request.getReceiver_available_end_wsh());
-        data.put("pickup_address_wsh", firstText(request.getPickup_address_wsh(), merchant != null ? merchant.getAddress_wsh() : null));
-        data.put("pickup_time_wsh", request.getPickup_time_wsh());
-        data.put("emergency_contact_name_wsh", request.getEmergency_contact_name_wsh());
-        data.put("emergency_contact_phone_wsh", request.getEmergency_contact_phone_wsh());
+        data.put("delivery_address_wsh", order.getDelivery_address_wsh());
+        data.put("delivery_time_wsh", order.getDelivery_time_wsh());
+        data.put("receiver_available_start_wsh", order.getReceiver_available_start_wsh());
+        data.put("receiver_available_end_wsh", order.getReceiver_available_end_wsh());
+        data.put("pickup_address_wsh", order.getPickup_address_wsh());
+        data.put("pickup_time_wsh", order.getPickup_time_wsh());
+        data.put("emergency_contact_name_wsh", order.getEmergency_contact_name_wsh());
+        data.put("emergency_contact_phone_wsh", order.getEmergency_contact_phone_wsh());
         return data;
     }
 
@@ -311,7 +305,7 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
         try {
             return objectMapper.writeValueAsString(data);
         } catch (Exception e) {
-            throw new IllegalStateException("Failed to serialize order snapshot", e);
+            throw new IllegalStateException("订单快照序列化失败", e);
         }
     }
 
@@ -327,20 +321,11 @@ public class OrderSnapshotServiceImpl implements OrderSnapshotService {
             return Map.of();
         }
         try {
-            return objectMapper.readValue(json, MAP_TYPE);
+            var data = objectMapper.readValue(json, MAP_TYPE);
+            return data == null ? Map.of() : data;
         } catch (Exception e) {
             return Map.of();
         }
-    }
-
-    /**
-     * 业务作用：在请求值与兜底值之间取第一个非空白文本。
-     * 数据处理：value 为 null 或空白返回 fallback，否则返回 value。
-     * 业务规则：仅判断空白，不做格式校验。
-     * 注意事项：fallback 也可能为 null，调用方需自行判空。
-     */
-    private String firstText(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value;
     }
 
     /**

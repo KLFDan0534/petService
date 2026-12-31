@@ -17,29 +17,22 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * U2-4: 服务公开详情契约 —— 白名单投影、可信图册、评分聚合单次查询、
+ * U2-4: 服务公开详情契约 —— 白名单投影、可信图册、
  * 可预约性标记（未来预约 + night/夜 单位）、上架/商家/分类三层可见性校验。
  */
 @ExtendWith(MockitoExtension.class)
@@ -48,7 +41,6 @@ class ServiceProductDetailTest {
     @Mock private ServiceItemMapper serviceItemMapper;
     @Mock private ServiceCategoryMapper categoryMapper;
     @Mock private MerchantMapper merchantMapper;
-    @Mock private com.pet.customer.mapper.RatingMapper ratingMapper;
     @Mock private ServiceMediaService serviceMediaService;
 
     private ServiceItemServiceImpl service;
@@ -64,7 +56,7 @@ class ServiceProductDetailTest {
 
     @BeforeEach
     void setUp() {
-        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper, ratingMapper,
+        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper,
                 serviceMediaService);
     }
 
@@ -109,10 +101,6 @@ class ServiceProductDetailTest {
         return m;
     }
 
-    private Map<String, Object> agg(Long targetId, BigDecimal avg, long cnt) {
-        return Map.of("targetId", targetId, "avgScore", avg, "cnt", cnt);
-    }
-
     private void stubVisibleContext() {
         when(serviceItemMapper.selectById(301L)).thenReturn(enabled(301L));
         when(merchantMapper.selectById(101L)).thenReturn(approved());
@@ -120,16 +108,14 @@ class ServiceProductDetailTest {
     }
 
     /**
-     * DU-01: 详情仅暴露白名单字段；图册来自可信媒体行；评分聚合只查询 service 一类。
+     * DU-01: 详情仅暴露白名单字段；图册来自可信媒体行。
      */
     @Test
-    void detailExposesWhitelistedFieldsWithTrustedMediaAndSingleAggregateQuery() {
+    void detailExposesWhitelistedFieldsWithTrustedMedia() {
         stubVisibleContext();
         when(serviceMediaService.listMedia(301L)).thenReturn(List.of(
                 media(11L, 0, "https://cdn/cover.jpg"),
                 media(12L, 1, "https://cdn/photo2.jpg")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection()))
-                .thenReturn(List.of(agg(301L, new BigDecimal("4.8"), 7L)));
 
         ServiceProductDetailVO vo = service.getPublicDetail(301L);
 
@@ -144,32 +130,11 @@ class ServiceProductDetailTest {
         assertEquals(new BigDecimal("128.00"), vo.getPrice_wsh());
         assertEquals("night", vo.getUnit_wsh());
         assertEquals("2026-08-11T13:45:20", vo.getService_version_wsh());
-        assertEquals(new BigDecimal("4.8"), vo.getService_rating_wsh());
-        assertEquals(7L, vo.getService_rating_count_wsh());
         assertTrue(vo.getBookable_wsh());
         assertNull(vo.getBookable_reason_wsh());
         assertEquals(2, vo.getMedia_wsh().size());
         assertEquals("https://cdn/cover.jpg", vo.getMedia_wsh().get(0).getUrl_wsh());
         assertEquals(0, vo.getMedia_wsh().get(0).getSort_order_wsh());
-
-        verify(ratingMapper).aggregateByTargets(eq("service"), anyCollection());
-        verify(ratingMapper, never()).aggregateMerchantByServices(anyCollection());
-    }
-
-    /**
-     * DU-02: 无评价时评分为 null、评价数为 0。
-     */
-    @Test
-    void detailWithoutRatingsShowsZeroCountAndNullRating() {
-        stubVisibleContext();
-        when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
-        when(serviceMediaService.resolveTrustedLegacyImages(null)).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-
-        ServiceProductDetailVO vo = service.getPublicDetail(301L);
-
-        assertNull(vo.getService_rating_wsh());
-        assertEquals(0L, vo.getService_rating_count_wsh());
     }
 
     /**
@@ -231,7 +196,6 @@ class ServiceProductDetailTest {
         when(merchantMapper.selectById(101L)).thenReturn(closed);
         when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
         when(serviceMediaService.resolveTrustedLegacyImages(null)).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
 
         ServiceProductDetailVO vo = service.getPublicDetail(301L);
 
@@ -251,7 +215,6 @@ class ServiceProductDetailTest {
         when(serviceItemMapper.selectById(301L)).thenReturn(hourly);
         when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
         when(serviceMediaService.resolveTrustedLegacyImages(null)).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
 
         ServiceProductDetailVO vo = service.getPublicDetail(301L);
 
@@ -273,7 +236,6 @@ class ServiceProductDetailTest {
         when(serviceItemMapper.selectById(301L)).thenReturn(odd);
         when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
         when(serviceMediaService.resolveTrustedLegacyImages(null)).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
 
         ServiceProductDetailVO vo = service.getPublicDetail(301L);
 
@@ -290,7 +252,6 @@ class ServiceProductDetailTest {
         when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
         when(serviceMediaService.resolveTrustedLegacyImages(null))
                 .thenReturn(List.of("https://cdn/legacy1.jpg", "https://cdn/legacy2.jpg"));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
 
         ServiceProductDetailVO vo = service.getPublicDetail(301L);
 
@@ -313,24 +274,5 @@ class ServiceProductDetailTest {
         when(serviceItemMapper.selectById(999L)).thenReturn(null);
         BusinessException missing = assertThrows(BusinessException.class, () -> service.getPublicDetail(999L));
         assertEquals(BookingErrorCode.SERVICE_NOT_FOUND, missing.getErrorCode());
-    }
-
-    /**
-     * DU-10: 聚合以单次批量调用携带当前服务 ID，不用逐条查询。
-     */
-    @Test
-    void detailAggregateCarriesSingleServiceIdInOneCall() {
-        stubVisibleContext();
-        when(serviceMediaService.listMedia(301L)).thenReturn(List.of());
-        when(serviceMediaService.resolveTrustedLegacyImages(null)).thenReturn(List.of());
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-
-        service.getPublicDetail(301L);
-
-        ArgumentCaptor<Collection<Long>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(ratingMapper).aggregateByTargets(eq("service"), captor.capture());
-        assertEquals(1, captor.getValue().size());
-        assertTrue(captor.getValue().contains(301L));
-        verify(ratingMapper, never()).aggregateMerchantByServices(anyCollection());
     }
 }

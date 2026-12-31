@@ -100,6 +100,26 @@ class ProductImageValidatorTest {
     }
 
     @Test
+    void qualificationValidationIgnoresDeclaredMime() throws Exception {
+        byte[] png = renderPng();
+        ProductImageValidator.DetectedImage detected = validator.validateForQualification(
+                file("证书.jpg", "image/jpeg", png));
+        assertEquals("png", detected.extension());
+        assertEquals("image/png", detected.contentType());
+        assertEquals(10, detected.width());
+        assertEquals(10, detected.height());
+    }
+
+    @Test
+    void qualificationValidationStillRejectsNonImageContent() {
+        byte[] html = "<!DOCTYPE html><html><body>hello</body></html>"
+                .getBytes(StandardCharsets.UTF_8);
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> validator.validateForQualification(file("证书.jpg", "image/jpeg", html)));
+        assertEquals(BookingErrorCode.IMAGE_FORMAT_UNSUPPORTED, e.getErrorCode());
+    }
+
+    @Test
     void svgRejected() {
         String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
         BusinessException e = assertThrows(BusinessException.class,

@@ -26,7 +26,6 @@ import com.pet.common.PageResult;
 import com.pet.common.ServiceVersions;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
-import com.pet.customer.mapper.RatingMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -58,7 +57,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ServiceItemServiceImpl implements ServiceItemService {
 
-    private static final Set<String> SUPPORTED_SORTS = Set.of("default", "price_asc", "rating_desc", "distance_asc");
+    private static final Set<String> SUPPORTED_SORTS = Set.of("default", "price_asc", "distance_asc");
     private static final int MAX_SIZE = 100;
     private static final int MAX_NAME_LENGTH = 100;
     private static final int MAX_DESCRIPTION_LENGTH = 2000;
@@ -72,7 +71,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
 
     private final ServiceCategoryMapper categoryMapper;
     private final MerchantMapper merchantMapper;
-    private final RatingMapper ratingMapper;
     private final ServiceMediaService serviceMediaService;
 
     /**
@@ -311,12 +309,12 @@ public class ServiceItemServiceImpl implements ServiceItemService {
      * 数据处理流程：
      * 1. 参数校验（分页、排序、坐标）
      * 2. 数据库查询（按条件筛选已启用服务）
-     * 3. 批量加载关联数据（商家、分类、评分、媒体）
+     * 3. 批量加载关联数据（商家、分类、媒体）
      * 4. 可见性过滤（只显示已审核商家 + 启用分类的服务）
-     * 5. 内存排序（价格/评分/距离）
+     * 5. 内存排序（价格/距离）
      * 6. 分页截取
      *
-     * 业务作用：对外提供可预约服务的分页查询，支持按分类、商家、关键字筛选， 支持按价格、评分、距离排序，支持基于用户经纬度计算距离。
+     * 业务作用：对外提供可预约服务的分页查询，支持按分类、商家、关键字筛选， 支持按价格、距离排序，支持基于用户经纬度计算距离。
      *
      * @param query 查询参数（分类、商家、关键字、排序、经纬度、分页）
      * @return 分页结果（服务列表 + 总数 + 分页信息）
@@ -332,15 +330,15 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         // 分页参数校验
         int page = query.getPage_wsh();
         int size = query.getSize_wsh();
-        if (page < 1) throw new BusinessException(400, "page must be >= 1");
-        if (size < 1) throw new BusinessException(400, "size must be >= 1");
+        if (page < 1) throw new BusinessException(400, "页码必须大于等于 1");
+        if (size < 1) throw new BusinessException(400, "每页条数必须大于等于 1");
         if (size > MAX_SIZE) size = MAX_SIZE;  // 防止恶意请求过大分页
 
         // 排序参数校验
-        // 支持的排序方式：default（默认）、price_asc（价格升序）、rating_desc（评分降序）、distance_asc（距离升序）
+        // 支持的排序方式：default（默认）、price_asc（价格升序）、distance_asc（距离升序）
         String sort = query.getSort_wsh() == null || query.getSort_wsh().isBlank() ? "default" : query.getSort_wsh();
         if (!SUPPORTED_SORTS.contains(sort)) {
-            throw new BusinessException(400, BookingErrorCode.INVALID_SORT_PARAM, "unsupported sort: " + sort);
+            throw new BusinessException(400, BookingErrorCode.INVALID_SORT_PARAM, "不支持的排序方式：" + sort);
         }
 
         // 经纬度参数校验
@@ -368,9 +366,20 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         LambdaQueryWrapper<ServiceItem> wrapper = new LambdaQueryWrapper<ServiceItem>()
                 .eq(ServiceItem::getStatus_wsh, StatusCode.SERVICE_ENABLED.getValue())  // 只查询已上架服务
                 .in(ServiceItem::getUnit_wsh, BookingUnit.NIGHT, BookingUnit.SESSION, BookingUnit.HOUR);
-        // 分类筛选
+        // 分类筛选：传一级分类时连同其下子分类一起命中
         if (query.getCategory_id_wsh() != null) {
-            wrapper.eq(ServiceItem::getCategory_id_wsh, query.getCategory_id_wsh());
+            Long categoryId = query.getCategory_id_wsh();
+            List<Long> categoryIds = new ArrayList<>();
+            categoryIds.add(categoryId);
+            List<ServiceCategory> children = categoryMapper.selectList(
+                    new LambdaQueryWrapper<ServiceCategory>()
+                            .eq(ServiceCategory::getParent_id_wsh, categoryId));
+            if (children != null) {
+                children.forEach(child -> {
+                    if (child.getId_wsh() != null) categoryIds.add(child.getId_wsh());
+                });
+            }
+            wrapper.in(ServiceItem::getCategory_id_wsh, categoryIds);
         }
         // 商家筛选（商家维度列表用）
         if (query.getMerchant_id_wsh() != null) {
@@ -416,33 +425,21 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         Set<Long> serviceIds = visible.stream().map(ServiceItem::getId_wsh).collect(Collectors.toSet());
         // 图册批量解析：单次媒体查询 + 单次文件记录查询，列表只展示媒体行可信 URL
         Map<Long, List<ServiceMediaDTO>> mediaByService = serviceMediaService.listMediaByServiceIds(serviceIds);
-        // 聚合服务评分统计 目标id 评论数量和平均分
-        Map<Long, RatingStats> serviceStats = aggregate(serviceIds, "service");
-        // 聚合商家评分统计 目标id 评论数量和平均分
-        Set<Long> merchantIds = visible.stream().map(ServiceItem::getMerchant_id_wsh)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, RatingStats> merchantStats = aggregateMerchant(merchantIds);
 
         // 转换为 DTO
-        // 包含：服务基本信息 + 商家名称 + 分类名称 + 评分统计 + 距离计算（如果提供了用户坐标）
+        // 包含：服务基本信息 + 商家名称 + 分类名称 + 距离计算（如果提供了用户坐标）
         List<ServiceItemDTO> dtos = visible.stream()
-                .map(s -> toPublicDTO(s, merchants, categories, serviceStats, merchantStats, lat, lng,
+                .map(s -> toPublicDTO(s, merchants, categories, lat, lng,
                         mediaByService.get(s.getId_wsh())))
                 .collect(Collectors.toList());
 
         // 内存排序
-        // 评分排序和距离排序需要在内存中进行，因为涉及关联表计算
+        // 价格排序和距离排序需要在内存中进行
         if ("price_asc".equals(sort)) {
             // 价格升序：空值视为 0
             dtos = dtos.stream()
                     .sorted(Comparator.comparing(d -> d.getPrice_wsh() == null
                             ? BigDecimal.ZERO : d.getPrice_wsh()))
-                    .collect(Collectors.toList());
-        } else if ("rating_desc".equals(sort)) {
-            // 评分降序：高分在前，空值排在最后
-            dtos = dtos.stream()
-                    .sorted(Comparator.comparing(ServiceItemDTO::getService_rating_wsh,
-                            Comparator.nullsLast(Comparator.reverseOrder())))
                     .collect(Collectors.toList());
         } else if ("distance_asc".equals(sort)) {
             // 距离升序：近的在前，空值（无商家坐标或无用户坐标）排在最后
@@ -519,36 +516,9 @@ public class ServiceItemServiceImpl implements ServiceItemService {
                 .collect(Collectors.toMap(ServiceCategory::getId_wsh, Function.identity()));
     }
 
-    /** 聚合评分统计（平均分+评价数） */
-    private Map<Long, RatingStats> aggregate(Set<Long> targetIds, String targetType) {
-        if (targetIds.isEmpty()) return Map.of();
-        return toStats(ratingMapper.aggregateByTargets(targetType, targetIds));
-    }
-
-    /** 商家评分按旗下服务评价汇总 */
-    private Map<Long, RatingStats> aggregateMerchant(Set<Long> merchantIds) {
-        if (merchantIds.isEmpty()) return Map.of();
-        return toStats(ratingMapper.aggregateMerchantByServices(merchantIds));
-    }
-
-    private Map<Long, RatingStats> toStats(List<Map<String, Object>> rows) {
-        Map<Long, RatingStats> stats = new HashMap<>();
-        if (rows == null) return stats;
-        for (Map<String, Object> row : rows) {
-            Object targetId = row.get("targetId");
-            if (targetId == null) continue;
-            long count = toLong(row.get("cnt"));
-            BigDecimal avg = row.get("avgScore") == null
-                    ? null : BigDecimal.valueOf(((Number) row.get("avgScore")).doubleValue());
-            stats.put(((Number) targetId).longValue(), new RatingStats(avg, count));
-        }
-        return stats;
-    }
-    /** 转换为公开DTO（含商家名称、分类名称、评分、距离、可信图册） */
+    /** 转换为公开DTO（含商家名称、分类名称、距离、可信图册） */
     private ServiceItemDTO toPublicDTO(ServiceItem entity, Map<Long, Merchant> merchants,
                                        Map<Long, ServiceCategory> categories,
-                                       Map<Long, RatingStats> serviceStats,
-                                       Map<Long, RatingStats> merchantStats,
                                        Double lat, Double lng,
                                        List<ServiceMediaDTO> media) {
         ServiceItemDTO dto = toDTO(entity, categories);
@@ -559,22 +529,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         Merchant merchant = merchants.get(entity.getMerchant_id_wsh());
         if (merchant != null) {
             dto.setMerchant_name_wsh(merchant.getName_wsh());
-        }
-        RatingStats serviceStat = serviceStats.get(entity.getId_wsh());
-        if (serviceStat != null) {
-            dto.setService_rating_wsh(serviceStat.avgScore());
-            dto.setService_rating_count_wsh(serviceStat.count());
-        } else {
-            dto.setService_rating_count_wsh(0L);
-        }
-        if (entity.getMerchant_id_wsh() != null) {
-            RatingStats merchantStat = merchantStats.get(entity.getMerchant_id_wsh());
-            if (merchantStat != null) {
-                dto.setMerchant_rating_wsh(merchantStat.avgScore());
-                dto.setMerchant_rating_count_wsh(merchantStat.count());
-            } else {
-                dto.setMerchant_rating_count_wsh(0L);
-            }
         }
         if (lat != null && lng != null && merchant != null
                 && merchant.getLatitude_wsh() != null && merchant.getLongitude_wsh() != null) {
@@ -588,11 +542,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
     /** BigDecimal转Double */
     private Double toDouble(BigDecimal value) {
         return value == null ? null : value.doubleValue();
-    }
-
-    /** 对象转long */
-    private long toLong(Object value) {
-        return value instanceof Number number ? number.longValue() : 0L;
     }
 
     /** 获取公开服务详情（兼容旧客户端） */
@@ -638,14 +587,6 @@ public class ServiceItemServiceImpl implements ServiceItemService {
                 : fallbackMode);
         vo.setService_version_wsh(ServiceVersions.format(service.getUpdated_at_wsh()));
         vo.setMedia_wsh(resolvePublicMedia(service));
-
-        RatingStats stats = aggregate(Set.of(service.getId_wsh()), "service").get(service.getId_wsh());
-        if (stats != null) {
-            vo.setService_rating_wsh(stats.avgScore());
-            vo.setService_rating_count_wsh(stats.count());
-        } else {
-            vo.setService_rating_count_wsh(0L);
-        }
 
         String reason = bookableReason(service, merchant);
         vo.setBookable_wsh(reason == null);
@@ -816,13 +757,13 @@ public class ServiceItemServiceImpl implements ServiceItemService {
         if (CATEGORY_CODE_DAYCARE.equalsIgnoreCase(leaf.getCode_wsh())) {
             if (!BookingUnit.SESSION.equals(unit)) {
                 throw new BusinessException(400, BookingErrorCode.UNSUPPORTED_SERVICE_UNIT,
-                        "日间寄养必须按次计费（session），时长沿用商家配置");
+                        "日间寄养必须按次计费，时长沿用商家配置");
             }
             return;
         }
         if (!BookingUnit.NIGHT.equals(unit)) {
             throw new BusinessException(400, BookingErrorCode.UNSUPPORTED_SERVICE_UNIT,
-                    "过夜寄养必须按夜计费（night）");
+                    "过夜寄养必须按夜计费");
         }
     }
 
@@ -888,9 +829,5 @@ public class ServiceItemServiceImpl implements ServiceItemService {
 
     /** 公共服务上下文（服务+商家+分类） */
     private record PublicContext(ServiceItem service, Merchant merchant, ServiceCategory category) {
-    }
-
-    /** 评分统计（平均分+评价数） */
-    private record RatingStats(BigDecimal avgScore, long count) {
     }
 }

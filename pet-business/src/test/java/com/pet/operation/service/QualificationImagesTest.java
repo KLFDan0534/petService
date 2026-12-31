@@ -11,6 +11,23 @@ import static org.mockito.Mockito.*;
 
 class QualificationImagesTest {
     @Test
+    void complaintRequiresAtLeastOneOwnedComplaintUpload() {
+        var mapper = mock(FileRecordMapper.class);
+        var minio = mock(MinIoService.class);
+        var service = new FileRecordService(mapper, minio);
+        when(minio.getFileUrl("complaints/")).thenReturn("/minio/complaints/");
+        String url = "/minio/complaints/photo.jpg";
+        assertThrows(BusinessException.class, () -> service.requireComplaintImages(1L, "/minio/qualifications/photo.jpg"));
+        verifyNoInteractions(mapper);
+        var record = new FileRecord();
+        record.setObject_name_wsh("complaints/photo.jpg");
+        when(mapper.selectList(any())).thenReturn(List.of()).thenReturn(List.of(record));
+        assertThrows(BusinessException.class, () -> service.requireComplaintImages(2L, url));
+        service.requireComplaintImages(1L, url);
+        assertThrows(BusinessException.class, () -> service.requireComplaintImages(1L, url + ",/minio/complaints/other.jpg"));
+    }
+
+    @Test
     void needsTwoDifferentUploadsBelongingToApplicant() {
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
                 new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), FileRecord.class);

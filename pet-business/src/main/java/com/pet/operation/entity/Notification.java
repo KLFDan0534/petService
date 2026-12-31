@@ -41,6 +41,10 @@ public class Notification {
     @Schema(description = "用户ID")
     private Long user_id_wsh;
 
+    @TableField(value = "sender_id_wsh")
+    @Schema(description = "通知触发者用户ID（如发消息的照护师/商家、转人工的用户；无明确触发者时为空）")
+    private Long sender_id_wsh;
+
     /**
      * 通知标题。
      * 约束类型：HARD（DB varchar(200) NOT NULL，无默认值）。
@@ -60,16 +64,20 @@ public class Notification {
     private String content_wsh;
 
     /**
-     * 通知类型。DDL 注释列 order/payment/ticket/system/order_fulfillment；
-     * 本类 related_id_wsh 注释另提 order_feedback/notice/complaint/ticket，前端映射有 7 类，
-     * 后端实际写入值集合口径不一致（04-status.md §14，UNKNOWN），具体以业务代码为准，待确认。
-     * 该字段决定 related_id_wsh 指向哪张业务表。
+     * 通知类型，决定 related_id_wsh 指向哪张业务表，也决定前端点击通知后的跳转目标。
+     * 当前写入值：order（订单状态）、order_fulfillment（订单聊天消息）、care_record（照护动态）、
+     * order_feedback（订单评价提醒）、order_paid（新订单已支付）、refund（商家退款处理）、
+     * refund_result（用户退款结果）、refund_admin（退款审核）、settlement（结算到账）、
+     * wallet（钱包变动）、coupon（优惠券）、membership（会员）、notice（公告）、
+     * complaint（投诉）、ticket（工单）、chat（AI转人工）、service_comment（服务评价）、
+     * review（审核结果）、report（举报处理结果）、report_admin（举报待审核）、
+     * ai_report（寄养总结报告）、system（平台异常提醒）。
      * 约束类型：SOFT（DB varchar(30)，可空，无 CHECK，未知值原样入库）。
      * 数据来源：服务端按事件类型写入；客户端不应直接指定。
      */
     @TableField(value = "type_wsh")
     @Schema(description = "类型")
-    private String type_wsh; // 通知类型: order/payment/ticket/system/order_fulfillment
+    private String type_wsh;
 
     /**
      * 是否已读：0=未读、1=已读（来源：StatusCode.NOTIFICATION_UNREAD / NOTIFICATION_READ，04-status.md §14）。
@@ -83,20 +91,25 @@ public class Notification {
     /**
      * 关联业务ID（多态关联，具体含义由 type_wsh 决定，没有独立的 related_type 字段）：
      * <ul>
-     *   <li>type_wsh = "order_feedback"：订单ID（OrderFeedbackNotifier）</li>
-     *   <li>type_wsh = "order_fulfillment"：订单ID（OrderFulfillmentServiceImpl）</li>
-     *   <li>type_wsh = "notice"：公告ID（NoticeServiceImpl），公告下架/删除后
+     *   <li>order / order_fulfillment / order_feedback / order_paid / care_record /
+     *       settlement / service_comment：订单ID</li>
+     *   <li>refund：退款单ID（商家退款处理通知）</li>
+     *   <li>refund_result：退款单ID（完整退款流程）或订单ID（订单直接退款）</li>
+     *   <li>refund_admin：退款单ID；report / report_admin：内容审核记录ID</li>
+     *   <li>notice：公告ID（NoticeServiceImpl），公告下架/删除后
      *       服务端按该字段级联下线或清理对应通知（见 NotificationServiceImpl）</li>
-     *   <li>type_wsh = "complaint"：投诉ID（ComplaintServiceImpl 等）</li>
-     *   <li>type_wsh = "ticket"：工单ID（TicketServiceImpl）</li>
+     *   <li>complaint：投诉ID（ComplaintServiceImpl 等）；ticket：工单ID（TicketServiceImpl）</li>
+     *   <li>chat：发起转人工的用户ID；ai_report：宠物ID</li>
+     *   <li>review：审核对象ID（商家/看护者/资质/客服申请/用户ID，视审核来源而定）</li>
+     *   <li>wallet / coupon / membership / system：关联业务ID或为空</li>
      * </ul>
      * 解析时必须先看 type_wsh 再决定该 ID 指向哪张表；
-     * 系统/会员类等无关联业务的通知该字段为 NULL。
+     * 无关联业务的通知该字段为 NULL。
      * 前端/移动端点击通知时按 type_wsh + related_id_wsh 跳转对应详情页。
      * <p>约束类型：SOFT（DB bigint，可空，无 CHECK）。数据来源：服务端按 type_wsh 写入；客户端不应直接指定。</p>
      */
     @TableField(value = "related_id_wsh")
-    @Schema(description = "关联业务ID（多态关联，含义由 type_wsh 决定：order_feedback/order_fulfillment=订单ID，notice=公告ID，complaint=投诉ID，ticket=工单ID；无关联业务时为空）")
+    @Schema(description = "关联业务ID（多态关联，含义由 type_wsh 决定：order/order_fulfillment/order_feedback/order_paid/care_record/settlement/service_comment=订单ID，refund=退款单ID，refund_result=退款单ID或订单ID，refund_admin=退款单ID，notice=公告ID，complaint=投诉ID，ticket=工单ID，chat=用户ID，ai_report=宠物ID，report/report_admin=审核记录ID；无关联业务时为空）")
     private Long related_id_wsh;
 
     /**

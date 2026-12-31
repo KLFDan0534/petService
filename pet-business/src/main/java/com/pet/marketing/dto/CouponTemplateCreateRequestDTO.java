@@ -14,13 +14,13 @@ import java.time.LocalDateTime;
 @Setter
 public class CouponTemplateCreateRequestDTO {
     @Schema(description = "优惠券名称")
-    @NotBlank(message = "Coupon name cannot be empty")
+    @NotBlank(message = "优惠券名称不能为空")
     private String name_wsh;
     @Schema(description = "优惠券类型")
-    @NotBlank(message = "Coupon type cannot be empty")
+    @NotBlank(message = "优惠券类型不能为空")
     private String type_wsh;
     @Schema(description = "使用门槛金额")
-    @DecimalMin(value = "0.00", message = "Threshold cannot be negative")
+    @DecimalMin(value = "0.00", message = "使用门槛不能为负数")
     private BigDecimal threshold_amount_wsh;
     @Schema(description = "减免金额")
     private BigDecimal discount_amount_wsh;
@@ -29,10 +29,10 @@ public class CouponTemplateCreateRequestDTO {
     @Schema(description = "每人限领数量")
     private Integer per_user_limit_wsh;
     @Schema(description = "有效期开始时间")
-    @NotNull(message = "Valid-from time cannot be empty")
+    @NotNull(message = "生效时间不能为空")
     private LocalDateTime valid_from_wsh;
     @Schema(description = "有效期结束时间")
-    @NotNull(message = "Valid-to time cannot be empty")
+    @NotNull(message = "失效时间不能为空")
     private LocalDateTime valid_to_wsh;
     @Schema(description = "状态")
     private Integer status_wsh;

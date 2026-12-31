@@ -31,7 +31,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * 使用场景：
  * - User.real_name_status 字段
- * - UserProfileRequirementService.ensureAllowed() 校验
  * - RealNameReviewServiceImpl 审核操作
  *
  * 注意事项：

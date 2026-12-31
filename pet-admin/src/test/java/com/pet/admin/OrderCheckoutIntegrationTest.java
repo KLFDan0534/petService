@@ -13,11 +13,11 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
 import com.pet.common.StatusCode;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
 import com.pet.marketing.service.CouponService;
@@ -79,6 +79,7 @@ class OrderCheckoutIntegrationTest {
     private static final String ORDER_NO = "ORD-IT-CHECKOUT";
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
@@ -97,7 +98,6 @@ class OrderCheckoutIntegrationTest {
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private CouponService couponService;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private RatingMapper ratingMapper;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
 
@@ -117,9 +117,9 @@ class OrderCheckoutIntegrationTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
     private PetOrder nightOrderInProgress() {
@@ -186,6 +186,7 @@ class OrderCheckoutIntegrationTest {
         assertTrue(result.getCompleted_wsh());
         var retry = service.completeOrder(KEEPER_USER_ID, checkoutRequest("0007"));
         assertEquals(result.getCheckout_confirmed_at_wsh(), retry.getCheckout_confirmed_at_wsh());
+        verify(keeperService).refreshCurrentPets(KEEPER_ID);
         verify(accountingService).transfer(eq(1L), eq(99L), eq(new BigDecimal("450.00")),
                 eq("settlement"), eq(ORDER_ID), any(), any(), any(), any());
         verify(paymentMapper, never()).insert(any(Payment.class));

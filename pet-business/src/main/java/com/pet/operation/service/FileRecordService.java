@@ -22,17 +22,26 @@ public class FileRecordService {
 
     // 只接受当前申请人经图片校验上传的资质，保留原始访问地址。
     public void requireQualificationImages(Long userId, String images) {
-        String prefix = minIoService.getFileUrl("qualifications/");
+        requireImages(userId, images, "qualification", 2, "资质");
+    }
+
+    public void requireComplaintImages(Long userId, String images) {
+        requireImages(userId, images, "complaint", 1, "投诉");
+    }
+
+    private void requireImages(Long userId, String images, String purpose, int minimum, String label) {
+        String directory = purpose + "s/";
+        String prefix = minIoService.getFileUrl(directory);
         var urls = Arrays.stream(images == null ? new String[0] : images.split(",", -1)).distinct().toList();
-        if (urls.size() < 2 || urls.stream().anyMatch(url -> !url.startsWith(prefix))) {
-            throw new BusinessException("请上传至少两张不同的资质图片");
+        if (urls.size() < minimum || urls.stream().anyMatch(url -> !url.startsWith(prefix))) {
+            throw new BusinessException(400, minimum == 1 ? "请上传照片证据" : "请上传至少两张不同的资质图片");
         }
-        var objects = urls.stream().map(url -> "qualifications/" + url.substring(prefix.length())).toList();
+        var objects = urls.stream().map(url -> directory + url.substring(prefix.length())).toList();
         var records = fileRecordMapper.selectList(new LambdaQueryWrapper<FileRecord>()
                 .select(FileRecord::getObject_name_wsh).eq(FileRecord::getUser_id_wsh, userId)
-                .eq(FileRecord::getPurpose_wsh, "qualification").in(FileRecord::getObject_name_wsh, objects));
+                .eq(FileRecord::getPurpose_wsh, purpose).in(FileRecord::getObject_name_wsh, objects));
         if (!records.stream().map(FileRecord::getObject_name_wsh).toList().containsAll(objects)) {
-            throw new BusinessException("请使用本人上传的资质图片");
+            throw new BusinessException(400, "请使用本人上传的" + label + "图片");
         }
     }
 

@@ -32,17 +32,17 @@ public class RoleGrantService {
     @Transactional
     public void grantRoleToUser(Long userId, String roleCode) {
         if (userId == null) {
-            throw new BusinessException(400, "user_id_wsh不能为空");
+            throw new BusinessException(400, "用户ID不能为空");
         }
         if (!StringUtils.hasText(roleCode)) {
-            throw new BusinessException(400, "code_wsh不能为空");
+            throw new BusinessException(400, "角色编码不能为空");
         }
         String normalizedCode = normalizeRoleCode(roleCode);
         Role role = roleMapper.selectOne(new LambdaQueryWrapper<Role>()
                 .eq(Role::getCode_wsh, normalizedCode)
                 .last("LIMIT 1"));
         if (role == null) {
-            throw new BusinessException("角色不存在: " + normalizedCode);
+            throw new BusinessException("角色不存在：" + normalizedCode);
         }
         // 已持有该角色则直接返回，保证幂等
         Long exists = userRoleMapper.countActiveUserRole(userId, role.getId_wsh());
@@ -68,17 +68,17 @@ public class RoleGrantService {
     @Transactional
     public void revokeRoleFromUser(Long userId, String roleCode) {
         if (userId == null) {
-            throw new BusinessException(400, "user_id_wsh cannot be null");
+            throw new BusinessException(400, "用户ID不能为空");
         }
         if (!StringUtils.hasText(roleCode)) {
-            throw new BusinessException(400, "code_wsh cannot be blank");
+            throw new BusinessException(400, "角色编码不能为空");
         }
         String normalizedCode = normalizeRoleCode(roleCode);
         Role role = roleMapper.selectOne(new LambdaQueryWrapper<Role>()
                 .eq(Role::getCode_wsh, normalizedCode)
                 .last("LIMIT 1"));
         if (role == null) {
-            throw new BusinessException("role not found: " + normalizedCode);
+            throw new BusinessException("角色不存在：" + normalizedCode);
         }
         // 逻辑删除关联，保留记录便于后续恢复
         userRoleMapper.delete(new LambdaQueryWrapper<UserRole>()

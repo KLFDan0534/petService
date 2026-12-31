@@ -1,12 +1,16 @@
 package com.pet.order.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.pet.common.OrderStatus;
+import com.pet.order.occupancy.OrderOccupancy;
 import com.pet.order.entity.PetOrder;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -17,6 +21,26 @@ import java.util.Map;
  */
 @Mapper
 public interface OrderMapper extends BaseMapper<PetOrder> {
+
+    // 退款审核不代表宠物已离店。待接收的退款单只占预约时段。
+    static void inStore(LambdaQueryWrapper<PetOrder> query) {
+        query.in(PetOrder::getStatus_wsh, OrderOccupancy.IN_STORE_STATUSES)
+                .or(w -> w.eq(PetOrder::getStatus_wsh, OrderStatus.REFUNDING)
+                        .isNotNull(PetOrder::getReceived_at_wsh));
+    }
+
+    static LambdaQueryWrapper<PetOrder> currentPets(Long keeperId) {
+        return new LambdaQueryWrapper<PetOrder>().eq(PetOrder::getKeeper_id_wsh, keeperId)
+                .and(OrderMapper::inStore);
+    }
+
+    static LambdaQueryWrapper<PetOrder> occupancyCandidates(LocalDate from, LocalDate endExclusive) {
+        return new LambdaQueryWrapper<PetOrder>()
+                .in(PetOrder::getStatus_wsh, OrderOccupancy.BOOKING_STATUSES)
+                .and(w -> w.and(x -> x.lt(PetOrder::getStart_date_wsh, endExclusive)
+                                .ge(PetOrder::getEnd_date_wsh, from))
+                        .or(OrderMapper::inStore));
+    }
 
     record KeeperStats(long completed_orders_wsh, BigDecimal completed_amount_wsh) {}
 

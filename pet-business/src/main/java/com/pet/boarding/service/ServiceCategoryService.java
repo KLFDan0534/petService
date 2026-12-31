@@ -17,15 +17,6 @@ import java.util.List;
 public interface ServiceCategoryService {
 
     /**
-     * 业务作用：根据父分类ID查询直接子分类列表。
-     * 业务规则：仅返回已启用分类。
-     *
-     * @param parentId 父分类ID
-     * @return 已启用的子分类列表，按 sort 升序排列
-     */
-    List<ServiceCategory> listByParent(Long parentId);
-
-    /**
      * 业务作用：根据主键ID查询服务分类信息。
      * 业务规则：查询结果为 null 时抛出 BusinessException。
      *

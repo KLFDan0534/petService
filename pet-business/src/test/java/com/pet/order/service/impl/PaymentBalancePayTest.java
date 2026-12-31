@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -50,13 +51,14 @@ class PaymentBalancePayTest {
     @Mock private MessageSender messageSender;
     @Mock private OrderService orderService;
     @Mock private WalletService walletService;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private PaymentServiceImpl paymentService;
 
     @BeforeEach
     void setUp() {
         paymentService = new PaymentServiceImpl(paymentMapper, orderMapper, orderStatusBroadcaster,
-                accountingService, couponService, userService, messageSender, orderService);
+                accountingService, couponService, userService, messageSender, orderService, eventPublisher);
     }
 
     private Payment pendingPayment(long id, long orderId, String payNo, BigDecimal amount, String method) {

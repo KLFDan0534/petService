@@ -44,7 +44,6 @@ class ServiceItemManageTest {
     @Mock private ServiceItemMapper serviceItemMapper;
     @Mock private ServiceCategoryMapper categoryMapper;
     @Mock private MerchantMapper merchantMapper;
-    @Mock private com.pet.customer.mapper.RatingMapper ratingMapper;
     @Mock private ServiceMediaService serviceMediaService;
 
     private ServiceItemServiceImpl service;
@@ -60,7 +59,7 @@ class ServiceItemManageTest {
 
     @BeforeEach
     void setUp() {
-        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper, ratingMapper,
+        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper,
                 serviceMediaService);
     }
 

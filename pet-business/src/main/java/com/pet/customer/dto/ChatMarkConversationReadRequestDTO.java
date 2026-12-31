@@ -16,7 +16,7 @@ import lombok.Setter;
 public class ChatMarkConversationReadRequestDTO {
     /** 合法值：@NotNull；注解：非 null。；非法处理：缺 → 400（E1）（拒绝）。 */
     @Schema(description = "其他用户ID")
-    @NotNull(message = "other user cannot be empty")
+    @NotNull(message = "对方用户不能为空")
     private Long other_user_id_wsh;
 
     /** 合法值：可选，会话过滤维度。；非法处理：空则不按订单过滤。 */

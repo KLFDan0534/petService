@@ -4,12 +4,16 @@ import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 import com.pet.common.ReviewStatus;
 import com.pet.operation.entity.ContentReview;
+import com.pet.operation.entity.Notification;
 import com.pet.operation.mapper.ContentReviewMapper;
 import com.pet.operation.service.ContentReviewService;
+import com.pet.operation.service.NotificationService;
+import com.pet.operation.service.RoleRecipientResolver;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,31 +24,15 @@ import java.util.List;
 public class ContentReviewServiceImpl implements ContentReviewService {
 
     private final ContentReviewMapper contentReviewMapper;
+    private final RoleRecipientResolver roleRecipientResolver;
+    private final NotificationService notificationService;
 
-        public ContentReviewServiceImpl(ContentReviewMapper contentReviewMapper) {
+        public ContentReviewServiceImpl(ContentReviewMapper contentReviewMapper,
+                                        RoleRecipientResolver roleRecipientResolver,
+                                        NotificationService notificationService) {
         this.contentReviewMapper = contentReviewMapper;
-    }
-
-    /**
-     * 查询所有待审核的举报记录
-     */
-    @Override
-    public List<ContentReview> listPending() {
-        log.info("listPending() 被调用");
-        return contentReviewMapper.selectList(
-                new LambdaQueryWrapper<ContentReview>()
-                        .eq(ContentReview::getStatus_wsh, ReviewStatus.PENDING)
-                        .orderByDesc(ContentReview::getCreated_at_wsh));
-    }
-
-    /**
-     * 查询全部内容审核记录
-     */
-    @Override
-    public List<ContentReview> listAll() {
-        log.info("listAll() 被调用");
-        return contentReviewMapper.selectList(
-                new LambdaQueryWrapper<ContentReview>().orderByDesc(ContentReview::getCreated_at_wsh));
+        this.roleRecipientResolver = roleRecipientResolver;
+        this.notificationService = notificationService;
     }
 
     /**
@@ -77,7 +65,9 @@ public class ContentReviewServiceImpl implements ContentReviewService {
     @Override
     @Transactional
     public ContentReview report(String targetType, Long targetId, Long reporterId, String reason) {
-        log.info("report() 被调用");
+        if (List.of("order", "service", "merchant", "keeper").contains(targetType.strip().toLowerCase(java.util.Locale.ROOT))) {
+            throw new BusinessException(400, "服务问题请从我的投诉选择订单提交");
+        }
         ContentReview cr = new ContentReview();
         cr.setTarget_type_wsh(targetType);
         cr.setTarget_id_wsh(targetId);
@@ -85,6 +75,7 @@ public class ContentReviewServiceImpl implements ContentReviewService {
         cr.setReason_wsh(reason);
         cr.setStatus_wsh(ReviewStatus.PENDING); // 举报初始状态固定为待审核
         contentReviewMapper.insert(cr);
+        notifyAdmins(cr);
         return cr;
     }
 
@@ -100,6 +91,7 @@ public class ContentReviewServiceImpl implements ContentReviewService {
         cr.setReviewer_id_wsh(reviewerId);
         cr.setReview_remark_wsh(remark);
         contentReviewMapper.updateById(cr);
+        notifyReporter(cr, true, remark);
         return cr;
     }
 
@@ -115,7 +107,75 @@ public class ContentReviewServiceImpl implements ContentReviewService {
         cr.setReviewer_id_wsh(reviewerId);
         cr.setReview_remark_wsh(remark);
         contentReviewMapper.updateById(cr);
+        notifyReporter(cr, false, remark);
         return cr;
+    }
+
+    /** 新举报提交后通知全部管理员审核；失败不影响举报落库。 */
+    private void notifyAdmins(ContentReview cr) {
+        AfterCommit.run(() -> {
+            try {
+                List<Long> adminUserIds = roleRecipientResolver.findActiveUserIdsByRole("ADMIN");
+                if (adminUserIds.isEmpty()) {
+                    log.warn("未找到可通知的管理员，内容举报通知跳过: contentReviewId={}", cr.getId_wsh());
+                    return;
+                }
+                String reasonText = cr.getReason_wsh() != null && !cr.getReason_wsh().isBlank()
+                        ? cr.getReason_wsh().trim() : "未填写原因";
+                for (Long adminUserId : adminUserIds) {
+                    Notification notification = new Notification();
+                    notification.setUser_id_wsh(adminUserId);
+                    notification.setSender_id_wsh(cr.getReporter_id_wsh());
+                    notification.setTitle_wsh("新的内容举报待审核");
+                    notification.setContent_wsh("用户举报了" + targetText(cr.getTarget_type_wsh())
+                            + "（ID：" + cr.getTarget_id_wsh() + "），原因：" + reasonText + "。请前往内容审核处理。");
+                    notification.setType_wsh("report_admin");
+                    notification.setRelated_id_wsh(cr.getId_wsh());
+                    notification.setIs_read_wsh(0);
+                    notificationService.create(notification);
+                }
+            } catch (Exception e) {
+                log.warn("内容举报管理员通知发送失败: contentReviewId={}", cr.getId_wsh(), e);
+            }
+        });
+    }
+
+    /** 举报审核结束后通知举报人；失败不影响审核结果。 */
+    private void notifyReporter(ContentReview cr, boolean approved, String remark) {
+        if (cr.getReporter_id_wsh() == null) {
+            return;
+        }
+        AfterCommit.run(() -> {
+            try {
+                Notification notification = new Notification();
+                notification.setUser_id_wsh(cr.getReporter_id_wsh());
+                notification.setSender_id_wsh(cr.getReviewer_id_wsh());
+                notification.setTitle_wsh("举报处理结果");
+                String remarkText = remark != null && !remark.isBlank() ? "，备注：" + remark.trim() : "";
+                notification.setContent_wsh(approved
+                        ? "您提交的内容举报已核实处理" + remarkText + "。"
+                        : "您提交的内容举报未通过审核" + remarkText + "。");
+                notification.setType_wsh("report");
+                notification.setRelated_id_wsh(cr.getId_wsh());
+                notification.setIs_read_wsh(0);
+                notificationService.create(notification);
+            } catch (Exception e) {
+                log.warn("举报结果通知发送失败: contentReviewId={}, reporterId={}",
+                        cr.getId_wsh(), cr.getReporter_id_wsh(), e);
+            }
+        });
+    }
+
+    private String targetText(String targetType) {
+        if (targetType == null) {
+            return "内容";
+        }
+        return switch (targetType) {
+            case "rating" -> "一条评价";
+            case "complaint" -> "一条投诉";
+            case "chat" -> "一条聊天消息";
+            default -> "内容";
+        };
     }
 
     /**

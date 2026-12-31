@@ -92,13 +92,6 @@ public class UserMembership {
     private String source_wsh;
 
     /**
-     * 最近一次会员订单ID，用于回溯开通来源。
-     * 约束类型：SOFT（DB bigint，可空，无 CHECK）。
-     * 数据来源：服务端从订单派生写入。
-     */
-    private Long last_order_id_wsh;
-
-    /**
      * 逻辑删除标志。约束类型：AUTO——由 MyBatis-Plus 逻辑删除自动注入，
      * 合法值 0=未删除、1=已删除。
      * 数据来源：删除时由框架写入；业务层不应手工写，客户端不可传入（{@code @JsonIgnore}）。

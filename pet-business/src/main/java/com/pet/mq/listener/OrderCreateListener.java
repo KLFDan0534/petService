@@ -10,9 +10,7 @@ import org.springframework.stereotype.Component;
 /**
  * 【消费者】order.create 队列
  *
- * 生产者：MessageSender.sendOrderCreate()，在 OrderService.createOrder() 成功后投递。
- * 业务作用：当前仅记录日志并确认消息，属于占位消费者；后续要扩展订单创建后的异步动作
- * （如发券、发通知、写审计）时，直接在本方法内补充即可，不需要新增接口或改动其他类。
+ * 兼容历史消息，仅记录日志并确认。
  * 异常处理：处理失败时 nack 且不重新入队，避免消息死循环。
  */
 @Slf4j

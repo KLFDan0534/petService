@@ -79,7 +79,7 @@ class AiChatSkillTest {
 
         var response = service.chat(request, 7L);
 
-        assertEquals("以客服审核结果为准。", response.getReply_wsh());
+        assertEquals("以客服审核结果为准。\n如需进一步协助，请联系管理员。", response.getReply_wsh());
         assertTrue(response.isNeed_human_wsh());
         assertEquals(List.of("退款与取消规则"), response.getSources_wsh());
         verify(history).saveSimple(7L, "session", "user", "多久到账？");
@@ -112,6 +112,7 @@ class AiChatSkillTest {
         var response = service.chat(request("需要帮助"), 7L);
 
         assertTrue(response.isNeed_human_wsh());
+        assertTrue(response.getReply_wsh().contains("管理员"));
         assertTrue(response.getSources_wsh().isEmpty());
         verify(history).save(7L, "session", "assistant", response.getReply_wsh(), List.of(), true);
         server.verify();

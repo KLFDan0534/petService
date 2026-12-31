@@ -1,6 +1,7 @@
 package com.pet.boarding.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pet.boarding.dto.MerchantCreateRequestDTO;
 import com.pet.boarding.dto.MerchantDTO;
 import com.pet.boarding.dto.MerchantUpdateRequestDTO;
@@ -9,7 +10,6 @@ import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.BusinessHoursMapper;
 import com.pet.boarding.mapper.MerchantMapper;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.boarding.service.MerchantService;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.constant.MerchantStoreConstants;
@@ -17,6 +17,7 @@ import com.pet.common.BusinessException;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
@@ -29,14 +30,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -57,8 +56,8 @@ public class MerchantServiceImpl implements MerchantService {
     private final BusinessHoursMapper businessHoursMapper;
     private final KeeperService keeperService;
     private final UserMapper userMapper;
-    private final RatingMapper ratingMapper;
     private final RoleGrantService roleGrantService;
+    private final ReviewResultNotifier reviewResultNotifier;
 
     /**
      * 【未来预约资格判定（唯一业务实现）】
@@ -136,12 +135,9 @@ public class MerchantServiceImpl implements MerchantService {
         if (merchants == null || merchants.isEmpty()) {
             return List.of();
         }
-        Set<Long> ids = merchants.stream().map(Merchant::getId_wsh)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, BigDecimal> ratingMap = aggregateRatings(ids);
         Set<Long> openIds = openMerchantIds(merchants);
         return merchants.stream().map(m -> {
-            MerchantDTO dto = toDTO(m, ratingMap, openIds);
+            MerchantDTO dto = toDTO(m, openIds);
             double d = GeoDistanceUtils.distanceKm(lat, lng,
                     m.getLatitude_wsh().doubleValue(), m.getLongitude_wsh().doubleValue());
             dto.setDistance_wsh(Math.round(d * 100.0) / 100.0); // Java 侧再算一次距离，保留两位小数
@@ -171,6 +167,7 @@ public class MerchantServiceImpl implements MerchantService {
     @Transactional
     public Merchant create(MerchantCreateRequestDTO dto, Long userId) {
         log.info("create() 被调用");
+        validateLocation(dto.getAddress_wsh(), dto.getLatitude_wsh(), dto.getLongitude_wsh());
         Merchant merchant = new Merchant();
         merchant.setUser_id_wsh(userId);
         merchant.setName_wsh(dto.getName_wsh());
@@ -208,24 +205,37 @@ public class MerchantServiceImpl implements MerchantService {
     @Override
     @Transactional
     public Merchant update(Long id, MerchantUpdateRequestDTO dto) {
-        log.info("update() 被调用");
-        Merchant existing = getById(id);
-        if (dto.getName_wsh() != null) existing.setName_wsh(dto.getName_wsh());
-        if (dto.getPhone_wsh() != null) existing.setPhone_wsh(dto.getPhone_wsh());
-        if (dto.getAddress_wsh() != null) existing.setAddress_wsh(dto.getAddress_wsh());
-        if (dto.getLatitude_wsh() != null) existing.setLatitude_wsh(dto.getLatitude_wsh());
-        if (dto.getLongitude_wsh() != null) existing.setLongitude_wsh(dto.getLongitude_wsh());
-        if (dto.getDescription_wsh() != null) existing.setDescription_wsh(dto.getDescription_wsh());
-        if (dto.getFuture_booking_enabled_wsh() != null) {
-            Integer enabled = dto.getFuture_booking_enabled_wsh();
-            // 预约开关只接受 0 或 1
-            if (enabled != 0 && enabled != 1) {
-                throw new BusinessException(400, "future_booking_enabled_wsh 仅允许 0 或 1");
-            }
-            existing.setFuture_booking_enabled_wsh(enabled);
+        validateLocation(dto.getAddress_wsh(), dto.getLatitude_wsh(), dto.getLongitude_wsh());
+        Integer enabled = dto.getFuture_booking_enabled_wsh();
+        if (enabled != null && enabled != 0 && enabled != 1) {
+            throw new BusinessException(400, "未来预约开关仅允许设置为 0 或 1");
         }
-        merchantMapper.updateById(existing);
-        return existing;
+        Integer required = dto.getAttendance_required_wsh();
+        if (required != null && required != 0 && required != 1) {
+            throw new BusinessException(400, "考勤打卡开关仅允许设置为 0 或 1");
+        }
+        Merchant patch = new Merchant();
+        patch.setName_wsh(dto.getName_wsh());
+        patch.setPhone_wsh(dto.getPhone_wsh());
+        patch.setAddress_wsh(dto.getAddress_wsh());
+        patch.setLatitude_wsh(dto.getLatitude_wsh());
+        patch.setLongitude_wsh(dto.getLongitude_wsh());
+        patch.setDescription_wsh(dto.getDescription_wsh());
+        patch.setFuture_booking_enabled_wsh(enabled);
+        patch.setAttendance_required_wsh(required);
+        var changes = new LambdaUpdateWrapper<Merchant>().eq(Merchant::getId_wsh, id);
+        if (dto.getDefault_max_pets_wsh() != null) {
+            changes.set(Merchant::getDefault_max_pets_wsh, KeeperService.requireMaxPets(dto.getDefault_max_pets_wsh()));
+        }
+        merchantMapper.update(patch, changes);
+        return getById(id);
+    }
+
+    private void validateLocation(String address, BigDecimal latitude, BigDecimal longitude) {
+        if (address == null && latitude == null && longitude == null) return;
+        if ((address != null && address.isBlank()) || !GeoDistanceUtils.isValidCoordinate(latitude, longitude)) {
+            throw new BusinessException(400, "请确认门店地址并填写有效的经纬度");
+        }
     }
 
     /**
@@ -235,9 +245,9 @@ public class MerchantServiceImpl implements MerchantService {
     @Override
     public MerchantDTO toDTO(Merchant entity) {
         if (entity == null) return null;
-        Map<Long, BigDecimal> ratingMap = entity.getId_wsh() == null
-                ? Map.of() : aggregateRatings(Set.of(entity.getId_wsh()));
-        return toDTO(entity, ratingMap, openMerchantIds(List.of(entity)));
+        MerchantDTO dto = toDTO(entity, openMerchantIds(List.of(entity)));
+        dto.setRating_wsh(merchantRatings().get(entity.getId_wsh()));
+        return dto;
     }
 
     @Override
@@ -245,14 +255,27 @@ public class MerchantServiceImpl implements MerchantService {
         if (entities == null || entities.isEmpty()) {
             return List.of();
         }
-        Set<Long> ids = entities.stream().map(Merchant::getId_wsh)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, BigDecimal> ratingMap = aggregateRatings(ids);
         Set<Long> openIds = openMerchantIds(entities);
-        return entities.stream().map(e -> toDTO(e, ratingMap, openIds)).toList();
+        Map<Long, Double> ratings = merchantRatings();
+        return entities.stream().map(e -> {
+            MerchantDTO dto = toDTO(e, openIds);
+            dto.setRating_wsh(ratings.get(e.getId_wsh()));
+            return dto;
+        }).toList();
     }
 
-    private MerchantDTO toDTO(Merchant entity, Map<Long, BigDecimal> ratingMap, Set<Long> openIds) {
+    /**
+     * 商家评分 = 旗下所有服务评价的平均分；没有评价的商家不出现在 Map 中（DTO 为 null）。
+     */
+    private Map<Long, Double> merchantRatings() {
+        Map<Long, Double> map = new HashMap<>();
+        for (Map<String, Object> row : merchantMapper.selectMerchantRatings()) {
+            map.put(((Number) row.get("merchantId")).longValue(), ((Number) row.get("rating")).doubleValue());
+        }
+        return map;
+    }
+
+    private MerchantDTO toDTO(Merchant entity, Set<Long> openIds) {
         if (entity == null) return null;
         MerchantDTO dto = new MerchantDTO();
         dto.setId_wsh(entity.getId_wsh());
@@ -264,33 +287,17 @@ public class MerchantServiceImpl implements MerchantService {
         dto.setLongitude_wsh(entity.getLongitude_wsh());
         dto.setDescription_wsh(entity.getDescription_wsh());
         dto.setBusiness_license_wsh(entity.getBusiness_license_wsh());
-        BigDecimal aggregated = ratingMap.get(entity.getId_wsh());
-        dto.setRating_wsh(aggregated != null ? aggregated : entity.getRating_wsh());
         dto.setStatus_wsh(entity.getStatus_wsh());
         dto.setStore_mode_wsh(entity.getStore_mode_wsh());
         dto.setStore_status_wsh(openIds.contains(entity.getId_wsh()) ? MerchantStoreConstants.STATUS_OPEN : MerchantStoreConstants.STATUS_CLOSED);
         dto.setFuture_booking_enabled_wsh(entity.getFuture_booking_enabled_wsh() == null ? 1 : entity.getFuture_booking_enabled_wsh());
+        dto.setAttendance_required_wsh(entity.getAttendance_required_wsh() == null ? 1 : entity.getAttendance_required_wsh());
+        dto.setDefault_max_pets_wsh(entity.defaultMaxPets());
         fillOwnerInfo(dto, entity);
         dto.setQualifications_wsh(qualificationService.listByOwner(
                 QualificationService.OWNER_TYPE_MERCHANT, entity.getId_wsh(), true));
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
-    }
-
-    /** 批量聚合旗下服务评价作为商家评分，避免逐条查询 */
-    private Map<Long, BigDecimal> aggregateRatings(Set<Long> merchantIds) {
-        if (merchantIds == null || merchantIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, BigDecimal> ratings = new HashMap<>();
-        for (Map<String, Object> row : ratingMapper.aggregateMerchantByServices(merchantIds)) {
-            Object targetId = row.get("targetId");
-            Object avgScore = row.get("avgScore");
-            if (targetId == null || avgScore == null) continue;
-            ratings.put(((Number) targetId).longValue(),
-                    BigDecimal.valueOf(((Number) avgScore).doubleValue()).setScale(2, RoundingMode.HALF_UP));
-        }
-        return ratings;
     }
 
     /**
@@ -349,6 +356,8 @@ public class MerchantServiceImpl implements MerchantService {
             roleGrantService.grantRoleToUser(merchant.getUser_id_wsh(), "MERCHANT");
         }
         if (merchant != null) refreshStoreStates(List.of(merchant));
+        reviewResultNotifier.notifyResult(merchant.getUser_id_wsh(), merchant.getId_wsh(),
+                "商家入驻申请", true, null);
     }
 
     /**
@@ -370,6 +379,8 @@ public class MerchantServiceImpl implements MerchantService {
         merchant.setStore_status_wsh(MerchantStoreConstants.STATUS_CLOSED);
         merchantMapper.updateById(merchant);
         keeperService.syncMerchantStoreStatus(merchant.getId_wsh(), false);
+        reviewResultNotifier.notifyResult(merchant.getUser_id_wsh(), merchant.getId_wsh(),
+                "商家入驻申请", false, null);
     }
 
     /**

@@ -56,6 +56,24 @@ public class ProductImageValidator {
      * @return 检测结果（扩展名、MIME、解码尺寸）
      */
     public DetectedImage validate(MultipartFile file) {
+        return validate(file, true);
+    }
+
+    /**
+     * 校验并识别一张资质图片。
+     * <p>
+     * 浏览器或系统可能按错误的后缀声明图片 MIME（例如实际是 PNG 却声明为 image/jpeg），
+     * 因此资质图片不比较客户端声明，只以文件真实内容识别格式；存储用的扩展名与 MIME
+     * 仍由检测结果派生，保证后续审核与公开展示正常。
+     *
+     * @param file 待校验的上传文件
+     * @return 检测结果（扩展名、MIME、解码尺寸）
+     */
+    public DetectedImage validateForQualification(MultipartFile file) {
+        return validate(file, false);
+    }
+
+    private DetectedImage validate(MultipartFile file, boolean requireDeclaredMimeMatch) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(400, BookingErrorCode.IMAGE_FORMAT_UNSUPPORTED, "上传文件不能为空");
         }
@@ -76,7 +94,9 @@ public class ProductImageValidator {
             throw new BusinessException(400, BookingErrorCode.IMAGE_FORMAT_UNSUPPORTED,
                     "仅支持 PNG/JPEG/GIF/BMP 光栅图片");
         }
-        assertDeclaredMimeMatches(file.getContentType(), detected);
+        if (requireDeclaredMimeMatch) {
+            assertDeclaredMimeMatches(file.getContentType(), detected);
+        }
 
         BufferedImage image;
         try {
@@ -115,7 +135,7 @@ public class ProductImageValidator {
         if (!declared.toLowerCase().startsWith("image/")
                 || !detectedMime(detected).equalsIgnoreCase(declared)) {
             throw new BusinessException(400, BookingErrorCode.IMAGE_FORMAT_UNSUPPORTED,
-                    "声明的MIME与检测内容不一致(拒绝spoofed MIME)");
+                    "声明的 MIME 类型与文件内容不一致（已拒绝伪造的 MIME 类型）");
         }
     }
 
@@ -198,7 +218,7 @@ public class ProductImageValidator {
                 || lower.contains("<?php") || lower.contains("javascript:") || lower.contains("<iframe")
                 || lower.contains("<svg")) {
             throw new BusinessException(400, BookingErrorCode.IMAGE_CONTENT_SUSPICIOUS,
-                    "图片内容携带HTML/脚本标记(拒绝polyglot)");
+                    "图片内容携带 HTML/脚本标记（已拒绝多格式伪装文件）");
         }
     }
 

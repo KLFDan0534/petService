@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -235,17 +234,6 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 业务作用：返回未脱敏的用户实体，供服务端内部业务（AI Agent 下单、定位回退）使用。
-     * 调用场景：AgentServiceImpl 需要真实手机号与经纬度，不能用 getUserInfo 的脱敏 VO。
-     * 业务规则：仅供服务端内部调用，不得直接作为接口返回值。
-     * 异常情况：无（用户不存在返回 null）
-     */
-    @Override
-    public User getById(Long userId) {
-        return userId == null ? null : userMapper.selectById(userId);
-    }
-
-    /**
      * 业务作用：部分字段更新用户个人资料，仅修改VO中非空的字段
      * 业务规则：仅更新VO中非空/非null字段；修改手机号需normalize并校验唯一性(排除当前用户)；昵称会做HTML转义(在register中)
      * 异常情况：用户不存在 → BusinessException；手机号被其他用户占用 → BusinessException
@@ -280,9 +268,6 @@ public class UserServiceImpl implements UserService {
         if (StringUtils.hasText(vo.getReal_name_wsh())) user.setReal_name_wsh(vo.getReal_name_wsh());
         if (StringUtils.hasText(vo.getId_card_no_wsh())) user.setId_card_no_wsh(vo.getId_card_no_wsh());
         if (vo.getReal_name_status_wsh() != null) user.setReal_name_status_wsh(vo.getReal_name_status_wsh());
-        if (StringUtils.hasText(vo.getAddress_wsh())) user.setAddress_wsh(vo.getAddress_wsh());
-        if (vo.getLatitude_wsh() != null) user.setLatitude_wsh(vo.getLatitude_wsh());
-        if (vo.getLongitude_wsh() != null) user.setLongitude_wsh(vo.getLongitude_wsh());
         if (vo.getStatus_wsh() != null) user.setStatus_wsh(vo.getStatus_wsh());
         userMapper.updateById(user);
         return toUserVO(user);
@@ -335,20 +320,6 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 业务作用：查询全部用户列表，每用户附带角色编码，最多1000条
-     * 业务规则：按创建时间倒序排列，最多1000条
-     * 注意事项：N+1查询问题(每用户查一次角色)，数据量大时性能差，建议用listPage
-     */
-    @Override
-    public List<UserVO> listAll() {
-        List<User> users = userMapper.selectList(
-                new LambdaQueryWrapper<User>().orderByDesc(User::getCreated_at_wsh).last("LIMIT 1000"));
-        return users.stream()
-                .map(u -> u.toVO(roleMapper.selectRoleCodesByUserId(u.getId_wsh())))
-                .collect(Collectors.toList());
-    }
-
-    /**
      * 业务作用：支持多字段模糊匹配的分页用户查询
      * 业务规则：keyword为空查全部；keyword非空对4个字段做OR like匹配；按创建时间倒序
      * 注意事项：N+1角色查询问题；like %keyword%无法利用索引
@@ -367,24 +338,23 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * 业务作用：委托RoleMapper查询用户的所有角色编码
-     * 业务规则：仅查询未逻辑删除的角色关联；SQL JOIN role_wsh + user_role_wsh
-     * 注意事项：直接委托mapper层查询，不做额外业务处理
-     */
-    @Override
-    public List<String> getUserRoles(Long userId) {
-        return roleMapper.selectRoleCodesByUserId(userId);
-    }
-
-    /**
-     * 业务作用：通过邮箱重置密码，生成8位随机临时密码并加密更新
-     * 业务规则：邮箱不存在则抛错；密码由大小写字母+数字组成；使用BCrypt加密存储
-     * 异常情况：邮箱未找到关联用户 → BusinessException
+     * 业务作用：通过邮箱或手机号重置密码，生成8位随机临时密码并加密更新
+     * 业务规则：先按邮箱查用户，查不到再按手机号查；都不存在则抛错；密码由大小写字母+数字组成；使用BCrypt加密存储
+     * 异常情况：邮箱/手机号未找到关联用户 → BusinessException
      * 注意事项：当前实现直接返回明文密码到接口响应中，仅用于开发；生产环境应通过邮件发送
      */
     @Override
-    public String forgotPassword(String email) {
-        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getEmail_wsh, email));
+    public String forgotPassword(String account) {
+        String key = account == null ? "" : account.trim();
+        // 先按邮箱精确匹配，未命中再按手机号匹配；手机号在库中不唯一，用 LIMIT 1 避免多结果异常
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getEmail_wsh, key)
+                .last("LIMIT 1"));
+        if (user == null) {
+            user = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                    .eq(User::getPhone_wsh, key)
+                    .last("LIMIT 1"));
+        }
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
@@ -650,9 +620,6 @@ public class UserServiceImpl implements UserService {
         vo.setReal_name_wsh(user.getReal_name_wsh());
         vo.setId_card_no_wsh(user.getId_card_no_wsh());
         vo.setReal_name_status_wsh(user.getReal_name_status_wsh());
-        vo.setAddress_wsh(user.getAddress_wsh());
-        vo.setLatitude_wsh(user.getLatitude_wsh());
-        vo.setLongitude_wsh(user.getLongitude_wsh());
         vo.setStatus_wsh(user.getStatus_wsh());
         vo.setCreated_at_wsh(user.getCreated_at_wsh());
         vo.setRoles_wsh(roleMapper.selectRoleCodesByUserId(user.getId_wsh()));

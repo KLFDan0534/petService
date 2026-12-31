@@ -51,6 +51,12 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
     private int attendanceRadiusMeters;
 
     /**
+     * 调试开关：true 时跳过打卡距离校验（无条件打卡），距离记为 0。
+     */
+    @Value("${order.handover.allow-debug-skip:false}")
+    private boolean allowDebugSkipDistance;
+
+    /**
      * {@inheritDoc}
      * <p>
      * <b>事务边界：</b>签到记录插入在事务中。
@@ -223,6 +229,13 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
      */
     @Override
     public void requireKeeperOnDuty(Long keeperId, Long merchantId) {
+        // 商家关闭「打卡后才能接单」时不校验打卡
+        if (merchantId != null) {
+            Merchant merchant = merchantMapper.selectById(merchantId);
+            if (merchant != null && Integer.valueOf(0).equals(merchant.getAttendance_required_wsh())) {
+                return;
+            }
+        }
         if (!hasActiveShift(keeperId, merchantId)) {
             throw new BusinessException(403, "看护者未上班打卡，不能进行当前操作");
         }
@@ -302,10 +315,13 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
      * @return 活跃的签到记录，不存在时返回 null
      */
     private KeeperAttendance findActiveShift(Long keeperId) {
+        LocalDateTime start = LocalDate.now().atStartOfDay();
         return attendanceMapper.selectOne(
                 new LambdaQueryWrapper<KeeperAttendance>()
                         .eq(KeeperAttendance::getKeeper_id_wsh, keeperId)
                         .isNull(KeeperAttendance::getCheck_out_at_wsh)
+                        .ge(KeeperAttendance::getCheck_in_at_wsh, start)
+                        .lt(KeeperAttendance::getCheck_in_at_wsh, start.plusDays(1))
                         .orderByDesc(KeeperAttendance::getCheck_in_at_wsh)
                         .last("LIMIT 1"));
     }
@@ -327,6 +343,10 @@ public class KeeperAttendanceServiceImpl implements KeeperAttendanceService {
      * @throws BusinessException 如果定位为空、坐标无效或超出打卡范围
      */
     private BigDecimal validateLocation(AttendanceCheckRequestDTO request, Merchant merchant) {
+        // 调试开关打开：不校验距离，无条件打卡
+        if (allowDebugSkipDistance) {
+            return BigDecimal.ZERO;
+        }
         if (request == null) {
             throw new BusinessException(400, "定位信息不能为空");
         }

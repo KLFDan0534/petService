@@ -6,15 +6,12 @@ import com.pet.finance.dto.WalletDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 
 import com.pet.finance.entity.Wallet;
 import com.pet.finance.mapper.WalletMapper;
 import com.pet.finance.service.WalletService;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 @Service
 @Slf4j
@@ -44,21 +41,6 @@ public class WalletServiceImpl implements WalletService {
     }
 
     /**
-     * 按 ID 查询钱包（实现）
-     *
-     * 业务作用：根据钱包 ID 查询钱包。
-     * 业务规则：不存在则抛异常。
-     * 异常情况：不存在时抛出 BusinessException("钱包不存在")。
-     */
-    @Override
-    public Wallet getById(Long id) {
-        log.info("调用 getById()");
-        Wallet w = walletMapper.selectById(id);
-        if (w == null) throw new BusinessException("钱包不存在");
-        return w;
-    }
-
-    /**
      * 钱包转 DTO（实现）
      *
      * 业务作用：将钱包实体转换为 DTO，仅暴露 ID、用户 ID、余额、冻结金额、创建时间。
@@ -74,21 +56,6 @@ public class WalletServiceImpl implements WalletService {
         dto.setFrozen_amount_wsh(entity.getFrozen_amount_wsh());
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
-    }
-
-    /**
-     * 获取所有钱包（实现）
-     *
-     * 业务作用：获取所有钱包列表（按创建时间倒序，最多 1000 条）。
-     * 业务规则：最多返回 1000 条。
-     */
-    @Override
-    public List<Wallet> listAll() {
-        log.info("调用 listAll()");
-        return walletMapper.selectList(
-                new LambdaQueryWrapper<Wallet>()
-                        .orderByDesc(Wallet::getCreated_at_wsh)
-                        .last("LIMIT 1000"));
     }
 
     /**

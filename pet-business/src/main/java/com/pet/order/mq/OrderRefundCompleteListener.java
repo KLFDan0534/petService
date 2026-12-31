@@ -134,12 +134,20 @@ public class OrderRefundCompleteListener {
         }
 
         try {
-            // 发送消息通知用户 通知退款成功
+            // 退款成功后通过 MQ 异步通知用户：金额、订单号与退款原因一次说清
             Notification notification = new Notification();
             notification.setUser_id_wsh(userId);
             notification.setTitle_wsh("退款完成通知");
-            notification.setContent_wsh("您的退款「" + (refund.getReason_wsh() != null ? refund.getReason_wsh() : (refund.getOrder_no_wsh() != null ? refund.getOrder_no_wsh() : "")) + "」已完成，请登录网站查看详细信息。");
-            notification.setType_wsh("order"); // order/payment/ticket/system/order_fulfillment
+            String amountText = refund.getAmount_wsh() != null
+                    ? refund.getAmount_wsh().toPlainString()
+                    : "0.00";
+            String orderNoText = refund.getOrder_no_wsh() != null ? refund.getOrder_no_wsh() : "";
+            String reasonText = refund.getReason_wsh() != null && !refund.getReason_wsh().isBlank()
+                    ? "退款原因：" + refund.getReason_wsh() + "。"
+                    : "";
+            notification.setContent_wsh("订单 " + orderNoText + " 的退款 ¥" + amountText
+                    + " 已退回您的账户余额。" + reasonText + "请登录平台查看详细信息。");
+            notification.setType_wsh("refund_result");
             notification.setRelated_id_wsh(refundId);
             notification.setIs_read_wsh(0);
             notification.setCreated_at_wsh(java.time.LocalDateTime.now());

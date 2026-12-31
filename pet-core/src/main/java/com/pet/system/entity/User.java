@@ -149,33 +149,6 @@ public class User {
     private String payment_password_wsh;
 
     /**
-     * 联系地址。
-     * 约束类型：FREE（DB varchar(255)，无 CHECK，超长报 1406）。
-     * 数据来源：用户资料编辑时提交；客户端可修改。
-     */
-    @TableField(value = "address_wsh")
-    @Schema(description = "地址")
-    private String address_wsh;
-
-    /**
-     * 纬度。
-     * 约束类型：SOFT（DB decimal(10,6)，可空，无 CHECK）。
-     * 数据来源：用户授权定位或资料编辑时写入；客户端可提交，但服务端应校验范围。
-     */
-    @TableField(value = "latitude_wsh")
-    @Schema(description = "纬度")
-    private java.math.BigDecimal latitude_wsh;
-
-    /**
-     * 经度。
-     * 约束类型：SOFT（DB decimal(10,6)，可空，无 CHECK）。
-     * 数据来源：用户授权定位或资料编辑时写入；客户端可提交，但服务端应校验范围。
-     */
-    @TableField(value = "longitude_wsh")
-    @Schema(description = "经度")
-    private java.math.BigDecimal longitude_wsh;
-
-    /**
      * 账号状态：0=禁用（StatusCode.USER_BANNED）、1=启用（StatusCode.USER_ACTIVE）。
      * 约束类型：SOFT（DB tinyint，默认 1，无 CHECK）——DTO 仅 {@code @NotNull}，
      * {@code PUT /api/users/{id}/status} 写入无值域白名单（P1，仅管理员可达，不构成提权），

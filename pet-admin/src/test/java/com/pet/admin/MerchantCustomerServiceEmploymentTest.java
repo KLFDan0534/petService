@@ -12,6 +12,7 @@ import com.pet.customer.entity.MerchantCustomerService;
 import com.pet.customer.mapper.MerchantCustomerServiceMapper;
 import com.pet.customer.service.MerchantCustomerServiceService;
 import com.pet.customer.service.impl.MerchantCustomerServiceServiceImpl;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.service.RoleGrantService;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ class MerchantCustomerServiceEmploymentTest {
     @Mock private MerchantMapper merchantMapper;
     @Mock private UserMapper userMapper;
     @Mock private RoleGrantService roleGrantService;
+    @Mock private ReviewResultNotifier reviewResultNotifier;
 
     @Test
     void userCanApplyToApprovedMerchantCustomerService() {
@@ -128,6 +130,21 @@ class MerchantCustomerServiceEmploymentTest {
     }
 
     @Test
+    void merchantCannotApproveOwnPendingApplication() {
+        MerchantCustomerService application = pendingApplication();
+        application.setUser_id_wsh(MERCHANT_USER_ID);
+        when(merchantMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(merchant(MERCHANT_ID));
+        when(mapper.selectById(APPLICATION_ID)).thenReturn(application);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service().approve(APPLICATION_ID, MERCHANT_USER_ID, null));
+
+        assertEquals(403, error.getCode());
+        verify(mapper, never()).updateById(any(MerchantCustomerService.class));
+        verify(roleGrantService, never()).grantRoleToUser(MERCHANT_USER_ID, "CUSTOMER_SERVICE");
+    }
+
+    @Test
     void merchantApproveApplicationGrantsCustomerServiceRole() {
         MerchantCustomerService application = pendingApplication();
         MerchantCustomerServiceReviewRequestDTO request = new MerchantCustomerServiceReviewRequestDTO();
@@ -145,6 +162,37 @@ class MerchantCustomerServiceEmploymentTest {
         assertEquals(MerchantCustomerServiceService.STATUS_APPROVED, result.getStatus_wsh());
         verify(mapper).updateById(application);
         verify(roleGrantService).grantRoleToUser(CUSTOMER_SERVICE_USER_ID, "CUSTOMER_SERVICE");
+        verify(reviewResultNotifier).notifyResult(CUSTOMER_SERVICE_USER_ID, APPLICATION_ID,
+                "客服申请", true, null);
+    }
+
+    @Test
+    void merchantRejectApplicationNotifiesApplicantWithReason() {
+        MerchantCustomerService application = pendingApplication();
+        MerchantCustomerServiceReviewRequestDTO request = new MerchantCustomerServiceReviewRequestDTO();
+        request.setReview_note_wsh("暂不需要人手");
+
+        when(merchantMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(merchant(MERCHANT_ID));
+        when(mapper.selectById(APPLICATION_ID)).thenReturn(application);
+
+        service().reject(APPLICATION_ID, MERCHANT_USER_ID, request);
+
+        assertEquals(MerchantCustomerServiceService.STATUS_REJECTED, application.getStatus_wsh());
+        verify(reviewResultNotifier).notifyResult(CUSTOMER_SERVICE_USER_ID, APPLICATION_ID,
+                "客服申请", false, "暂不需要人手");
+    }
+
+    @Test
+    void autoRejectStalePendingNotifiesApplicants() {
+        MerchantCustomerService stale = pendingApplication();
+        when(mapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(stale));
+        when(mapper.update(any(MerchantCustomerService.class), any(LambdaQueryWrapper.class))).thenReturn(1);
+
+        int updated = service().autoRejectStalePending(7);
+
+        assertEquals(1, updated);
+        verify(reviewResultNotifier).notifyResult(CUSTOMER_SERVICE_USER_ID, APPLICATION_ID,
+                "客服申请", false, "商家超过 7 天未处理，系统自动拒绝");
     }
 
     @Test
@@ -275,7 +323,7 @@ class MerchantCustomerServiceEmploymentTest {
     }
 
     private MerchantCustomerServiceServiceImpl service() {
-        return new MerchantCustomerServiceServiceImpl(mapper, merchantMapper, userMapper, roleGrantService);
+        return new MerchantCustomerServiceServiceImpl(mapper, merchantMapper, userMapper, roleGrantService, reviewResultNotifier);
     }
 
     private MerchantCustomerService approvedApplication() {

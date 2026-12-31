@@ -50,16 +50,6 @@ public interface TransactionService {
      * @return 分页结果
      */
     PageResult<TransactionDTO> pageAllByType(String type, Integer page, Integer size);
-    /**
-     * 新增交易记录
-     *
-     * 业务作用：新增一条交易记录，记录钱包余额变化前后的快照。
-     * 业务规则：辅助完成资金审计链。
-     * 注意事项：通常由 AccountingService 调用，不直接使用。
-     *
-     * @param tx 交易记录实体
-     */
-    void add(Transaction tx);
 
     /**
      * 交易记录转 DTO

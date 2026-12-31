@@ -37,7 +37,7 @@ public class SecurityConfig {
      * 配置安全过滤器链
      *
      * 业务作用：定义Spring Security的过滤器链，配置URL权限规则、禁用CSRF/CORS、设置无状态会话、注册JWT过滤器
-     * 业务规则：登录/注册/api/auth/**完全公开；GET查询接口对商家/服务/评价/分类等公开；文件服务公开；非API路径放行；其余需认证
+     * 业务规则：登录/注册/api/auth/**完全公开；GET查询接口对商家/服务/分类等公开；文件服务公开；非API路径放行；其余需认证
      * 异常情况：配置错误时抛出Exception，由Spring框架处理
      * 注意事项：JwtAuthenticationFilter在UsernamePasswordAuthenticationFilter之前执行，确保JWT优先认证
      */
@@ -54,7 +54,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/api-docs/**", "/v3/api-docs/**").permitAll()
                 // 公开浏览类 GET 接口免登录
-                .requestMatchers(HttpMethod.GET, "/api/merchants/**", "/api/keepers/**", "/api/services/**", "/api/ratings/**", "/api/categories/**", "/api/service-categories/**", "/api/notices/active", "/api/geo/config", "/api/order-events/stream", "/api/chat-events/stream", "/api/notification-events/stream", "/api/voice/ws").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/merchants/**", "/api/keepers/**", "/api/services/**", "/api/categories/**", "/api/service-categories/**", "/api/notices/active", "/api/geo/config", "/api/order-events/stream", "/api/chat-events/stream", "/api/notification-events/stream", "/api/voice/ws").permitAll()
                 .requestMatchers("/api/files/**").permitAll()
                 // 非 /api 前缀视为前端页面直接放行
                 .requestMatchers(new NonApiRequestMatcher()).permitAll()

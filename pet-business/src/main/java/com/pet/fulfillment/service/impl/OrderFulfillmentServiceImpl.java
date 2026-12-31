@@ -6,6 +6,7 @@ import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
 import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.common.AfterCommit;
 import com.pet.common.BookingUnit;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -13,6 +14,7 @@ import com.pet.customer.dto.ChatMessageDTO;
 import com.pet.customer.entity.ChatMessage;
 import com.pet.customer.service.ChatEventBroadcaster;
 import com.pet.customer.service.ChatService;
+import com.pet.customer.service.MerchantCustomerServiceService;
 import com.pet.pet.dto.CareRecordRequestDTO;
 import com.pet.fulfillment.dto.DailyStatusDTO;
 import com.pet.fulfillment.dto.SendOrderMessageRequestDTO;
@@ -23,6 +25,7 @@ import com.pet.operation.entity.Notification;
 import com.pet.operation.service.FileRecordService;
 import com.pet.operation.service.NotificationService;
 import com.pet.operation.service.impl.MinIoService;
+import com.pet.mq.MessageSender;
 import com.pet.order.dto.OrderDTO;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
@@ -38,6 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -67,6 +71,8 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     private final FileRecordService fileRecordService;
     private final NotificationService notificationService;
     private final KeeperAttendanceService keeperAttendanceService;
+    private final MessageSender messageSender;
+    private final MerchantCustomerServiceService support;
 
     /**
      * 获取订单履行概览，聚合订单信息、用户角色、护理时间线和每日上传状态。
@@ -188,6 +194,8 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
      * night 的 end_date 是离店日（D+N），当天仍有交接，原样即最后服务日。
      * <p>
      * 提前接走已完成时，不要求上传未来日期的记录：最后一天收敛到接走确认日。
+     * 超期未接走（订单仍为 received/in_progress 且未确认接走）时，最后一天放宽到今天，
+     * 保证滞留期间仍能上传照护动态。
      */
     private LocalDate lastServiceDay(PetOrder order) {
         LocalDate end = order.getEnd_date_wsh();
@@ -203,8 +211,65 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
             if (last.isAfter(confirmedDate)) {
                 last = confirmedDate;
             }
+        } else if (stillServing(order)) {
+            // 超期未接走：订单仍在服务中，今天（及之前的超期日）仍需可记录照护动态
+            LocalDate today = LocalDate.now();
+            if (today.isAfter(last)) {
+                last = today;
+            }
         }
         return last;
+    }
+
+    /** 订单是否仍处于可记录照护动态的服务阶段（已接收宠物或服务中）。 */
+    private boolean stillServing(PetOrder order) {
+        String status = order.getStatus_wsh();
+        return OrderStatus.RECEIVED.equals(status) || OrderStatus.IN_PROGRESS.equals(status);
+    }
+
+    /**
+     * 服务期的第一天（含）。
+     * <p>
+     * 取订单开始日、实际接收宠物日（received_at）与实际开始服务日（started_at）中最早的一天：
+     * 系统允许看护者提前接收宠物并提前开始服务（startService 不校验日期），
+     * 提前接手期间记录的照护动态不能因为早于订单开始日而被拒绝。三者皆空时返回 null。
+     */
+    private LocalDate firstServiceDay(PetOrder order) {
+        LocalDate first = order.getStart_date_wsh();
+        LocalDateTime receivedAt = order.getReceived_at_wsh();
+        if (receivedAt != null) {
+            first = earlier(first, receivedAt.toLocalDate());
+        }
+        LocalDateTime startedAt = order.getStarted_at_wsh();
+        if (startedAt != null) {
+            first = earlier(first, startedAt.toLocalDate());
+        }
+        return first;
+    }
+
+    /** 取两个日期中较早的一个，null 视为无约束。 */
+    private static LocalDate earlier(LocalDate a, LocalDate b) {
+        if (a == null) {
+            return b;
+        }
+        return b.isBefore(a) ? b : a;
+    }
+
+    /**
+     * 校验照护记录日期落在服务期内。
+     * <p>窗口为 [firstServiceDay, lastServiceDay]；任一边界缺失时不做限制。
+     * 越界抛 BusinessException(400)，文案带上可记录的日期区间便于前端直接展示。
+     */
+    private void assertRecordDateWithinService(OrderAccess access, LocalDate happenedDate) {
+        LocalDate firstDay = firstServiceDay(access.order());
+        LocalDate lastDay = lastServiceDay(access.order());
+        if (firstDay == null || lastDay == null) {
+            return;
+        }
+        if (happenedDate.isBefore(firstDay) || happenedDate.isAfter(lastDay)) {
+            throw new BusinessException(400,
+                    String.format("照护记录时间需在服务期内（%s 至 %s）", firstDay, lastDay));
+        }
     }
 
     /**
@@ -224,12 +289,12 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     public CareRecord createTimelineRecord(Long userId, boolean admin, Long orderId, CareRecordRequestDTO request) {
         OrderAccess access = requireWritableCareAccess(userId, admin, orderId);
         if (request == null) {
-            throw new BusinessException(400, "care record cannot be empty");
+            throw new BusinessException(400, "照护记录不能为空");
         }
         CareRecord record = buildCareRecord(access, request.getType_wsh(), request.getContent_wsh(),
                 request.getImages_wsh(), request.getRecord_time_wsh());
         careRecordMapper.insert(record);
-        notifyOwner(access, "照护动态更新", buildCareNotificationContent(record));
+        notifyOwnerViaMq(record);
         return record;
     }
 
@@ -256,10 +321,13 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         OrderAccess access = requireWritableCareAccess(userId, admin, orderId);
         if (isBlank(content)) throw new BusinessException(400, "请填写照护说明");
         LocalDateTime happenedAt = parseDateTime(recordTime);
+        // 先校验记录日期再上传文件：日期不合法时不往 MinIO 写孤儿图片
+        assertRecordDateWithinService(access, (happenedAt != null ? happenedAt : LocalDateTime.now()).toLocalDate());
         List<String> urls = uploadFiles(userId, orderId, "care-records", files);
+        if (urls.isEmpty()) throw new BusinessException(400, "请至少上传一张照片");
         CareRecord record = buildCareRecord(access, type, content, String.join(",", urls), happenedAt);
         careRecordMapper.insert(record);
-        notifyOwner(access, "照护动态更新", buildCareNotificationContent(record));
+        notifyOwnerViaMq(record);
         return record;
     }
 
@@ -278,9 +346,8 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Override
     public List<ChatMessageDTO> listConversation(Long userId, boolean admin, Long orderId, Long otherUserId,
                                                  Long beforeId, Integer size) {
-        OrderAccess access = requireAccess(userId, admin, orderId);
-        Long resolvedOtherUserId = resolveOtherUserId(access, userId, otherUserId);
-        return chatService.getConversation(resolveChatActorUserId(access, userId), resolvedOtherUserId, orderId, beforeId, size);
+        var pair = resolveConversation(userId, admin, orderId, otherUserId);
+        return chatService.getConversation(pair.actor(), pair.other(), orderId, beforeId, size);
     }
 
     /**
@@ -294,16 +361,14 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Transactional
     @Override
     public ChatMessageDTO sendMessage(Long userId, boolean admin, Long orderId, SendOrderMessageRequestDTO request) {
-        OrderAccess access = requireAccess(userId, admin, orderId);
         if (request == null) {
-            throw new BusinessException(400, "message cannot be empty");
+            throw new BusinessException(400, "消息不能为空");
         }
-        Long fromUserId = resolveChatActorUserId(access, userId);
-        Long toUserId = resolveOtherUserId(access, fromUserId, request.getTo_user_id_wsh());
-        ChatMessage message = buildMessage(fromUserId, toUserId, orderId, request.getContent_wsh(),
+        var pair = resolveConversation(userId, admin, orderId, request.getTo_user_id_wsh());
+        ChatMessage message = buildMessage(pair.actor(), pair.other(), orderId, request.getContent_wsh(),
                 request.getType_wsh(), request.getFile_url_wsh());
         ChatMessageDTO saved = chatService.sendMessage(message);
-        notifyUser(toUserId, "New order message", defaultText(request.getContent_wsh(), "Attachment received"), orderId);
+        notifyUser(pair.other(), pair.actor(), "新订单消息", defaultText(request.getContent_wsh(), "收到附件"), orderId);
         chatEventBroadcaster.broadcastMessage(saved);
         return saved;
     }
@@ -336,15 +401,13 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Override
     public ChatMessageDTO sendMessageWithFile(Long userId, boolean admin, Long orderId,
                                               Long toUserId, String content, String type, MultipartFile file) {
-        OrderAccess access = requireAccess(userId, admin, orderId);
-        Long fromUserId = resolveChatActorUserId(access, userId);
-        Long resolvedToUserId = resolveOtherUserId(access, fromUserId, toUserId);
-        List<String> urls = uploadFiles(fromUserId, orderId, "order-chat", file == null ? List.of() : List.of(file));
+        var pair = resolveConversation(userId, admin, orderId, toUserId);
+        List<String> urls = uploadFiles(pair.actor(), orderId, "order-chat", file == null ? List.of() : List.of(file));
         String fileUrl = urls.isEmpty() ? null : urls.get(0);
-        ChatMessage message = buildMessage(fromUserId, resolvedToUserId, orderId, content,
+        ChatMessage message = buildMessage(pair.actor(), pair.other(), orderId, content,
                 defaultText(type, "image"), fileUrl);
         ChatMessageDTO saved = chatService.sendMessage(message);
-        notifyUser(resolvedToUserId, "New order message", defaultText(content, "Photo received"), orderId);
+        notifyUser(pair.other(), pair.actor(), "新订单消息", defaultText(content, "收到照片"), orderId);
         chatEventBroadcaster.broadcastMessage(saved);
         return saved;
     }
@@ -360,10 +423,8 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     @Transactional
     @Override
     public void markConversationAsRead(Long userId, boolean admin, Long orderId, Long otherUserId) {
-        OrderAccess access = requireAccess(userId, admin, orderId);
-        Long currentUserId = resolveChatActorUserId(access, userId);
-        Long resolvedOtherUserId = resolveOtherUserId(access, currentUserId, otherUserId);
-        chatService.markConversationAsRead(currentUserId, resolvedOtherUserId, orderId);
+        var pair = resolveConversation(userId, admin, orderId, otherUserId);
+        chatService.markConversationAsRead(pair.actor(), pair.other(), orderId);
     }
 
 
@@ -415,15 +476,7 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
             throw new BusinessException(400, "请填写照护说明并上传至少一张照片");
         }
         LocalDateTime happenedAt = recordTime != null ? recordTime : LocalDateTime.now();
-        LocalDate start = access.order().getStart_date_wsh();
-        LocalDate lastDay = lastServiceDay(access.order());
-        if (start != null && lastDay != null) {
-            LocalDate happenedDate = happenedAt.toLocalDate();
-            // 记录日期须在服务期内，含最后服务日
-            if (happenedDate.isBefore(start) || happenedDate.isAfter(lastDay)) {
-                throw new BusinessException(400, "care record date must be within the service period");
-            }
-        }
+        assertRecordDateWithinService(access, happenedAt.toLocalDate());
 
         CareRecord record = new CareRecord();
         record.setOrder_id_wsh(access.order().getId_wsh());
@@ -447,16 +500,16 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     private ChatMessage buildMessage(Long fromUserId, Long toUserId, Long orderId,
                                      String content, String type, String fileUrl) {
         if (fromUserId == null) {
-            throw new BusinessException(400, "sender cannot be empty");
+            throw new BusinessException(400, "发送方不能为空");
         }
         if (toUserId == null) {
-            throw new BusinessException(400, "receiver cannot be empty");
+            throw new BusinessException(400, "接收方不能为空");
         }
         if (fromUserId.equals(toUserId)) {
-            throw new BusinessException(400, "cannot send message to self");
+            throw new BusinessException(400, "不能给自己发送消息");
         }
         if (isBlank(content) && isBlank(fileUrl)) {
-            throw new BusinessException(400, "message content or attachment cannot be empty");
+            throw new BusinessException(400, "消息内容或附件不能为空");
         }
         ChatMessage message = new ChatMessage();
         message.setFrom_user_id_wsh(fromUserId);
@@ -489,7 +542,7 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
             String contentType = file.getContentType();
             // 只接受 image 前缀的图片文件
             if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
-                throw new BusinessException(400, "uploaded file must be an image");
+                throw new BusinessException(400, "上传的文件必须是图片");
             }
             String objectName = minIoService.uploadFile(file, objectDirectory);
             FileRecord record = new FileRecord();
@@ -519,7 +572,7 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
             throw new BusinessException(400, "仅已接单或服务中的订单可维护照护动态");
         }
         if (!access.admin() && !access.keeperUser() && !access.merchantUser()) {
-            throw new BusinessException(403, "only keeper, merchant or admin can upload care records");
+            throw new BusinessException(403, "仅看护者、商家或管理员可以上传照护记录");
         }
         // 非管理员还要求订单照看者当前在岗
         if (!access.admin()) {
@@ -543,23 +596,39 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     }
 
     private OrderAccess requireAccess(Long userId, boolean admin, Long orderId, boolean forUpdate) {
+        return loadAccess(userId, admin, orderId, forUpdate).requireReadable();
+    }
+
+    private OrderAccess loadAccess(Long userId, boolean admin, Long orderId, boolean forUpdate) {
         if (orderId == null) {
-            throw new BusinessException(400, "order id cannot be empty");
+            throw new BusinessException(400, "订单ID不能为空");
         }
         PetOrder order = forUpdate ? orderMapper.selectByIdForUpdate(orderId) : orderMapper.selectById(orderId);
         if (order == null) {
-            throw new BusinessException(404, "order not found");
+            throw new BusinessException(404, "订单不存在");
         }
         Keeper keeper = order.getKeeper_id_wsh() == null ? null : keeperMapper.selectById(order.getKeeper_id_wsh());
         Merchant merchant = order.getMerchant_id_wsh() == null ? null : merchantMapper.selectById(order.getMerchant_id_wsh());
         boolean owner = order.getOwner_id_wsh() != null && order.getOwner_id_wsh().equals(userId);
         boolean keeperUser = keeper != null && keeper.getUser_id_wsh() != null && keeper.getUser_id_wsh().equals(userId);
         boolean merchantUser = merchant != null && merchant.getUser_id_wsh() != null && merchant.getUser_id_wsh().equals(userId);
-        OrderAccess access = new OrderAccess(order, keeper, merchant, admin, owner, keeperUser, merchantUser);
-        if (!access.canRead()) {
-            throw new BusinessException(403, "no permission to access this order");
+        return new OrderAccess(order, keeper, merchant, admin, owner, keeperUser, merchantUser);
+    }
+
+    private record Conversation(Long actor, Long other) {}
+
+    private Conversation resolveConversation(Long userId, boolean admin, Long orderId, Long otherId) {
+        OrderAccess access = loadAccess(userId, admin, orderId, false);
+        // 客服只能与本单主人对话，不授予订单详情或履约权限。
+        if (otherId != null && (access.owner() || otherId.equals(access.order().getOwner_id_wsh()))) {
+            Long agentId = access.owner() ? otherId : userId;
+            if (agentId != null && !access.isParticipantUser(agentId)
+                    && support.getApprovedCsUserIds(access.order().getMerchant_id_wsh()).contains(agentId)) {
+                return new Conversation(userId, otherId);
+            }
         }
-        return access;
+        Long actor = resolveChatActorUserId(access.requireReadable(), userId);
+        return new Conversation(actor, resolveOtherUserId(access, actor, otherId));
     }
 
     /**
@@ -582,7 +651,7 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         if (ownerId != null) {
             return ownerId;
         }
-        throw new BusinessException(400, "cannot determine order chat sender");
+        throw new BusinessException(400, "无法确定订单聊天的发送方");
     }
 
     /**
@@ -596,10 +665,10 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
     private Long resolveOtherUserId(OrderAccess access, Long currentUserId, Long requestedUserId) {
         if (requestedUserId != null) {
             if (!access.isParticipantUser(requestedUserId)) {
-                throw new BusinessException(403, "receiver is not an order participant");
+                throw new BusinessException(403, "接收方不是该订单的参与方");
             }
             if (currentUserId != null && currentUserId.equals(requestedUserId)) {
-                throw new BusinessException(400, "cannot send message to self");
+                throw new BusinessException(400, "不能给自己发送消息");
             }
             return requestedUserId;
         }
@@ -619,22 +688,21 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         if (currentUserId != null && !currentUserId.equals(access.order().getOwner_id_wsh())) {
             return access.order().getOwner_id_wsh();
         }
-        throw new BusinessException(400, "cannot determine order chat receiver");
+        throw new BusinessException(400, "无法确定订单聊天的接收方");
     }
 
     /**
-     * 【通知宠物主】向订单所属宠物主推送站内通知
+     * 【照护动态通知宠物主（MQ）】
      *
-     * 业务作用：取订单 owner_id_wsh，非空时调用 notifyUser 生成一条订单履行类通知。
-     * 业务规则：订单无宠物主时静默跳过，不报错。
-     * 异常情况：无显式抛出；通知写入失败会向上传播并回滚事务。
-     * 注意事项：与 sendMessage 中的 notifyUser 不同，本方法通知对象固定为宠物主。
+     * 业务作用：照护动态写入事务提交后，投递 MQ 消息，由消费者异步创建站内通知并推送 SSE。
+     * 业务规则：仅在事务提交后发送，避免通知先于记录落库或事务回滚后误发。
      */
-    private void notifyOwner(OrderAccess access, String title, String content) {
-        Long ownerId = access.order().getOwner_id_wsh();
-        if (ownerId != null) {
-            notifyUser(ownerId, title, content, access.order().getId_wsh());
+    private void notifyOwnerViaMq(CareRecord record) {
+        Long recordId = record.getId_wsh();
+        if (recordId == null) {
+            return;
         }
+        AfterCommit.run(() -> messageSender.sendCareRecordNotification(recordId));
     }
 
     /**
@@ -645,12 +713,13 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
      * 异常情况：无显式抛出，通知写入异常向上传播。
      * 注意事项：本方法未捕获异常，通知失败会导致外层业务（如发送消息）整体回滚；TicketServiceImpl 中的同类方法则是 catch 后仅记日志，两处策略不一致。
      */
-    private void notifyUser(Long userId, String title, String content, Long orderId) {
+    private void notifyUser(Long userId, Long senderId, String title, String content, Long orderId) {
         if (userId == null) {
             return;
         }
         Notification notification = new Notification();
         notification.setUser_id_wsh(userId);
+        notification.setSender_id_wsh(senderId);
         notification.setTitle_wsh(title);
         notification.setContent_wsh(content);
         notification.setType_wsh("order_fulfillment");
@@ -658,34 +727,27 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
         notificationService.create(notification);
     }
 
-    /**
-     * 【拼接护理通知正文】生成形如 [类型] 内容的通知文案
-     *
-     * 业务作用：把护理记录类型与内容拼成通知正文，缺省时分别用 note 与 New care photo uploaded 兜底。
-     * 业务规则：type_wsh、content_wsh 为空时使用英文兜底文案。
-     * 注意事项：仅上传图片未填文字时，正文固定为 New care photo uploaded，无法体现图片数量。
-     */
-    private String buildCareNotificationContent(CareRecord record) {
-        return "[" + defaultText(record.getType_wsh(), "note") + "] "
-                + defaultText(record.getContent_wsh(), "New care photo uploaded");
-    }
 
     /**
      * 【解析时间字符串】兼容 ISO 与空格分隔两种格式
      *
      * 业务作用：把前端传入的时间字符串解析为 LocalDateTime。
      * 业务规则：含 T 时按 ISO-8601 解析，否则按 yyyy-MM-dd HH:mm:ss 解析。
-     * 异常情况：格式不匹配时抛 DateTimeParseException（运行时异常，未被包装为 BusinessException）。
-     * 注意事项：不支持仅日期（yyyy-MM-dd）格式；解析异常不会被转换为 400 业务错误。
+     * 异常情况：格式不匹配时抛 BusinessException(400)，文案提示期望格式。
+     * 注意事项：不支持仅日期（yyyy-MM-dd）格式。
      */
     private LocalDateTime parseDateTime(String value) {
         if (isBlank(value)) {
             return null;
         }
         String text = value.trim();
-        return text.contains("T")
-                ? LocalDateTime.parse(text)
-                : LocalDateTime.parse(text, DATETIME_WITH_SPACE);
+        try {
+            return text.contains("T")
+                    ? LocalDateTime.parse(text)
+                    : LocalDateTime.parse(text, DATETIME_WITH_SPACE);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(400, "记录时间格式不正确，应为年-月-日 时:分:秒（如 2026-01-01 12:00:00）");
+        }
     }
 
     /**
@@ -714,13 +776,16 @@ public class OrderFulfillmentServiceImpl implements OrderFulfillmentService {
      * 【权限上下文】记录订单、照看者、商家及各角色判定结果
      *
      * 业务作用：作为内部值对象在权限校验后向业务方法传递订单与角色信息，并提供角色判定辅助方法。
-     * 业务规则：canRead 为四者任一；isParticipantUser 比对订单 owner、照看者 user_id、商家 user_id。
+     * 业务规则：requireReadable 校验四者任一；isParticipantUser 比对订单 owner、照看者 user_id、商家 user_id。
      * 注意事项：record 内部方法（canRead 等）无访问修饰符，仅本类可见；keeper/merchant 可能为 null，读取其 user_id 前已做判空。
      */
     private record OrderAccess(PetOrder order, Keeper keeper, Merchant merchant,
                                boolean admin, boolean owner, boolean keeperUser, boolean merchantUser) {
-        boolean canRead() {
-            return admin || owner || keeperUser || merchantUser;
+        OrderAccess requireReadable() {
+            if (!admin && !owner && !keeperUser && !merchantUser) {
+                throw new BusinessException(403, "无权访问该订单");
+            }
+            return this;
         }
 
         Long keeperUserId() {

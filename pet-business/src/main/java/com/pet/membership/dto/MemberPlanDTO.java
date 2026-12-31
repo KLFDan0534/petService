@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  */
 @Getter
 @Setter
-@Schema(description = "Member plan")
+@Schema(description = "会员方案")
 public class MemberPlanDTO {
     /** 用途：套餐主键。来源：内部组装（MemberPlan 实体，BeanUtils 全量拷贝）。必填：不适用（响应字段）。合法值：服务端生成。约束：客户端赋值不生效。非法处理：不适用。 */
     private Long id_wsh;

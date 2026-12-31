@@ -89,4 +89,14 @@ public class GeoConfigResponseDTO {
      */
     @Schema(description = "是否启用")
     private boolean enabled;
+
+    /**
+     * 交接距离校验调试开关（是否已"取消定位判断"）。
+     *
+     * 用途：为 true 时表示服务端已关闭交接距离校验，前端据此统一取消所有定位调用，
+     *       避免再触发浏览器定位权限弹窗与"定位失败"提示。
+     * 来源：配置 {@code order.handover.allow-debug-skip}（与 OrderServiceImpl 校验开关同源）。
+     */
+    @Schema(description = "交接距离校验调试开关（true=已取消定位判断）")
+    private boolean handoverDebugSkip;
 }

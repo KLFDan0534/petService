@@ -12,12 +12,14 @@ package com.pet.common;
  *
  * 业务作用：
  * 定义退款申请的生命周期状态。
- * 退款由用户发起，经商家/管理员审核后完成退款。
+ * 退款由用户发起：未接收订单直接退款，已接收/服务中订单由管理员审核（商家可提交申诉理由）。
  *
  * 状态流转：
  * pending（退款申请中）
- *   ├→ approved（审核通过）→ completed（退款完成，资金已退回）
+ *   ├→ completed（管理员通过并立即退款 / 未送达自动退款，资金已退回）
  *   └→ rejected（审核拒绝）
+ * approved（已通过）仅作为同一事务内的过渡态存在，不再作为独立可停留状态；
+ * 保留常量用于兼容历史遗留的 approved 记录。
  *
  * 注意事项：
  * - 退款完成后，订单状态变更为 refunded
@@ -32,23 +34,24 @@ public final class RefundStatus {
     private RefundStatus() {}
     /**
      * 值：pending。业务含义：退款申请中（用户提交退款申请，RefundServiceImpl.java:213 创建）。
-     * 触发角色：用户；前置状态：无；后继状态：approved / rejected。
+     * 触发角色：用户；前置状态：无；后继状态：completed / rejected（approved 仅为事务内过渡态）。
      */
     public static final String PENDING = "pending";
     /**
-     * 值：approved。业务含义：审核通过，等待财务处理。
-     * 触发角色：商家 / 管理员（RefundServiceImpl.java:231-243，CAS WHERE status=pending）；
-     * 前置状态：pending；后继状态：completed。
+     * 值：approved。业务含义：审核通过（同一事务内的过渡态，紧接着由 completeApprovedRefund 置为 completed）。
+     * 触发角色：管理员审核通过，或未接收订单直接退款自动通过（CAS WHERE status=pending）；
+     * 前置状态：pending；后继状态：completed。历史遗留的 approved 记录可通过通过/完成接口继续退款。
      */
     public static final String APPROVED = "approved";
     /**
-     * 值：completed。业务含义：退款完成，资金已退回（同时把订单 refunding → refunded）。
-     * 触发角色：财务（RefundServiceImpl.java:263-323）；前置状态：approved；后继状态：终态。
+     * 值：completed。业务含义：退款完成，资金已退回（同时把订单 refunding → refunded），并发送 MQ 异步通知。
+     * 触发角色：未接收订单直接退款自动完成，或管理员通过退款（approveRefund 同事务完成）；
+     * 前置状态：pending / approved；后继状态：终态。
      */
     public static final String COMPLETED = "completed";
     /**
-     * 值：rejected。业务含义：审核拒绝（订单同步回退 refunding → paid/confirmed）。
-     * 触发角色：商家 / 管理员（RefundServiceImpl.java:372-397）；前置状态：pending；后继状态：终态。
+     * 值：rejected。业务含义：管理员审核拒绝（订单同步回退 refunding → 退款前状态）。
+     * 触发角色：管理员（商家仅提交申诉理由供审核参考）；前置状态：pending；后继状态：终态。
      */
     public static final String REJECTED = "rejected";
 }

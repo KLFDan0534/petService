@@ -158,25 +158,6 @@ class ChatEventBroadcasterTest {
     // ---------- 线程事件 ----------
 
     @Test
-    void broadcastThreadMessage_reachesBothParties() {
-        CapturingSseEmitter a = new CapturingSseEmitter();
-        CapturingSseEmitter b = new CapturingSseEmitter();
-        SseTestSupport.inject(hub, 1L, a);
-        SseTestSupport.inject(hub, 2L, b);
-
-        broadcaster.broadcastThreadMessage("complaint", 7L, 2L, 1L, "内容", null, LocalDateTime.now());
-
-        assertEquals(1, a.sendCount());
-        assertEquals(1, b.sendCount());
-        assertTrue(a.payloads().get(0) instanceof java.util.Map,
-                "线程事件载荷是 Map（含 type/biz_id 等字段）");
-        assertEquals(java.util.List.of("thread-message"), a.eventNames(),
-                "线程事件名固定为 thread-message，与 chat-message 区分");
-    }
-
-    // ---------- 入参防御 ----------
-
-    @Test
     void broadcastMessage_null_isNoOp() {
         CapturingSseEmitter emitter = new CapturingSseEmitter();
         SseTestSupport.inject(hub, 1L, emitter);

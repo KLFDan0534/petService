@@ -3,6 +3,7 @@ package com.pet.order.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.pet.boarding.service.KeeperService;
 import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.common.OrderStatus;
@@ -22,21 +23,29 @@ import com.pet.order.service.RefundService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link RefundService} for refund processing.
  * <p>
- * Refund lifecycle: PENDING → APPROVED → COMPLETED (or PENDING → REJECTED).
- * Only orders in certain statuses (PAID through IN_PROGRESS) are refundable.
- * Completed refunds transfer funds from the system account back to the owner
- * and reverse platform subsidies. Rejected refunds restore the order to its
- * pre-refund status.
+ * Refund lifecycle: PENDING → COMPLETED (or PENDING → REJECTED); APPROVED only exists
+ * as an internal transitional state inside the same transaction.
+ * Orders in PAID/CONFIRMED that have not been received are refunded directly and
+ * immediately; orders in RECEIVED/IN_PROGRESS require admin audit. When a user applies,
+ * an MQ message notifies the merchant (who, which order, amount, reason). Merchants can
+ * submit an appeal reason for pending refunds of their own orders, which admins see
+ * during audit. Admin approval immediately completes the refund (transfers funds from
+ * the system account back to the owner, marks refund COMPLETED, order REFUNDED, and sends
+ * async MQ notifications). Rejected refunds restore the order to its pre-refund status.
  */
 @RequiredArgsConstructor
 @Service
@@ -44,12 +53,19 @@ import java.util.stream.Collectors;
 public class RefundServiceImpl implements RefundService {
 
     /**
-     * 可申请全额退款的状态：只允许「已支付/已确认」且尚未接收宠物。
+     * 可申请退款的状态：支付后到服务中的订单都可以发起。
      * <p>
-     * 宠物一旦被接收（RECEIVED/IN_PROGRESS）就存在实际交接与照护，全额退款需要
-     * 另一套交接/结算流程，本期不实现，因此直接拒绝而不是留下无合法结单路径的订单。
+     * 未接收（PAID/CONFIRMED 且无接收时间）直接自动退款；宠物已接收（RECEIVED/IN_PROGRESS
+     * 或存在接收时间）需进入待审核，由平台管理员结合商家上报的拒绝理由审核。
      */
     private static final Set<String> REFUNDABLE_ORDER_STATUSES = Set.of(
+            OrderStatus.PAID,
+            OrderStatus.CONFIRMED,
+            OrderStatus.RECEIVED,
+            OrderStatus.IN_PROGRESS);
+
+    /** 未交接、可绕过人工审核直接退款的状态。 */
+    private static final Set<String> DIRECT_REFUND_ORDER_STATUSES = Set.of(
             OrderStatus.PAID,
             OrderStatus.CONFIRMED);
 
@@ -59,11 +75,7 @@ public class RefundServiceImpl implements RefundService {
     private final MessageSender messageSender;
     private final NotificationService notificationService;
 
-/*        public RefundServiceImpl(RefundMapper refundMapper, OrderMapper orderMapper, AccountingService accountingService) {
-        this.refundMapper = refundMapper;
-        this.orderMapper = orderMapper;
-        this.accountingService = accountingService;
-    }*/
+    private final KeeperService keeperService;
 
     /**
      * 【查询全部退款记录（实现）】
@@ -94,7 +106,11 @@ public class RefundServiceImpl implements RefundService {
                 new Page<>(current, pageSize),
                 new LambdaQueryWrapper<Refund>().orderByDesc(Refund::getCreated_at_wsh));
 
-        return new PageResult<>(result.convert(this::toDTO));
+        Map<Long, PetOrder> orderMap = loadOrderMap(result.getRecords());
+        List<RefundDTO> list = result.getRecords().stream()
+                .map(refund -> toDTO(refund, orderMap.get(refund.getOrder_id_wsh())))
+                .collect(Collectors.toList());
+        return new PageResult<>(result, list);
     }
 
     /**
@@ -114,6 +130,31 @@ public class RefundServiceImpl implements RefundService {
                         .eq(PetOrder::getOwner_id_wsh, ownerId)
                         .select(PetOrder::getId_wsh));
         // 该用户没有订单，无需再查退款
+        if (orders.isEmpty()) return List.of();
+        List<Long> orderIds = orders.stream().map(PetOrder::getId_wsh).collect(Collectors.toList());
+        return refundMapper.selectList(
+                new LambdaQueryWrapper<Refund>()
+                        .in(Refund::getOrder_id_wsh, orderIds)
+                        .orderByDesc(Refund::getCreated_at_wsh));
+    }
+
+    /**
+     * 【查询商家退款记录（实现）】
+     *
+     * 业务作用：
+     * 通过商家订单ID批量查询关联退款记录，供商家后台查看用户退款原因并提交申诉理由。
+     *
+     * @param merchantId 商家ID
+     * @return 退款记录列表，按创建时间降序
+     */
+    @Override
+    public List<Refund> listByMerchant(Long merchantId) {
+        log.info("查询所属商家的退款记录: {}", merchantId);
+        if (merchantId == null) return List.of();
+        List<PetOrder> orders = orderMapper.selectList(
+                new LambdaQueryWrapper<PetOrder>()
+                        .eq(PetOrder::getMerchant_id_wsh, merchantId)
+                        .select(PetOrder::getId_wsh));
         if (orders.isEmpty()) return List.of();
         List<Long> orderIds = orders.stream().map(PetOrder::getId_wsh).collect(Collectors.toList());
         return refundMapper.selectList(
@@ -153,11 +194,13 @@ public class RefundServiceImpl implements RefundService {
      *
      * 业务作用：
      * 核心退款创建逻辑：校验可退款状态 → 防止重复 → 标记订单REFUNDING → 保存退款前状态 → insert退款记录。
+     * 未接收（PAID/CONFIRMED 且 received_at 为空）在同一事务内自动通过并完成退款；
+     * 已接收/服务中的订单保持 PENDING，等待平台管理员审核。
      *
      * @param ownerId 主人ID
      * @param orderNo 订单号
      * @param reason  退款原因
-     * @return 退款记录
+     * @return 退款记录（直接退款为 COMPLETED，需审核为 PENDING）
      */
     @Transactional
     @Override
@@ -169,16 +212,18 @@ public class RefundServiceImpl implements RefundService {
             throw new BusinessException(404, "订单不存在");
         }
         String statusBeforeRefund = order.getStatus_wsh();
-        // 仅支付后、接收前的订单允许全额退款
+        // 支付后至服务中的订单均可发起退款
         if (!REFUNDABLE_ORDER_STATUSES.contains(statusBeforeRefund)) {
             throw new BusinessException(400, "当前订单状态不可退款");
-        }
-        if (order.getReceived_at_wsh() != null) {
-            throw new BusinessException(400, "宠物已接收，不支持全额退款");
         }
         if (order.getCheckout_confirmed_at_wsh() != null) {
             throw new BusinessException(400, "接走已确认，不支持全额退款");
         }
+        // 未接收：支付/待接收且没有接收时间，直接退款；其余（已接收/服务中）需管理员审核
+        boolean received = order.getReceived_at_wsh() != null
+                || OrderStatus.RECEIVED.equals(statusBeforeRefund)
+                || OrderStatus.IN_PROGRESS.equals(statusBeforeRefund);
+        boolean directRefund = DIRECT_REFUND_ORDER_STATUSES.contains(statusBeforeRefund) && !received;
         // 已有待处理或已通过的退款时拒绝重复申请
         Refund existing = refundMapper.selectOne(
                 new LambdaQueryWrapper<Refund>()
@@ -194,7 +239,7 @@ public class RefundServiceImpl implements RefundService {
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, statusBeforeRefund));
         if (updated == 0) {
-            throw new BusinessException(400, "Order status changed, cannot create refund");
+            throw new BusinessException(400, "订单状态已变更，无法创建退款");
         }
         order.setStatus_wsh(OrderStatus.REFUNDING);
 
@@ -206,41 +251,105 @@ public class RefundServiceImpl implements RefundService {
         refund.setStatus_wsh(RefundStatus.PENDING);
         refund.setOrder_status_before_refund_wsh(statusBeforeRefund);
         refundMapper.insert(refund);
+
+        // 用户发起退款后通过 MQ 通知商家：谁、哪笔订单、金额与原因
+        Long createdRefundId = refund.getId_wsh();
+        AfterCommit.run(() -> {
+            try {
+                messageSender.sendOrderRefundApply(String.valueOf(createdRefundId));
+            } catch (Exception e) {
+                log.warn("发送退款申请商家通知失败: refundId={}", createdRefundId, e);
+            }
+        });
+
+        if (directRefund) {
+            markRefundApproved(refund);
+            completeApprovedRefund(refund, order);
+        }
         return refund;
     }
 
     /**
-     * 【审核通过退款（实现）】
-     * 业务作用：
-     * 使用乐观锁将PENDING状态的退款更新为APPROVED，等待执行退款转账。
+     * 【商家提交申诉理由（实现）】
      *
-     * @param refundId 退款ID
+     * 业务作用：校验退款属于当前商家且仍待审核后，写入商家申诉理由供管理员审核查看。
+     * 不改变退款状态，最终是否退款仍由管理员决定。
      */
     @Transactional
     @Override
-    public void approveRefund(Long refundId) {
-        log.info("批准退款: {}", refundId);
+    public void submitMerchantRejectReason(Long merchantId, Long refundId, String reason) {
+        log.info("商家提交退款申诉理由: merchantId={}, refundId={}", merchantId, refundId);
+        String normalizedReason = reason == null ? "" : reason.trim();
+        if (normalizedReason.isEmpty()) {
+            throw new BusinessException(400, "请填写申诉理由");
+        }
+        if (normalizedReason.length() > 500) {
+            throw new BusinessException(400, "申诉理由不能超过 500 个字符");
+        }
         Refund refund = getById(refundId);
         if (!RefundStatus.PENDING.equals(refund.getStatus_wsh())) {
-            throw new BusinessException(400, "当前状态不可审核");
+            throw new BusinessException(400, "当前退款状态不可提交申诉");
+        }
+        PetOrder order = orderMapper.selectById(refund.getOrder_id_wsh());
+        if (order == null) throw new BusinessException(404, "订单不存在");
+        if (merchantId == null || !merchantId.equals(order.getMerchant_id_wsh())) {
+            throw new BusinessException(403, "无权操作此退款");
         }
         Refund update = new Refund();
-        update.setStatus_wsh(RefundStatus.APPROVED);
-        // 乐观锁更新，状态已被改动则拒绝
+        update.setMerchant_reason_wsh(normalizedReason);
         int updated = refundMapper.update(update, new LambdaUpdateWrapper<Refund>()
                 .eq(Refund::getId_wsh, refund.getId_wsh())
                 .eq(Refund::getStatus_wsh, RefundStatus.PENDING));
         if (updated == 0) {
-            throw new BusinessException(400, "Refund status changed, cannot approve");
+            throw new BusinessException(400, "退款状态已变化，无法提交申诉");
+        }
+        refund.setMerchant_reason_wsh(normalizedReason);
+    }
+
+    /** 将待审核退款通过为 APPROVED（事务内过渡态，紧接着由 completeApprovedRefund 置为 COMPLETED）。 */
+    private void markRefundApproved(Refund refund) {
+        Refund update = new Refund();
+        update.setStatus_wsh(RefundStatus.APPROVED);
+        int updated = refundMapper.update(update, new LambdaUpdateWrapper<Refund>()
+                .eq(Refund::getId_wsh, refund.getId_wsh())
+                .eq(Refund::getStatus_wsh, RefundStatus.PENDING));
+        if (updated == 0) {
+            throw new BusinessException(400, "退款状态已变更，无法审核通过");
         }
         refund.setStatus_wsh(RefundStatus.APPROVED);
     }
 
     /**
-     * 【完成退款执行（实现）】
+     * 【审核通过并立即退款（实现）】
+     *
+     * 业务作用：
+     * 管理员确认通过后，在同一事务内完成「通过 + 退款」：PENDING 先经乐观锁置为
+     * APPROVED（事务内过渡态），随即执行转账并把退款单置为 COMPLETED、订单置为 REFUNDED；
+     * 任一步失败整体回滚。历史遗留的 APPROVED 记录也可通过本方法直接完成退款。
+     *
+     * @param refundId 退款ID
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Override
+    public void approveRefund(Long refundId) {
+        log.info("批准退款并立即执行退款: {}", refundId);
+        Refund refund = getById(refundId);
+        if (RefundStatus.PENDING.equals(refund.getStatus_wsh())) {
+            markRefundApproved(refund);
+        } else if (!RefundStatus.APPROVED.equals(refund.getStatus_wsh())) {
+            throw new BusinessException(400, "当前状态不可审核");
+        }
+        PetOrder order = orderMapper.selectById(refund.getOrder_id_wsh());
+        if (order == null) throw new BusinessException(404, "订单不存在");
+        completeApprovedRefund(refund, order);
+    }
+
+    /**
+     * 【完成退款执行（实现，兼容历史 approved 记录）】
      *
      * 业务作用：
      * 执行退款转账：系统→主人转账退款金额 + 标记退款COMPLETED + 标记订单REFUNDED + 发送MQ消息通知用户。
+     * 新流程中管理员通过退款时已由 approveRefund 在同一事务内完成，本方法仅保留给历史遗留的 approved 记录。
      *
      * 调用链：
      * RefundService.completeRefund()
@@ -250,7 +359,7 @@ public class RefundServiceImpl implements RefundService {
      *
      * @param refundId 退款ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public void completeRefund(Long refundId) {
         log.info("完成退款: {}", refundId);
@@ -261,6 +370,14 @@ public class RefundServiceImpl implements RefundService {
         }
         PetOrder order = orderMapper.selectById(refund.getOrder_id_wsh());
         if (order == null) throw new BusinessException(404, "订单不存在");
+        completeApprovedRefund(refund, order);
+    }
+
+    /**
+     * 执行已通过退款的资金退回与状态收尾：系统→主人转账、退款 COMPLETED、订单 REFUNDED，
+     * 事务提交后通过 MQ 异步通知用户（直接退款与管理员完成退款共用同一链路）。
+     */
+    private void completeApprovedRefund(Refund refund, PetOrder order) {
         // 订单已完成结算，不再走退款
         if (OrderStatus.COMPLETED.equals(order.getStatus_wsh())) {
             throw new BusinessException(400, "订单已完成结算，暂不支持退款");
@@ -302,14 +419,18 @@ public class RefundServiceImpl implements RefundService {
         }
         refund.setStatus_wsh(RefundStatus.COMPLETED);
         order.setStatus_wsh(OrderStatus.REFUNDED);
+        if (order.getReceived_at_wsh() != null) {
+            keeperService.refreshCurrentPets(order.getKeeper_id_wsh());
+        }
 
-        log.info("退款完成: {},开始发送mq消息", refund.getId_wsh());
+        Long completedRefundId = refund.getId_wsh();
+        log.info("退款完成: {},开始发送mq消息", completedRefundId);
 
         AfterCommit.run(() -> {
             try {
-                messageSender.sendOrderRefund(String.valueOf(refund.getId_wsh()));
+                messageSender.sendOrderRefund(String.valueOf(completedRefundId));
             } catch (Exception e) {
-                log.warn("发送订单退款消息失败: refundId={}", refundId, e);
+                log.warn("发送订单退款消息失败: refundId={}", completedRefundId, e);
             }
         });
     }
@@ -347,7 +468,7 @@ public class RefundServiceImpl implements RefundService {
                 .eq(Refund::getId_wsh, refund.getId_wsh())
                 .eq(Refund::getStatus_wsh, RefundStatus.PENDING));
         if (updated == 0) {
-            throw new BusinessException(400, "Refund status changed, cannot reject");
+            throw new BusinessException(400, "退款状态已变更，无法驳回");
         }
         refund.setStatus_wsh(RefundStatus.REJECTED);
         refund.setReject_reason_wsh(rejectReason);
@@ -362,7 +483,7 @@ public class RefundServiceImpl implements RefundService {
                     .eq(PetOrder::getId_wsh, order.getId_wsh())
                     .eq(PetOrder::getStatus_wsh, OrderStatus.REFUNDING));
             if (orderUpdated == 0) {
-                throw new BusinessException(400, "Order status changed, cannot reject refund");
+                throw new BusinessException(400, "订单状态已变更，无法驳回退款");
             }
             order.setStatus_wsh(restoredStatus);
         }
@@ -390,7 +511,7 @@ public class RefundServiceImpl implements RefundService {
                 notification.setTitle_wsh("退款申请被驳回");
                 notification.setContent_wsh("订单 " + refund.getOrder_no_wsh() + " 的退款申请未通过审核。驳回原因：" + rejectReason
                         + "。如有疑问，可在订单详情页联系客服。");
-                notification.setType_wsh("order");
+                notification.setType_wsh("refund_result");
                 notification.setRelated_id_wsh(refund.getId_wsh());
                 notification.setIs_read_wsh(0);
                 notificationService.create(notification);
@@ -409,6 +530,15 @@ public class RefundServiceImpl implements RefundService {
     @Override
     public RefundDTO toDTO(Refund entity) {
         if (entity == null) return null;
+        PetOrder order = entity.getOrder_id_wsh() == null
+                ? null
+                : orderMapper.selectById(entity.getOrder_id_wsh());
+        return toDTO(entity, order);
+    }
+
+    /** 实体转 DTO 并带上当前订单状态；order 由调用方批量加载或按需查询。 */
+    private RefundDTO toDTO(Refund entity, PetOrder order) {
+        if (entity == null) return null;
         RefundDTO dto = new RefundDTO();
         dto.setId_wsh(entity.getId_wsh());
         dto.setOrder_id_wsh(entity.getOrder_id_wsh());
@@ -416,10 +546,33 @@ public class RefundServiceImpl implements RefundService {
         dto.setAmount_wsh(entity.getAmount_wsh());
         dto.setReason_wsh(entity.getReason_wsh());
         dto.setReject_reason_wsh(entity.getReject_reason_wsh());
+        dto.setMerchant_reason_wsh(entity.getMerchant_reason_wsh());
         dto.setStatus_wsh(entity.getStatus_wsh());
+        dto.setOrder_status_wsh(order == null ? null : order.getStatus_wsh());
         dto.setOrder_status_before_refund_wsh(entity.getOrder_status_before_refund_wsh());
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
+    }
+
+    /** 批量加载退款关联订单，避免分页列表逐条查询。 */
+    private Map<Long, PetOrder> loadOrderMap(List<Refund> refunds) {
+        if (refunds == null || refunds.isEmpty()) return Map.of();
+        List<Long> orderIds = refunds.stream()
+                .map(Refund::getOrder_id_wsh)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (orderIds.isEmpty()) return Map.of();
+        List<PetOrder> orders = orderMapper.selectBatchIds(orderIds);
+        Map<Long, PetOrder> orderMap = new HashMap<>();
+        if (orders != null) {
+            for (PetOrder order : orders) {
+                if (order != null && order.getId_wsh() != null) {
+                    orderMap.put(order.getId_wsh(), order);
+                }
+            }
+        }
+        return orderMap;
     }
 
     /**

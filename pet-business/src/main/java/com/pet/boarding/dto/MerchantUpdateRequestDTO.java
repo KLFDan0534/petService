@@ -23,16 +23,13 @@ public class MerchantUpdateRequestDTO {
     @Schema(description = "手机号")
     private String phone_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "地址")
+    @Schema(description = "交接门店地址，填写时须同时提供经纬度")
     private String address_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "纬度")
+    @Schema(description = "门店纬度，与经度成对提交", minimum = "-90", maximum = "90")
     private BigDecimal latitude_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "经度")
+    @Schema(description = "门店经度，与纬度成对提交", minimum = "-180", maximum = "180")
     private BigDecimal longitude_wsh;
 
     /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
@@ -42,4 +39,10 @@ public class MerchantUpdateRequestDTO {
     /** 合法值：0 或 1。；非法处理：非法值 → BusinessException 400（:214-220）（拒绝）。 */
     @Schema(description = "是否接受未来预约: 0-关闭 1-开启(仅商家本人或管理员可修改)")
     private Integer future_booking_enabled_wsh;
+
+    @Schema(description = "是否要求打卡后才能接单: 0-关闭 1-开启(仅商家本人或管理员可修改)")
+    private Integer attendance_required_wsh;
+
+    @Schema(description = "新申请寄养员的每人接待上限", type = "integer", minimum = "1")
+    private Number default_max_pets_wsh;
 }

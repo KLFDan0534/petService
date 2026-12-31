@@ -8,19 +8,34 @@ import java.time.LocalDateTime;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * 工单实体，映射 {@code ticket_wsh} 表，记录用户提交的售后/客服工单信息。
- * <p>工单生命周期：pending（待处理）-&gt; processing（处理中）-&gt; resolved（已解决）-&gt; closed（已关闭），
- * 来源：TicketServiceImpl 私有常量与 04-status.md §17。支持优先级、分类、分配处理人等功能。</p>
- * <p>
- * 注意：持久化映射只说明字段与数据库列对应，并不代表这些字段可由前端直接修改；
- * 工单状态转移受终态保护与 CAS 约束，处理人由服务端分配。
- */
+/** 历史工单与平台投诉共用 {@code ticket_wsh}。工单只读，投诉仅管理员可审核。 */
 @Getter
 @Setter
 @TableName("ticket_wsh")
-@Schema(description = "工单实体")
+@Schema(description = "工单与投诉")
 public class Ticket {
+
+    @TableField("kind_wsh")
+    @Schema(description = "处理流程，ticket 为普通工单，complaint 为正式投诉")
+    private String kind_wsh = "ticket";
+
+    @TableField("legacy_complaint_id_wsh")
+    private Long legacy_complaint_id_wsh;
+
+    @TableField("target_id_wsh")
+    private Long target_id_wsh;
+
+    @TableField("target_type_wsh")
+    private String target_type_wsh;
+
+    @TableField("images_wsh")
+    private String images_wsh;
+
+    /** 旧投诉链接、通知、队列及接口沿用迁移前编号，表间关联始终用主键。 */
+    public Long publicId() {
+        return legacy_complaint_id_wsh == null ? id_wsh : legacy_complaint_id_wsh;
+    }
+
 
     /**
      * 工单ID。
@@ -58,11 +73,7 @@ public class Ticket {
     @Schema(description = "关联订单ID")
     private Long order_id_wsh;
 
-    /**
-     * 工单标题。
-     * 约束类型：HARD（DB varchar(200) NOT NULL，无默认值）。
-     * 数据来源：客户端提交；服务端按非空与长度约束落库。
-     */
+    /** 新投诉按投诉对象生成标题，旧记录保留原值。 */
     @TableField(value = "title_wsh")
     @Schema(description = "标题")
     private String title_wsh;
@@ -77,27 +88,18 @@ public class Ticket {
     private String content_wsh;
 
     /**
-     * 工单分类：complaint（投诉）/ question（咨询）/ suggestion（建议）/ other（其他），来源：DDL 列注释。
-     * 约束类型：SOFT（DB varchar(50)，可空，无 CHECK）。
-     * 数据来源：客户端提交并由服务端校验；注意前端存在两套分类映射（04-status.md §17 P2），取值口径以 DDL/后端为准。
+     * 普通工单分类，历史分类 complaint 不决定处理流程。
      */
     @TableField(value = "category_wsh")
     @Schema(description = "分类")
     private String category_wsh;
 
-    /**
-     * 优先级：low / medium / high / urgent，来源：DDL 列注释，默认 medium。
-     * 约束类型：HARD（DB varchar(20) NOT NULL，无 CHECK）。
-     * 数据来源：客户端提交并由服务端校验；客户端不应绕过校验写入任意值。
-     */
     @TableField(value = "priority_wsh")
-    @Schema(description = "优先级")
+    @Schema(description = "历史工单优先级")
     private String priority_wsh;
 
     /**
-     * 工单状态：pending（待处理）/ processing（处理中）/ resolved（已解决）/ closed（已关闭）。
-     * 来源：TicketServiceImpl 私有常量 STATUS_*（04-status.md §17），DB 默认 pending。
-     * 约束类型：SOFT（DB varchar(20) NOT NULL，无 CHECK）——Service 有终态保护与 CAS，目标值内部固定。
+     * 两类共用 pending、processing、resolved，工单另有 closed，投诉另有 rejected。
      * 数据来源：服务端按处理流程写入；客户端不能直接指定任意状态。
      */
     @TableField(value = "status_wsh")
@@ -106,20 +108,15 @@ public class Ticket {
 
     /**
      * 处理结果说明。
-     * 约束类型：FREE（DB varchar(2000)，无 CHECK，超长报 1406）。
+     * 使用 TEXT 保留历史投诉的完整结论。
      * 数据来源：内部人员处理时填写；提交方不应直接改写。
      */
     @TableField(value = "result_wsh")
     @Schema(description = "处理结果")
     private String result_wsh;
 
-    /**
-     * 处理人用户ID。
-     * 约束类型：SOFT（DB bigint，可空，无 CHECK）。
-     * 数据来源：服务端分配或转派时写入；客户端不应自行指定处理人。
-     */
     @TableField(value = "assignee_id_wsh")
-    @Schema(description = "处理人ID")
+    @Schema(description = "历史工单处理人ID")
     private Long assignee_id_wsh;
 
     /**

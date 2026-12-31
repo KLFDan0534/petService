@@ -3,10 +3,7 @@ package com.pet.order.service.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.pet.boarding.entity.Keeper;
-import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
-import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.entity.OrderSnapshot;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderSnapshotMapper;
@@ -19,11 +16,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * U3 RED: 订单快照必须冻结服务版本与计价来源 —— service_snapshot 含 version_wsh，
@@ -48,6 +49,27 @@ class OrderSnapshotServiceImplTest {
     }
 
     @Test
+    void oldAddressSnapshotsReturnOnlyTimesAndContactWithoutRewritingStoredJson() {
+        var old = new OrderSnapshot();
+        old.setOrder_id_wsh(1L);
+        String original = """
+                {"delivery_address_wsh":"旧住址","pickup_address_wsh":"旧住址","delivery_latitude_wsh":30,
+                 "pickup_longitude_wsh":120,"delivery_time_wsh":"10:00","emergency_contact_name_wsh":"联系人"}
+                """;
+        old.setAddress_snapshot_wsh(original);
+        var empty = new OrderSnapshot();
+        empty.setOrder_id_wsh(2L);
+        empty.setAddress_snapshot_wsh("null");
+        when(orderSnapshotMapper.selectList(any())).thenReturn(List.of(old, empty));
+
+        var snapshots = service.findDTOMapByOrderIds(Set.of(1L, 2L));
+        assertEquals(Map.of("delivery_time_wsh", "10:00", "emergency_contact_name_wsh", "联系人"),
+                snapshots.get(1L).getAddress_snapshot_wsh());
+        assertEquals(Map.of(), snapshots.get(2L).getAddress_snapshot_wsh());
+        assertEquals(original, old.getAddress_snapshot_wsh());
+    }
+
+    @Test
     void serviceSnapshotFreezesVersionAndPrice() throws Exception {
         ServiceItem serviceItem = new ServiceItem();
         serviceItem.setId_wsh(9L);
@@ -64,7 +86,7 @@ class OrderSnapshotServiceImplTest {
         order.setStart_date_wsh(java.time.LocalDate.of(2026, 8, 12));
         order.setEnd_date_wsh(java.time.LocalDate.of(2026, 8, 15));
 
-        service.createForOrder(order, null, null, null, null, serviceItem, new OrderCreateRequestDTO());
+        service.createForOrder(order, null, null, null, null, serviceItem);
 
         ArgumentCaptor<OrderSnapshot> captor = ArgumentCaptor.forClass(OrderSnapshot.class);
         verify(orderSnapshotMapper).insert(captor.capture());
@@ -88,7 +110,7 @@ class OrderSnapshotServiceImplTest {
         order.setId_wsh(2L);
         order.setOrder_no_wsh("ORD-U3-2");
 
-        service.createForOrder(order, null, null, null, null, null, new OrderCreateRequestDTO());
+        service.createForOrder(order, null, null, null, null, null);
 
         ArgumentCaptor<OrderSnapshot> captor = ArgumentCaptor.forClass(OrderSnapshot.class);
         verify(orderSnapshotMapper).insert(captor.capture());
@@ -101,7 +123,7 @@ class OrderSnapshotServiceImplTest {
     void snapshotFreezesBillingFieldsAndMedia() throws Exception {
         ServiceItem serviceItem = new ServiceItem();
         serviceItem.setId_wsh(10L);
-        serviceItem.setName_wsh("上门遛狗");
+        serviceItem.setName_wsh("到店洗护");
         serviceItem.setPrice_wsh(new BigDecimal("88.00"));
         serviceItem.setUnit_wsh("session");
         serviceItem.setBooking_mode_wsh("slot");
@@ -120,7 +142,7 @@ class OrderSnapshotServiceImplTest {
         order.setStart_date_wsh(java.time.LocalDate.of(2026, 8, 12));
         order.setEnd_date_wsh(java.time.LocalDate.of(2026, 8, 12));
 
-        service.createForOrder(order, null, null, null, null, serviceItem, new OrderCreateRequestDTO());
+        service.createForOrder(order, null, null, null, null, serviceItem);
 
         ArgumentCaptor<OrderSnapshot> captor = ArgumentCaptor.forClass(OrderSnapshot.class);
         verify(orderSnapshotMapper).insert(captor.capture());
@@ -151,6 +173,10 @@ class OrderSnapshotServiceImplTest {
         PetOrder order = new PetOrder();
         order.setId_wsh(4L);
         order.setOrder_no_wsh("ORD-NIGHT-4");
+        order.setDelivery_address_wsh("测试门店");
+        order.setPickup_address_wsh("测试门店");
+        order.setEmergency_contact_name_wsh("测试联系人");
+        order.setEmergency_contact_phone_wsh("00000000");
         order.setBilling_unit_wsh("night");
         order.setQuantity_wsh(3);
         order.setUnit_price_wsh(new BigDecimal("150.00"));
@@ -163,10 +189,16 @@ class OrderSnapshotServiceImplTest {
         order.setFinal_amount_wsh(new BigDecimal("450.00"));
         order.setSettlement_amount_wsh(new BigDecimal("450.00"));
 
-        service.createForOrder(order, null, null, null, null, serviceItem, new OrderCreateRequestDTO());
+        service.createForOrder(order, null, null, null, null, serviceItem);
 
         ArgumentCaptor<OrderSnapshot> captor = ArgumentCaptor.forClass(OrderSnapshot.class);
         verify(orderSnapshotMapper).insert(captor.capture());
+        Map<String, Object> address = TEST_MAPPER.readValue(
+                captor.getValue().getAddress_snapshot_wsh(), MAP_TYPE);
+        assertEquals("测试门店", address.get("delivery_address_wsh"));
+        assertEquals("测试门店", address.get("pickup_address_wsh"));
+        assertEquals("测试联系人", address.get("emergency_contact_name_wsh"));
+        assertEquals("00000000", address.get("emergency_contact_phone_wsh"));
         Map<String, Object> price = TEST_MAPPER.readValue(
                 captor.getValue().getPrice_snapshot_wsh(), MAP_TYPE);
 

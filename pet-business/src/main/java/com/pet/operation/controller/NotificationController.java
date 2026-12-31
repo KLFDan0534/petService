@@ -55,7 +55,41 @@ public class NotificationController {
     public Result<List<NotificationDTO>> list(@AuthenticationPrincipal JwtAuthenticationToken token) {
         log.info("list() 被调用");
         List<Notification> list = notificationService.listByUser(token.getUserId());
-        return Result.success(list.stream().map(this::toDTO).collect(Collectors.toList()));
+        return Result.success(groupForDisplay(list));
+    }
+
+    /**
+     * 同来源通知聚合：同一类型 + 同一关联业务 + 同一标题视为同一条会话（如某订单里的多条消息、
+     * 某客服会话的多条转人工提醒），只保留最新一条展示，并附带该组总条数 / 未读条数 / 全部ID。
+     * 入参列表已按创建时间倒序，所以每组第一次出现的就是最新一条。
+     */
+    private List<NotificationDTO> groupForDisplay(List<Notification> list) {
+        Map<String, NotificationDTO> groups = new java.util.LinkedHashMap<>();
+        for (Notification n : list) {
+            NotificationDTO dto = toDTO(n);
+            boolean unread = n.getIs_read_wsh() == null || n.getIs_read_wsh() == 0;
+            dto.setGroup_count_wsh(1);
+            dto.setGroup_unread_wsh(unread ? 1 : 0);
+            List<Long> ids = new java.util.ArrayList<>();
+            ids.add(n.getId_wsh());
+            dto.setGroup_ids_wsh(ids);
+            if (n.getRelated_id_wsh() == null) {
+                groups.put("single:" + n.getId_wsh(), dto);
+                continue;
+            }
+            // 同一会话里同一发送人的多条通知聚成一组；发送人为空的通知仍按会话聚合
+            String key = n.getType_wsh() + "|" + n.getRelated_id_wsh() + "|" + n.getTitle_wsh()
+                    + "|" + (n.getSender_id_wsh() == null ? "" : n.getSender_id_wsh());
+            NotificationDTO existing = groups.get(key);
+            if (existing == null) {
+                groups.put(key, dto);
+            } else {
+                existing.setGroup_count_wsh(existing.getGroup_count_wsh() + 1);
+                existing.setGroup_unread_wsh(existing.getGroup_unread_wsh() + (unread ? 1 : 0));
+                existing.getGroup_ids_wsh().add(n.getId_wsh());
+            }
+        }
+        return new java.util.ArrayList<>(groups.values());
     }
 
     /**
@@ -90,6 +124,21 @@ public class NotificationController {
                                    @Parameter(description = "通知ID") @PathVariable Long id) {
         log.info("markAsRead() 被调用");
         notificationService.markAsRead(id,token.getUserId());
+        return Result.success();
+    }
+
+    /**
+     * 批量标记通知已读（聚合列表点击整组时调用）
+     * @param token 当前用户认证信息
+     * @param ids 通知ID列表
+     * @return 无返回值
+     */
+    @PostMapping("/read-batch")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "批量标记通知已读")
+    public Result<Void> markBatchAsRead(@AuthenticationPrincipal JwtAuthenticationToken token,
+                                        @RequestBody List<Long> ids) {
+        notificationService.markBatchAsRead(ids, token.getUserId());
         return Result.success();
     }
 
@@ -168,6 +217,7 @@ public class NotificationController {
         NotificationDTO dto = new NotificationDTO();
         dto.setId_wsh(entity.getId_wsh());
         dto.setUser_id_wsh(entity.getUser_id_wsh());
+        dto.setSender_id_wsh(entity.getSender_id_wsh());
         dto.setTitle_wsh(entity.getTitle_wsh());
         dto.setContent_wsh(entity.getContent_wsh());
         dto.setType_wsh(entity.getType_wsh());

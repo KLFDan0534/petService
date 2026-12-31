@@ -25,10 +25,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 注意：本类负责持久化映射，不代表所有字段可由前端直接修改；除显式说明外，
  * 字段由服务端经本映射写入，客户端可传性以请求 DTO 与 Service 覆盖逻辑为准。
  * <p>
- * <b>P0 风险（未修复）：</b>权威 DDL 中 keeper_wsh.price_per_day_wsh 为
- * {@code DECIMAL(10,2) NOT NULL} 且无默认值，但本类未映射该列；新建看护者走
- * MyBatis-Plus insert() 时 INSERT 不含该列，严格模式下触发 1364（Field doesn't have a default value）。
- * 初始化脚本库无此列，故两套环境行为不同。该风险已在交叉复核中确认，非迁移文件可推翻。
+ * <b>历史兼容字段：</b>keeper_wsh.price_per_day_wsh（旧看护者日薪，不参与计价）不由本类映射；
+ * 实库与权威 DDL 该列已改为可空 DEFAULT NULL（迁移 V20261229_002），新建看护者 insert()
+ * 省略该列可正常落库；初始化脚本 schema.sql 无此列。
  *
  * @author: wsh
  */
@@ -100,15 +99,6 @@ public class Keeper {
     private Integer experience_years_wsh;
 
     /**
-     * 综合评分：看护者服务评分，DB 精度 decimal(3,2)，默认 5.00。
-     * 约束：HARD（DB decimal(3,2) DEFAULT '5.00'）；由评价/统计服务写入，客户端不应直接指定，
-     * NULL 触发 1048/1364，类型不符由 DB 报错。
-     */
-    @TableField(value = "rating_wsh")
-    @Schema(description = "评分")
-    private BigDecimal rating_wsh;
-
-    /**
      * 完成率：订单完成比例，DB 精度 decimal(5,2)，默认 100.00。
      * 约束：HARD（DB decimal(5,2) DEFAULT '100.00'）；由统计服务写入，客户端不应直接指定；
      * NULL 触发 1048/1364。
@@ -126,12 +116,8 @@ public class Keeper {
     @Schema(description = "投诉率")
     private BigDecimal complaint_rate_wsh;
 
-    /**
-     * 最大接待数：看护者同时可接待的宠物数量上限，用于容量校验。
-     * 约束：HARD（DB int DEFAULT '5'）；由商家/看护者配置，Service 据此做容量判断，
-     * 数据库无 CHECK 可存任意整数。
-     */
-    @TableField(value = "max_pets_wsh")
+    /** 申请时复制门店默认上限，此后仅所属商家可按人调整。 */
+    @TableField(value = "max_pets_wsh", updateStrategy = FieldStrategy.NEVER)
     @Schema(description = "最大可接待宠物数")
     private Integer max_pets_wsh;
 
@@ -143,6 +129,10 @@ public class Keeper {
     @TableField(value = "current_pets_wsh")
     @Schema(description = "当前已接待宠物数")
     private Integer current_pets_wsh;
+
+    public boolean atCapacity() {
+        return max_pets_wsh != null && current_pets_wsh != null && current_pets_wsh >= max_pets_wsh;
+    }
 
     /**
      * 个人简介：看护者自我介绍文本，自由输入。

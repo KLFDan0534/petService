@@ -23,7 +23,6 @@ import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.boarding.service.impl.MerchantServiceImpl;
 import com.pet.boarding.service.impl.ServiceItemServiceImpl;
-import com.pet.qualification.service.QualificationService;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.BookingUnit;
 import com.pet.common.BusinessException;
@@ -33,7 +32,6 @@ import com.pet.common.ServiceVersions;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
 import com.pet.config.RabbitMQConfig;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
@@ -47,7 +45,10 @@ import com.pet.order.dto.OrderReceivedRequestDTO;
 import com.pet.order.dto.OrderScrollResult;
 import com.pet.order.service.OrderStatusBroadcaster;
 import com.pet.order.entity.PetOrder;
+import com.pet.order.event.OrderAcceptedEvent;
 import com.pet.order.event.OrderCompletedEvent;
+import com.pet.order.event.OrderReassignedEvent;
+import com.pet.order.event.OrderSettledEvent;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.occupancy.OrderOccupancy;
 import com.pet.order.pricing.OrderPricing;
@@ -66,6 +67,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,8 +80,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -106,20 +106,6 @@ public class OrderServiceImpl implements OrderService {
             OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS,
             OrderStatus.COMPLETED, OrderStatus.CANCELLED,
             OrderStatus.REFUNDING, OrderStatus.REFUNDED);
-
-    // 订单状态
-    private static final Set<String> BOOKING_STATUSES = Set.of(
-            OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.CONFIRMED,
-            OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS,
-            OrderStatus.REFUNDING);
-
-    /**
-     * 在养状态：宠物已经在看护者处、尚未完成。
-     * <p>
-     * CONFIRMED 只是预约（还没接收），不能算作「当前在养」。
-     */
-    private static final Set<String> CURRENT_PET_STATUSES = Set.of(
-            OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS);
 
     /** 占用候选订单的加载上限：超限时明确失败，不允许静默截断后得出「有空位」。 */
     private static final int OCCUPANCY_CANDIDATE_LIMIT = 200;
@@ -180,7 +166,6 @@ public class OrderServiceImpl implements OrderService {
     private final UserMapper userMapper;
     private final OrderSnapshotService orderSnapshotService;
     private final ApplicationEventPublisher eventPublisher;
-    private final QualificationService qualificationService;
     private final OrderStatusBroadcaster orderStatusBroadcaster;
     private final MessageSender messageSender;
     private final AccountingService accountingService;
@@ -188,8 +173,8 @@ public class OrderServiceImpl implements OrderService {
     private final CouponService couponService;
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver businessHoursTargetResolver;
-    private final RatingMapper ratingMapper;
     private final ServiceCategoryMapper serviceCategoryMapper;
+    private final KeeperService keeperService;
 
     /**
      * 自身代理引用。
@@ -200,19 +185,6 @@ public class OrderServiceImpl implements OrderService {
     @Lazy
     @Autowired
     private OrderService self;
-
-    /**
-     * 业务作用：查询所有订单记录，批量加载关联实体并组装为增强DTO，避免N+1查询问题。
-     *
-     * @return 增强订单DTO列表
-     */
-    @Override
-    @Transactional(readOnly = true)
-    public List<OrderDTO> listAll() {
-        List<PetOrder> orders = orderMapper.selectList(
-                listColumns(new LambdaQueryWrapper<PetOrder>()).orderByDesc(PetOrder::getCreated_at_wsh));
-        return toDTOEnrichedList(orders);
-    }
 
     /**
      * 业务作用：根据主人ID查询其名下所有订单，用于主人端"我的订单"功能。
@@ -377,7 +349,7 @@ public class OrderServiceImpl implements OrderService {
         Pet pet = q.pet();
         ServiceItem service = q.service();
         Merchant merchant = q.merchant();
-        requireMerchantCoordinates(merchant);                                            // 到店交接要求门店有坐标
+        requireMerchantLocation(merchant);
         BigDecimal unitPrice = q.unitPrice();
         CouponDiscountResult couponDiscount = q.coupon();
 
@@ -409,6 +381,14 @@ public class OrderServiceImpl implements OrderService {
         order.setHandover_code_wsh(generateHandoverCode());
         order.setPickup_code_wsh(generatePickupCode(order.getHandover_code_wsh()));
 
+        order.setDelivery_address_wsh(merchant.getAddress_wsh());
+        order.setDelivery_latitude_wsh(merchant.getLatitude_wsh());
+        order.setDelivery_longitude_wsh(merchant.getLongitude_wsh());
+        order.setDelivery_location_source_wsh("merchant");
+        order.setPickup_address_wsh(merchant.getAddress_wsh());
+        order.setPickup_latitude_wsh(merchant.getLatitude_wsh());
+        order.setPickup_longitude_wsh(merchant.getLongitude_wsh());
+        order.setPickup_location_source_wsh("merchant");
         order.setDelivery_time_wsh(q.deliveryTime());
         order.setReceiver_available_start_wsh(q.deliveryTime());
         order.setReceiver_available_end_wsh(q.deliveryTime().plusMinutes(RECEIVER_WINDOW_MINUTES));
@@ -423,9 +403,8 @@ public class OrderServiceImpl implements OrderService {
 
         User owner = userMapper.selectById(ownerId);                                     // 下单用户实体
         // 下单时无负责人，看护者快照传 null；分配成功后再由 refreshKeeperSnapshot 回填
-        orderSnapshotService.createForOrder(order, owner, pet, merchant, null, service, request);
+        orderSnapshotService.createForOrder(order, owner, pet, merchant, null, service);
 
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());                              // 刷新看护者当前宠物列表（此时 keeper 为空，统一收口）
         broadcastOrderChange(order);                                                     // 广播订单变更
         schedulePaymentTimeoutCheck(order);                                              // 安排支付超时检查
         return toDTOEnriched(order);                                                     // 返回富化 DTO
@@ -454,9 +433,7 @@ public class OrderServiceImpl implements OrderService {
         requireEnabledCategory(service);                                                     // 服务所属分类必须启用
         String unit = assertServiceUnitSupported(service);                                   // 验证并取回服务单位
         Merchant merchant = requireFutureBookingEligibleMerchant(service.getMerchant_id_wsh()); // 验证商家可预约
-        assertMerchantPayloadCompatible(request.getMerchant_id_wsh(), merchant.getId_wsh()); // 验证服务归属商家
         assertServiceVersionMatches(service, request.getService_version_wsh());              // 验证服务版本，防止改价后未刷新
-        assertBillingUnitCompatible(request.getBilling_unit_wsh(), unit);                    // 验证客户端计费单位与服务一致
         assertExpectedUnitPrice(service, request.getExpected_unit_price_wsh());              // 验证客户端期望单价与服务一致
 
         // 2. 时间 / 数量 / 时长
@@ -531,7 +508,7 @@ public class OrderServiceImpl implements OrderService {
         }
         var interval = new OrderOccupancy.Interval(deliveryTime, occupiedUntil);
         for (PetOrder booked : loadOccupancyCandidates(null, pet.getId_wsh(), deliveryTime, occupiedUntil, null)) {
-            if (OrderOccupancy.overlaps(interval, OrderOccupancy.intervalOf(booked))) {
+            if (OrderOccupancy.overlaps(interval, OrderOccupancy.scheduledIntervalOf(booked))) {
                 throw new BusinessException(409, BookingErrorCode.SLOT_UNAVAILABLE, "该宠物在此时段已有预约");
             }
         }
@@ -551,21 +528,10 @@ public class OrderServiceImpl implements OrderService {
             couponDiscount);
     }
 
-    /**
-     * 业务作用：取消待付款订单，释放优惠券，刷新看护者容量。
-     * 数据处理：使用乐观锁（WHERE status=PENDING）更新，防止并发取消。
-     * 业务规则：1. 校验订单归属 2. 校验订单状态为PENDING 3. 乐观锁更新失败则说明状态已变化
-     *
-     * @param ownerId 主人ID
-     * @param orderId 订单ID
-     */
     @Transactional
     @Override
-    public void cancelOrderById(Long ownerId, Long orderId) {
-        PetOrder order = orderMapper.selectById(orderId);
-        if (order == null) {
-            throw new BusinessException("订单不存在");
-        }
+    public void cancelOrder(Long ownerId, Long orderId) {
+        PetOrder order = getById(orderId);
         if (!ownerId.equals(order.getOwner_id_wsh())) {
             throw new BusinessException("无权限取消此订单");
         }
@@ -582,121 +548,51 @@ public class OrderServiceImpl implements OrderService {
         }
         couponService.releaseForOrder(order.getId_wsh());
         order.setStatus_wsh(OrderStatus.CANCELLED);
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
     }
 
-    /**
-     * 【根据订单号取消订单（已废弃）】
-     *
-     * @deprecated 请使用 cancelOrderById
-     * @param ownerId 主人ID
-     * @param orderNo 订单编号
-     */
-    @Deprecated
-    @Transactional
-    @Override
-    public void cancelOrder(Long ownerId, String orderNo) {
-        PetOrder order = getByOrderNo(orderNo);
-        cancelOrderById(ownerId, order.getId_wsh());
-    }
-
-    // 负责人分配（抢单 / 指派 / 超时自动分配）
+    // 负责人分配（支付后系统自动派单 / 商家改派）
 
     /**
-     * 【看护者抢单】
+     * 【商家改派负责人】
      *
      * 业务作用：
-     * 已支付且尚未分配负责人的订单，由订单所属商家名下的看护者主动领取；
-     * 抢单成功即进入 confirmed，不再需要额外一次接单确认。
-     *
-     * 并发控制：
-     * CAS 更新（WHERE status='paid' AND keeper_id IS NULL），同一订单只会被一人抢到。
+     * 商家管理员把已确认订单的负责人改成名下另一位看护者。
+     * 系统在支付成功后自动派单，商家不再手动指派待分配订单，只保留改派。
      */
-    @Transactional
-    @Override
-    public void claimOrder(Long userId, String orderNo) {
-        PetOrder order = getByOrderNo(orderNo);
-        if (!OrderStatus.PAID.equals(order.getStatus_wsh())) {
-            throw new BusinessException(400, "当前订单状态无法接单");
-        }
-        if (order.getKeeper_id_wsh() != null) {
-            throw new BusinessException(400, "订单已有负责人，无法抢单");
-        }
-        Keeper keeper = keeperMapper.selectOne(new LambdaQueryWrapper<Keeper>()
-                .eq(Keeper::getUser_id_wsh, userId)
-                .eq(Keeper::getMerchant_id_wsh, order.getMerchant_id_wsh())
-                .in(Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES)
-                .last("LIMIT 1"));
-        if (keeper == null) {
-            throw new BusinessException(403, "只有该商家名下在职的看护者可以抢单");
-        }
-        // 规则 B2：未通过审核的商家暂停新的 Keeper 分配（已分配订单的改派不受此约束）。
-        if (!isMerchantApprovedForAssignment(order.getMerchant_id_wsh())) {
-            throw new BusinessException(400, BookingErrorCode.MERCHANT_NOT_APPROVED, "商家未通过审核");
-        }
-        if (!assignTo(order, keeper)) {
-            throw new BusinessException(400, "订单已被其他看护者接单");
-        }
-        log.info("看护者[{}]抢单成功, 订单编号: {}", keeper.getId_wsh(), order.getOrder_no_wsh());
-    }
-
-    /**
-     * 【商家指派负责人】
-     *
-     * 业务作用：
-     * 商家管理员把待分配订单指派给名下某个看护者，指派成功即 confirmed。
-     * 指派前重新执行资质、容量校验——与抢单、自动分配共用同一条校验链。
-     */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public void assignOrder(Long userId, String orderNo, Long keeperId) {
         PetOrder order = getByOrderNo(orderNo);
         if (!merchantService.isOwner(order.getMerchant_id_wsh(), userId)) {
-            throw new BusinessException(403, "只有订单所属商家的管理员可以指派");
+            throw new BusinessException(403, "只有订单所属商家的管理员可以改派");
         }
         Keeper keeper = requireFutureBookableKeeper(keeperId);
         Merchant assignMerchant = merchantMapper.selectById(order.getMerchant_id_wsh());
         if (assignMerchant == null) {
-            throw new BusinessException(400, "订单所属商家不存在，无法指派");
+            throw new BusinessException(400, "订单所属商家不存在，无法改派");
         }
         validateKeeperMerchant(keeper, assignMerchant);
 
-        if (OrderStatus.PAID.equals(order.getStatus_wsh())) {
-            if (order.getKeeper_id_wsh() != null) {
-                throw new BusinessException(400, "订单已有负责人，如需更换请使用改派");
-            }
-            // 规则 B2：仅新分配校验商家审核状态；改派分支（CONFIRMED）属已分配订单履约，不检查。
-            MerchantServiceImpl.assertMerchantApproved(assignMerchant);
-            if (!assignTo(order, keeper)) {
-                throw new BusinessException(400, "订单已被其他看护者接走，请刷新后重试");
-            }
-            log.info("订单[{}]被指派给看护者[{}]", order.getOrder_no_wsh(), keeper.getId_wsh());
-            return;
+        if (!OrderStatus.CONFIRMED.equals(order.getStatus_wsh())) {
+            throw new BusinessException(400, "仅已确认订单可以改派");
         }
-
-        if (OrderStatus.CONFIRMED.equals(order.getStatus_wsh())) {
-            // 改派：看护者排班冲突时，商家把订单转给另一位看护者，
-            // 不必让用户退款重下
-            if (order.getKeeper_id_wsh() == null) {
-                throw new BusinessException(400, "订单负责人数据异常，无法改派");
-            }
-            if (order.getKeeper_id_wsh().equals(keeper.getId_wsh())) {
-                throw new BusinessException(400, "订单已指派给该看护者，无需重复指派");
-            }
-            if (!reassignTo(order, keeper)) {
-                throw new BusinessException(400, "订单负责人已变化，请刷新后重试");
-            }
-            log.info("订单[{}]由看护者[{}]改派给[{}]",
-                    order.getOrder_no_wsh(), order.getKeeper_id_wsh(), keeper.getId_wsh());
-            return;
+        // 改派：看护者排班冲突时，商家把订单转给另一位看护者，不必让用户退款重下
+        if (order.getKeeper_id_wsh() == null) {
+            throw new BusinessException(400, "订单负责人数据异常，无法改派");
         }
-
-        throw new BusinessException(400, "当前订单状态无法指派或改派");
+        if (order.getKeeper_id_wsh().equals(keeper.getId_wsh())) {
+            throw new BusinessException(400, "订单已指派给该看护者，无需重复指派");
+        }
+        if (!reassignTo(order, keeper, userId)) {
+            throw new BusinessException(400, "订单负责人已变化，请刷新后重试");
+        }
+        log.info("订单[{}]由看护者[{}]改派给[{}]",
+                order.getOrder_no_wsh(), order.getKeeper_id_wsh(), keeper.getId_wsh());
     }
 
     /**
-     * 分配 / 改派共用的准入校验：考勤 → 资质 → 占用区间 → 容量（含 FOR UPDATE）。
+     * 分配和改派先查考勤，再按占用区间校验容量。
      * 只抽取校验流程；CAS 条件、状态写入与后续副作用仍由 assignTo / reassignTo 各自保留。
      *
      * 考勤放最前面：未打卡的看护者接了单也交接不了宠物（markReceived 会 403），
@@ -704,13 +600,11 @@ public class OrderServiceImpl implements OrderService {
      */
     private void validateKeeperAssignment(PetOrder order, Keeper keeper, String action) {
         keeperAttendanceService.requireKeeperOnDuty(keeper.getId_wsh(), order.getMerchant_id_wsh());
-        validateKeeperQualification(keeper.getId_wsh());
         OrderOccupancy.Interval interval = OrderOccupancy.intervalOf(order);
         if (interval == null) {
             throw new BusinessException(400, "订单服务时间缺失，无法" + action);
         }
-        ensureKeeperIntervalCapacity(keeper.getId_wsh(), interval.start(), interval.endExclusive(),
-                order.getId_wsh(), keeper.getMax_pets_wsh(), true);
+        ensureKeeperIntervalCapacity(keeper.getId_wsh(), interval, order.getId_wsh());
     }
 
     /**
@@ -740,41 +634,21 @@ public class OrderServiceImpl implements OrderService {
         } catch (Exception e) {
             log.warn("回填看护者快照失败, 订单={}, keeper={}", order.getId_wsh(), keeper.getId_wsh(), e);
         }
-        refreshKeeperCurrentPets(keeper.getId_wsh());
         broadcastOrderChange(order);
-        // 已被接走：通知同商家其它看护者把这一单从「待抢单」移除
-        orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
+        publishOrderAcceptedEvent(order, keeper);
         return true;
     }
 
     /**
-     * 确认已带负责人的历史订单（兼容路径）。
-     * <p>
-     * 新下单流程不再指定负责人，订单一律进待分配池；但历史订单（含早期 AI 智能下单）
-     * 可能以 paid + keeper 的状态存在，超时扫描仍需能把这批订单正常确认，
-     * 否则它们会被当成「无人可分配」而取消退款。
+     * 发布接单事件（事务提交后由 OrderAcceptedNotifier 写站内通知）。
+     * 通知失败不影响接单主流程。
      */
-    private boolean confirmPaidOrder(PetOrder order) {
-        // 存量订单自动确认：只校验商家存在性。
-        // 未来预约开关只约束新订单准入（规则 A）；审核状态变化不影响已分配订单继续履约（规则 B2）；
-        // Keeper 资质 / 容量 / 状态校验全部保留。
-        loadMerchantOrThrow(order.getMerchant_id_wsh());
-        Keeper keeper = requireFutureBookableKeeper(order.getKeeper_id_wsh());
-        validateKeeperQualification(keeper.getId_wsh());
-        ensureKeeperCapacityForOrder(order, keeper.getMax_pets_wsh());
-
-        PetOrder update = new PetOrder();
-        update.setStatus_wsh(OrderStatus.CONFIRMED);
-        int updated = orderMapper.update(update, new LambdaUpdateWrapper<PetOrder>()
-                .eq(PetOrder::getId_wsh, order.getId_wsh())
-                .eq(PetOrder::getStatus_wsh, OrderStatus.PAID));
-        if (updated == 0) {
-            return false;
+    private void publishOrderAcceptedEvent(PetOrder order, Keeper keeper) {
+        try {
+            eventPublisher.publishEvent(new OrderAcceptedEvent(order.getId_wsh(), keeper.getId_wsh()));
+        } catch (Exception e) {
+            log.warn("发布接单事件失败, 订单={}", order.getOrder_no_wsh(), e);
         }
-        order.setStatus_wsh(OrderStatus.CONFIRMED);
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
-        broadcastOrderChange(order);
-        return true;
     }
 
     /**
@@ -783,11 +657,12 @@ public class OrderServiceImpl implements OrderService {
      * 与 {@link #assignTo} 的区别是 CAS 条件从「无负责人」变成「负责人仍是旧值」，
      * 这样两个商家管理员同时改派时只有一个能成功。
      *
-     * @param order  已确认且带负责人的订单
-     * @param keeper 新看护者
+     * @param order          已确认且带负责人的订单
+     * @param keeper         新看护者
+     * @param operatorUserId 执行改派的商家用户
      * @return true 表示改派成功
      */
-    private boolean reassignTo(PetOrder order, Keeper keeper) {
+    private boolean reassignTo(PetOrder order, Keeper keeper, Long operatorUserId) {
         Long previousKeeperId = order.getKeeper_id_wsh();
         validateKeeperAssignment(order, keeper, "改派");
 
@@ -806,10 +681,46 @@ public class OrderServiceImpl implements OrderService {
         } catch (Exception e) {
             log.warn("改派后回填看护者快照失败, 订单={}, keeper={}", order.getId_wsh(), keeper.getId_wsh(), e);
         }
-        refreshKeeperCurrentPets(previousKeeperId);
-        refreshKeeperCurrentPets(keeper.getId_wsh());
         broadcastOrderChange(order);
+        publishOrderReassignedEvent(order, previousKeeperId, keeper, operatorUserId);
         return true;
+    }
+
+    /**
+     * 发布改派事件（事务提交后由 OrderReassignedNotifier 通知订单主人、新老看护者）。
+     * 通知失败不影响改派主流程。
+     */
+    private void publishOrderReassignedEvent(PetOrder order, Long previousKeeperId, Keeper keeper, Long operatorUserId) {
+        try {
+            eventPublisher.publishEvent(new OrderReassignedEvent(
+                    order.getId_wsh(), previousKeeperId, keeper.getId_wsh(), operatorUserId));
+        } catch (Exception e) {
+            log.warn("发布改派事件失败, 订单={}", order.getOrder_no_wsh(), e);
+        }
+    }
+
+    /**
+     * 支付后立即尝试自动派单：有可用看护者就分配并置为 confirmed；
+     * 暂无可分配看护者时保持 paid，交给接单超时链路重试，到期仍无人则取消退款。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
+    @Override
+    public boolean autoAssignPaidOrder(String orderNo) {
+        if (isBlank(orderNo)) {
+            return false;
+        }
+        PetOrder order = orderMapper.selectOne(
+                new LambdaQueryWrapper<PetOrder>().eq(PetOrder::getOrder_no_wsh, orderNo));
+        if (order == null || !OrderStatus.PAID.equals(order.getStatus_wsh())
+                || order.getKeeper_id_wsh() != null) {
+            return false;
+        }
+        // 规则 B2：商家未通过审核时暂停新分配，订单保持 paid。
+        if (!isMerchantApprovedForAssignment(order.getMerchant_id_wsh())) {
+            log.info("商家未通过审核，暂停分配, 订单={}", order.getOrder_no_wsh());
+            return false;
+        }
+        return autoAssign(order);
     }
 
     /**
@@ -833,10 +744,19 @@ public class OrderServiceImpl implements OrderService {
             log.info("商家未通过审核，暂停分配, 订单={}", order.getOrder_no_wsh());
             return false;
         }
+        if (autoAssign(order)) {
+            return true;
+        }
+        cancelUnassignableOrder(order);
+        return false;
+    }
+
+    /** 按候选人顺序尝试分配，成功返回 true；不取消订单。 */
+    private boolean autoAssign(PetOrder order) {
         for (Keeper candidate : rankAssignableKeepers(order)) {
             try {
                 if (assignTo(order, candidate)) {
-                    log.info("订单[{}]超时自动分配给看护者[{}]",
+                    log.info("订单[{}]自动分配给看护者[{}]",
                             order.getOrder_no_wsh(), candidate.getId_wsh());
                     return true;
                 }
@@ -850,19 +770,16 @@ public class OrderServiceImpl implements OrderService {
                         order.getOrder_no_wsh(), candidate.getId_wsh(), e);
             }
         }
-        cancelUnassignableOrder(order);
         return false;
     }
 
-    /** 候选看护者排序：负载比升序 → 评分降序 → ID 升序（保证结果稳定）。 */
+    /** 候选看护者排序：负载比升序 → ID 升序（保证结果稳定）。 */
     private List<Keeper> rankAssignableKeepers(PetOrder order) {
         List<Keeper> keepers = keeperMapper.selectList(new LambdaQueryWrapper<Keeper>()
                 .eq(Keeper::getMerchant_id_wsh, order.getMerchant_id_wsh())
                 .in(Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES));
         return keepers.stream()
                 .sorted(Comparator.comparingDouble(this::keeperLoadRatio)
-                        .thenComparing(k -> k.getRating_wsh() == null ? BigDecimal.ZERO : k.getRating_wsh(),
-                                Comparator.reverseOrder())
                         .thenComparing(Keeper::getId_wsh))
                 .toList();
     }
@@ -875,7 +792,7 @@ public class OrderServiceImpl implements OrderService {
         return (double) current / max;
     }
 
-    // 只有订单状态和原负责人都没变，才能退款。避免误退刚被抢走或改派的订单。
+    // 只有订单状态和原负责人都没变，才能退款。避免误退刚被派单或改派的订单。
     private void cancelUnassignableOrder(PetOrder order) {
         Long keeperId = order.getKeeper_id_wsh();
         PetOrder update = new PetOrder();
@@ -894,7 +811,6 @@ public class OrderServiceImpl implements OrderService {
             refundPaidOrder(order, "keeper_invalid", "负责人不可用，订单取消退款");
         }
         broadcastOrderChange(order);
-        if (keeperId == null) orderStatusBroadcaster.broadcastPoolChange(order, "pool-removed");
         log.warn("无法分配订单，已取消并退款: {}, keeper={}", order.getOrder_no_wsh(), keeperId);
     }
 
@@ -911,6 +827,13 @@ public class OrderServiceImpl implements OrderService {
                     reason + ":order:" + order.getId_wsh(),
                     description + " - " + order.getOrder_no_wsh());
         }
+        AfterCommit.run(() -> {
+            try {
+                messageSender.sendOrderRefundNotify(order.getId_wsh());
+            } catch (Exception e) {
+                log.warn("发送订单退款完成通知消息失败，订单编号: {}", order.getOrder_no_wsh(), e);
+            }
+        });
     }
 
     @Transactional
@@ -934,7 +857,6 @@ public class OrderServiceImpl implements OrderService {
         refundPaidOrder(order, "reject", "商家拒单退款");
 
 
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
     }
 
@@ -942,17 +864,18 @@ public class OrderServiceImpl implements OrderService {
      * 【自动接单超时处理（实现）】
      *
      * 业务作用：
-     * 在独立事务（REQUIRES_NEW）中处理MQ接单超时消息，查询订单并尝试自动确认。
+     * 在独立事务（REQUIRES_NEW）中处理MQ接单超时消息，查询订单并重试自动派单，
+     * 仍无人可分配则取消并全额退款。
      *
      * 调用链：
      * OrderService.autoAcceptPaidOrderIfTimeout()
      * ↓
-     * [REQUIRES_NEW] → orderMapper查询 → confirmPaidOrder()
+     * [REQUIRES_NEW] → orderMapper查询 → autoAssignOrCancel()
      *
      * @param orderNo 订单编号
      * @return 是否自动接单成功
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     @Override
     public boolean autoAcceptPaidOrderIfTimeout(String orderNo) {
         if (isBlank(orderNo)) {
@@ -963,22 +886,8 @@ public class OrderServiceImpl implements OrderService {
         if (order == null || !OrderStatus.PAID.equals(order.getStatus_wsh())) {
             return false;
         }
-        // 下单不再指定负责人，新订单一律走自动分配；
-        // 历史订单（含早期 AI 下单）可能已带负责人，仍走原「超时自动确认」路径。
-        boolean accepted;
-        if (order.getKeeper_id_wsh() == null) {
-            accepted = autoAssignOrCancel(order);
-        } else {
-            try {
-                accepted = confirmPaidOrder(order);
-            } catch (Exception e) {
-                // 负责人已不可用（离职/排满/资质撤销）：必须给出终态，
-                // 否则订单永远停在 paid，用户的钱一直挂在系统账户
-                log.warn("历史订单负责人不可用，取消并退款, 订单={}", order.getOrder_no_wsh(), e);
-                cancelUnassignableOrder(order);
-                accepted = false;
-            }
-        }
+        // 支付后立即派单未成功（无可用看护者/商家暂停），由接单超时链路重试。
+        boolean accepted = autoAssignOrCancel(order);
         if (accepted) {
             log.info("订单已支付超时后自动接单, 订单编号: {}", order.getOrder_no_wsh());
         }
@@ -1090,9 +999,7 @@ public class OrderServiceImpl implements OrderService {
     /**
      * 业务作用：看护者接收宠物，校验交接码与在岗状态后更新为RECEIVED。
      * 业务规则：
-     * 不再校验 GPS 距离。寄养场景是主人把宠物送到看护者处，下单地址与实际
-     * 交接地点本就可能不同（例如帮他人下单、地址填商家地址），用下单坐标
-     * 做基准无法证明"宠物是否交到看护者手上"，因此只保留交接码 + 在岗校验。
+     * 宠物主送宠到店，校验交接码、在岗状态、在店容量和门店距离。
      * 调用链：
      * OrderService.markReceived()
      * ↓
@@ -1102,7 +1009,7 @@ public class OrderServiceImpl implements OrderService {
      * @param userId  用户ID
      * @param request 接收请求DTO
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public void markReceived(Long userId, OrderReceivedRequestDTO request) {
         if (request == null) {
@@ -1145,7 +1052,7 @@ public class OrderServiceImpl implements OrderService {
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, OrderStatus.CONFIRMED));
         if (updated == 0) {
-            throw new BusinessException(400, "Order status changed, cannot mark received");
+            throw new BusinessException(400, "订单状态已变更，无法确认接收宠物");
         }
         order.setStatus_wsh(OrderStatus.RECEIVED);
         order.setReceived_at_wsh(receivedAt);
@@ -1154,6 +1061,7 @@ public class OrderServiceImpl implements OrderService {
         order.setReceived_longitude_wsh(request.getReceived_longitude_wsh());
         order.setReceived_accuracy_wsh(request.getReceived_accuracy_wsh());
         order.setReceived_distance_m_wsh(receivedDistance);
+        keeperService.refreshCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
     }
 
@@ -1178,19 +1086,25 @@ public class OrderServiceImpl implements OrderService {
             log.warn("交接距离校验已关闭（allow-debug-skip=true），订单号={}", order.getOrder_no_wsh());
             return null;
         }
-        if (order.getDelivery_latitude_wsh() == null || order.getDelivery_longitude_wsh() == null) {
-            throw new BusinessException(400, "订单未记录约定送达坐标，无法校验交接位置，请联系平台处理");
+        BigDecimal latitude = order.getDelivery_latitude_wsh();
+        BigDecimal longitude = order.getDelivery_longitude_wsh();
+        // 旧单的送达坐标可能属于主人，只认可门店来源的冻结坐标。
+        if (!"merchant".equals(order.getDelivery_location_source_wsh())) {
+            Merchant merchant = order.getMerchant_id_wsh() == null ? null : merchantMapper.selectById(order.getMerchant_id_wsh());
+            latitude = merchant == null ? null : merchant.getLatitude_wsh();
+            longitude = merchant == null ? null : merchant.getLongitude_wsh();
+        }
+        if (!GeoDistanceUtils.isValidCoordinate(latitude, longitude)) {
+            throw new BusinessException(400, "缺少有效的门店坐标，无法校验交接位置，请联系平台处理");
         }
         if (request.getReceived_latitude_wsh() == null || request.getReceived_longitude_wsh() == null) {
             throw new BusinessException(400, "未获取到当前定位，请允许定位后重试");
         }
-        if (!GeoDistanceUtils.isValidCoordinate(order.getDelivery_latitude_wsh(), order.getDelivery_longitude_wsh())
-                || !GeoDistanceUtils.isValidCoordinate(request.getReceived_latitude_wsh(), request.getReceived_longitude_wsh())) {
+        if (!GeoDistanceUtils.isValidCoordinate(request.getReceived_latitude_wsh(), request.getReceived_longitude_wsh())) {
             throw new BusinessException(400, "交接位置坐标无效");
         }
         double meters = GeoDistanceUtils.distanceMeters(
-                order.getDelivery_latitude_wsh(),
-                order.getDelivery_longitude_wsh(),
+                latitude, longitude,
                 request.getReceived_latitude_wsh(),
                 request.getReceived_longitude_wsh());
         if (meters > handoverRadiusMeters) {
@@ -1210,7 +1124,7 @@ public class OrderServiceImpl implements OrderService {
      * OrderService.startService()
      * ↓
      * getByOrderNo() → checkMerchantOrKeeperOrderAccess() → requireKeeperOnDuty()
-     * → 乐观锁更新IN_PROGRESS + started_at + start_photo → refreshKeeperCurrentPets() → broadcastOrderChange()
+     * → 乐观锁更新IN_PROGRESS + started_at + start_photo → broadcastOrderChange()
      *
      * @param userId     用户ID
      * @param orderNo    订单编号
@@ -1238,12 +1152,11 @@ public class OrderServiceImpl implements OrderService {
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, OrderStatus.RECEIVED));
         if (updated == 0) {
-            throw new BusinessException(400, "Order status changed, cannot start service");
+            throw new BusinessException(400, "订单状态已变更，无法开始服务");
         }
         order.setStarted_at_wsh(startedAt);
         order.setStart_photo_wsh(normalizedPhoto);
         order.setStatus_wsh(OrderStatus.IN_PROGRESS);
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
     }
 
@@ -1267,7 +1180,7 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public OrderCheckoutDTO completeOrder(Long userId, OrderCompleteRequestDTO request) {
         if (request == null) {
@@ -1332,13 +1245,13 @@ public class OrderServiceImpl implements OrderService {
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, OrderStatus.IN_PROGRESS));
         if (updated == 0) {
-            throw new BusinessException(400, "Order status changed, cannot complete order");
+            throw new BusinessException(400, "订单状态已变更，无法完成订单");
         }
         order.setStatus_wsh(OrderStatus.COMPLETED);
         order.setCompleted_at_wsh(completedAt);
         order.setCheckout_confirmed_at_wsh(completedAt);
         settleOrderToMerchant(order);
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
+        keeperService.refreshCurrentPets(order.getKeeper_id_wsh());
         publishCompletedEvent(order);
         broadcastOrderChange(order);
     }
@@ -1352,13 +1265,13 @@ public class OrderServiceImpl implements OrderService {
      * 调用链：
      * OrderService.updateOrderStatus()
      * ↓
-     * 校验状态合法性 → guardManualStatusUpdate() → 预订状态时检查冲突/容量
-     * → 乐观锁更新 → 取消时释放券/会员 → 完成时结算/发事件 → refreshKeeperCurrentPets() → broadcastOrderChange()
+     * 校验状态合法性 → guardManualStatusUpdate() → 接收时检查排班和在住容量
+     * → 乐观锁更新 → 接收时刷新在住数量 → broadcastOrderChange()
      *
      * @param orderNo 订单编号
      * @param status  目标状态
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public void updateOrderStatus(String orderNo, String status) {
         if (status == null || !VALID_STATUSES.contains(status)) {
@@ -1370,9 +1283,12 @@ public class OrderServiceImpl implements OrderService {
             return;
         }
         guardManualStatusUpdate(order, status);
-        if (BOOKING_STATUSES.contains(status)) {
-            Keeper keeper = keeperMapper.selectById(order.getKeeper_id_wsh());
-            ensureKeeperCapacityForOrder(order, keeper != null ? keeper.getMax_pets_wsh() : null);
+        if (OrderStatus.RECEIVED.equals(status)) {
+            ensureKeeperInStoreCapacityForReceive(order);
+            OrderOccupancy.Interval interval = OrderOccupancy.intervalOf(order);
+            if (interval != null) {
+                ensureKeeperIntervalCapacity(order.getKeeper_id_wsh(), interval, order.getId_wsh());
+            }
         }
         String previousStatus = order.getStatus_wsh();
         // 防御性检查前置：转移表只允许 confirmed→received→in_progress，
@@ -1386,9 +1302,11 @@ public class OrderServiceImpl implements OrderService {
                 .eq(PetOrder::getId_wsh, order.getId_wsh())
                 .eq(PetOrder::getStatus_wsh, previousStatus));
         if (updated == 0) {
-            throw new BusinessException(400, "Order status changed, cannot update manually");
+            throw new BusinessException(400, "订单状态已变更，无法手动更新");
         }
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
+        if (OrderStatus.RECEIVED.equals(status)) {
+            keeperService.refreshCurrentPets(order.getKeeper_id_wsh());
+        }
         broadcastOrderChange(order);
     }
 
@@ -1481,19 +1399,11 @@ public class OrderServiceImpl implements OrderService {
         return merchant;
     }
 
-    /**
-     * 到店交接要求门店必须配置经纬度。
-     * <p>
-     * 送达地址固定取门店地址，坐标是订单快照与交接校验的唯一位置来源；门店缺坐标时
-     * 订单一落库就是一条无法定位的脏数据，因此在下单口直接拦掉，而不是等交接时才发现。
-     * <p>
-     * 只在创建订单时校验，报价/档期查询不受影响（用户仍可浏览服务）。
-     */
-    private void requireMerchantCoordinates(Merchant merchant) {
-        if (merchant == null
-            || merchant.getLatitude_wsh() == null
-            || merchant.getLongitude_wsh() == null) {
-            throw new BusinessException(400, "该门店未配置位置坐标，暂不可下单，请联系平台补充");
+    /** 送宠和接回共用门店位置，仅在创建订单时校验。 */
+    private void requireMerchantLocation(Merchant merchant) {
+        if (merchant == null || isBlank(merchant.getAddress_wsh())
+            || !GeoDistanceUtils.isValidCoordinate(merchant.getLatitude_wsh(), merchant.getLongitude_wsh())) {
+            throw new BusinessException(400, "该门店未配置地址或位置坐标，暂不可下单");
         }
     }
 
@@ -1507,22 +1417,6 @@ public class OrderServiceImpl implements OrderService {
     private void validateKeeperMerchant(Keeper keeper, Merchant merchant) {
         if (keeper.getMerchant_id_wsh() == null || !keeper.getMerchant_id_wsh().equals(merchant.getId_wsh())) {
             throw new BusinessException(400, "看护者不属于所选商户");
-        }
-    }
-
-    /**
-     * 校验看护者至少拥有一项已审核通过的资质。
-     *
-     * @param keeperId 看护者 ID
-     * @throws BusinessException 不存在已通过的资质时抛出
-     */
-    private void validateKeeperQualification(Long keeperId) {
-        List<com.pet.qualification.dto.QualificationDTO> quals = qualificationService.listByOwner(
-            QualificationService.OWNER_TYPE_KEEPER, keeperId, false);
-        boolean hasApproved = quals.stream().anyMatch(
-            q -> QualificationService.STATUS_APPROVED.equals(q.getStatus_wsh()));
-        if (!hasApproved) {
-            throw new BusinessException(400, "该看护者资质尚未通过审核，无法接单");
         }
     }
 
@@ -1546,24 +1440,6 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(400, BookingErrorCode.UNSUPPORTED_SERVICE_UNIT, "服务计费单位不受支持");
         }
         return unit;
-    }
-
-    /**
-     * 校验客户端提交的计费单位（可选）与服务端派生单位一致；空值跳过校验（旧客户端兼容）。
-     *
-     * @param clientUnit  客户端提交的单位（可空）
-     * @param serverUnit  服务端根据服务派生的规范化单位
-     * @throws BusinessException 客户端单位与服务单位不一致时抛出 UNIT_MISMATCH
-     */
-    static void assertBillingUnitCompatible(String clientUnit, String serverUnit) {
-        if (clientUnit == null || clientUnit.isBlank()) {
-            return;
-        }
-        String normalized = BookingUnit.normalize(clientUnit);
-        if (normalized == null || !normalized.equals(serverUnit)) {
-            throw new BusinessException(400, BookingErrorCode.UNIT_MISMATCH,
-                    "提交的计费单位与服务不一致，服务端以服务记录为准");
-        }
     }
 
     /**
@@ -1686,28 +1562,12 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 兼容窗口内的商家字段校验：允许旧客户端继续携带 merchant_id_wsh，
-     * 但与服务端基于服务派生的商家不一致时拒绝（SERVICE_MERCHANT_MISMATCH）。
-     * 该字段永不参与商家选择。
-     *
-     * @param clientMerchantId 旧客户端提交的商家ID（可空）
-     * @param derivedMerchantId 服务端根据服务派生的商家ID
-     * @throws BusinessException 客户端值与派生值不一致时抛出 SERVICE_MERCHANT_MISMATCH
-     */
-    static void assertMerchantPayloadCompatible(Long clientMerchantId, Long derivedMerchantId) {
-        if (clientMerchantId != null && !clientMerchantId.equals(derivedMerchantId)) {
-            throw new BusinessException(400, BookingErrorCode.SERVICE_MERCHANT_MISMATCH,
-                    "提交的商家与服务归属不一致，商家由服务端根据服务派生");
-        }
-    }
-
-    /**
      * session/hour 模式必须提交开始槽位（来自可用性接口）。
      */
     private LocalDateTime requireSlotStart(OrderCreateRequestDTO request) {
         LocalDateTime slotStart = request.getStart_time_wsh();
         if (slotStart == null) {
-            throw new BusinessException(400, "session/hour 服务必须选择开始槽位(startTime)");
+            throw new BusinessException(400, "按次或按小时计费的服务必须选择开始时段（startTime）");
         }
         return slotStart;
     }
@@ -1792,17 +1652,11 @@ public class OrderServiceImpl implements OrderService {
                                                    Long excludeOrderId) {
         LocalDate startDate = start.toLocalDate();
         LocalDate endDate = end.minusNanos(1).toLocalDate().plusDays(1);
-        LambdaQueryWrapper<PetOrder> wrapper = new LambdaQueryWrapper<>();
+        LambdaQueryWrapper<PetOrder> wrapper = OrderMapper.occupancyCandidates(startDate, endDate);
         if (keeperId != null) {
             wrapper.eq(PetOrder::getKeeper_id_wsh, keeperId);
         }
-        wrapper.eq(petId != null, PetOrder::getPet_id_wsh, petId)
-                .in(PetOrder::getStatus_wsh, BOOKING_STATUSES)
-                .and(w -> w
-                        .and(x -> x.lt(PetOrder::getStart_date_wsh, endDate)
-                                .ge(PetOrder::getEnd_date_wsh, startDate))
-                        .or()
-                        .in(PetOrder::getStatus_wsh, CURRENT_PET_STATUSES));
+        wrapper.eq(petId != null, PetOrder::getPet_id_wsh, petId);
         if (excludeOrderId != null) {
             wrapper.ne(PetOrder::getId_wsh, excludeOrderId);
         }
@@ -1814,30 +1668,23 @@ public class OrderServiceImpl implements OrderService {
         return candidates;
     }
 
-    /**
-     * 看护员区间容量：候选订单按「日期窗口 或 已在店未完成」加载后，
-     * 用事件扫描求「任一时刻同时在养数」的峰值，峰值超过上限才拒绝。
-     *
-     * @param lockRow 是否对看护者行加锁。下单必须为 true（与插入串行化，防超卖）；
-     *                价格预览必须为 false —— 预览是只读事务，MySQL 的 READ ONLY 事务里
-     *                执行 SELECT ... FOR UPDATE 会直接报 1792，而且即便不报错，
-     *                预览每次改日期都抢一把行锁会阻塞真实下单。
-     */
-    private void ensureKeeperIntervalCapacity(Long keeperId, LocalDateTime start, LocalDateTime end,
-                                              Long excludeOrderId, Integer maxPets, boolean lockRow) {
-        int capacity = maxPets == null ? 0 : maxPets;
-        if (capacity <= 0) {
-            throw new BusinessException(400, "看护者容量不足");
+    // 先锁定上限，再以 READ_COMMITTED 读取前一笔事务提交的占用。
+    private int lockedCapacity(Long keeperId) {
+        Integer capacity = keeperId == null ? null : keeperMapper.selectMaxPetsForUpdate(keeperId);
+        if (capacity == null || capacity <= 0) {
+            throw new BusinessException(400, BookingErrorCode.CAPACITY_EXCEEDED, "看护者接待上限无效，无法安排接待");
         }
-        if (lockRow) {
-            keeperMapper.selectByIdForUpdate(keeperId);
-        }
-        List<PetOrder> candidates = loadOccupancyCandidates(keeperId, null, start, end, excludeOrderId);
+        return capacity;
+    }
+
+    private void ensureKeeperIntervalCapacity(Long keeperId, OrderOccupancy.Interval interval, Long excludeOrderId) {
+        int capacity = lockedCapacity(keeperId);
+        List<PetOrder> candidates = loadOccupancyCandidates(keeperId, null, interval.start(), interval.endExclusive(), excludeOrderId);
         List<OrderOccupancy.Interval> existing = new ArrayList<>(candidates.size());
         for (PetOrder order : candidates) {
             existing.add(OrderOccupancy.intervalOf(order));
         }
-        int peak = OrderOccupancy.peakConcurrency(existing, new OrderOccupancy.Interval(start, end));
+        int peak = OrderOccupancy.peakConcurrency(existing, interval);
         if (peak > capacity) {
             throw new BusinessException(400, BookingErrorCode.CAPACITY_EXCEEDED,
                     "看护者排班与已有订单冲突");
@@ -1860,30 +1707,11 @@ public class OrderServiceImpl implements OrderService {
         return nights;
     }
 
-    /**
-     * 接收宠物前在 keeper 行锁保护下复核「当前在养数」。
-     * <p>
-     * 预约容量在下单时已经校验过，但实际入店是另一时刻：上一只晚接未完成时仍占名额，
-     * 必须在这里再复核一次，否则会出现实际在养超员（AE16）。
-     */
+    /** 接收前仍是已确认订单，不占在住名额。逾期未接走的宠物仍须计入。 */
     private void ensureKeeperInStoreCapacityForReceive(PetOrder order) {
         Long keeperId = order.getKeeper_id_wsh();
-        if (keeperId == null) {
-            return;
-        }
-        Keeper keeper = keeperMapper.selectByIdForUpdate(keeperId);
-        if (keeper == null) {
-            return;
-        }
-        Integer maxPets = keeper.getMax_pets_wsh();
-        if (maxPets == null || maxPets <= 0) {
-            return;
-        }
-        Long inStore = orderMapper.selectCount(new LambdaQueryWrapper<PetOrder>()
-                .eq(PetOrder::getKeeper_id_wsh, keeperId)
-                .in(PetOrder::getStatus_wsh, CURRENT_PET_STATUSES)
-                .ne(PetOrder::getId_wsh, order.getId_wsh()));
-        if (inStore != null && inStore >= maxPets) {
+        int maxPets = lockedCapacity(keeperId);
+        if (orderMapper.selectCount(OrderMapper.currentPets(keeperId)) >= maxPets) {
             throw new BusinessException(400, BookingErrorCode.CAPACITY_EXCEEDED,
                     "看护者当前在养宠物已达上限，无法接收");
         }
@@ -1908,71 +1736,6 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(400, BookingErrorCode.FULFILLMENT_OUTSIDE_BUSINESS_HOURS,
                     "寄养结束时间不在营业时段内");
         }
-    }
-
-    /**
-     * 按订单自身的占用区间做容量校验。
-     */
-    private void ensureKeeperCapacityForOrder(PetOrder order, Integer maxPets) {
-        OrderOccupancy.Interval interval = OrderOccupancy.intervalOf(order);
-        if (interval == null) {
-            return;
-        }
-        ensureKeeperIntervalCapacity(order.getKeeper_id_wsh(), interval.start(), interval.endExclusive(),
-                order.getId_wsh(), maxPets, true);
-    }
-
-    /**
-     * 刷新keeper的当前宠物数
-     */
-    private void refreshKeeperCurrentPets(Long keeperId) {
-        if (keeperId == null) {
-            return;
-        }
-        Keeper keeper = keeperMapper.selectById(keeperId);
-        if (keeper == null) {
-            return;
-        }
-        // 当前在养 = 已接收/服务中且未完成，不受预约 end_date 过期影响：
-        // 逾期未完成的订单仍占着名额，不能因为日期过了就不算。
-        Long current = orderMapper.selectCount(
-                new LambdaQueryWrapper<PetOrder>()
-                        .eq(PetOrder::getKeeper_id_wsh, keeperId)
-                        .in(PetOrder::getStatus_wsh, CURRENT_PET_STATUSES));
-        keeper.setCurrent_pets_wsh(current == null ? 0 : current.intValue());
-        Merchant merchant = merchantMapper.selectById(keeper.getMerchant_id_wsh());
-        boolean merchantOpen = merchant != null
-                && merchant.getStatus_wsh() != null
-                && merchant.getStatus_wsh() == StatusCode.MERCHANT_APPROVED.getValue()
-                && merchant.getStore_status_wsh() != null
-                && merchant.getStore_status_wsh() == 1;
-        // 看护员主动离线（offline_source_wsh == 1）不被容量刷新覆盖回在线
-        boolean manualOffline = keeper.getOffline_source_wsh() != null
-                && keeper.getOffline_source_wsh() == KeeperService.OFFLINE_SOURCE_MANUAL;
-        if (keeper.getMax_pets_wsh() != null && keeper.getMax_pets_wsh() > 0) {
-            if (current >= keeper.getMax_pets_wsh()) {
-                if (keeper.getStatus_wsh() != StatusCode.KEEPER_BUSY.getValue()) {
-                    keeper.setStatus_wsh(StatusCode.KEEPER_BUSY.getValue());
-                }
-            } else if (merchantOpen && !manualOffline) {
-                if (keeper.getStatus_wsh() != StatusCode.KEEPER_ACTIVE.getValue()) {
-                    keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-                    keeper.setOffline_source_wsh(KeeperService.OFFLINE_SOURCE_SYSTEM);
-                }
-            } else if (!merchantOpen && keeper.getStatus_wsh() != StatusCode.KEEPER_OFFLINE.getValue()) {
-                keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
-                keeper.setOffline_source_wsh(KeeperService.OFFLINE_SOURCE_SYSTEM);
-            }
-        } else if (merchantOpen && !manualOffline) {
-            if (keeper.getStatus_wsh() != StatusCode.KEEPER_ACTIVE.getValue()) {
-                keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-                keeper.setOffline_source_wsh(KeeperService.OFFLINE_SOURCE_SYSTEM);
-            }
-        } else if (!merchantOpen && keeper.getStatus_wsh() != StatusCode.KEEPER_OFFLINE.getValue()) {
-            keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
-            keeper.setOffline_source_wsh(KeeperService.OFFLINE_SOURCE_SYSTEM);
-        }
-        keeperMapper.updateById(keeper);
     }
 
     /**
@@ -2019,6 +1782,12 @@ public class OrderServiceImpl implements OrderService {
                 "order", String.valueOf(order.getId_wsh()),
                 "settlement:order:" + order.getId_wsh(),
                 "订单完成结算 - " + order.getOrder_no_wsh());
+        try {
+            eventPublisher.publishEvent(new OrderSettledEvent(order.getId_wsh(), merchant.getUser_id_wsh(),
+                    order.getOrder_no_wsh(), amount));
+        } catch (Exception e) {
+            log.warn("发布订单结算通知事件失败，订单编号: {}", order.getOrder_no_wsh(), e);
+        }
     }
 
     private BigDecimal defaultMoney(BigDecimal amount) {
@@ -2049,23 +1818,16 @@ public class OrderServiceImpl implements OrderService {
                 Merchant::getId_wsh, Merchant::getName_wsh, Merchant::getPhone_wsh, Merchant::getAddress_wsh);
         Set<Long> orderIds = collectIds(orders, PetOrder::getId_wsh);
         var snapshotMap = orderSnapshotService.findDTOMapByOrderIds(orderIds);
-        Map<Long, Set<String>> ratedTypesByOrder = new HashMap<>();
-        for (Map<String, Object> row : ratingMapper.selectOrderRatingTypes(orderIds)) {
-            Object orderId = row.get("orderId");
-            Object targetType = row.get("targetType");
-            if (orderId == null || targetType == null) continue;
-            ratedTypesByOrder.computeIfAbsent(((Number) orderId).longValue(), k -> new HashSet<>())
-                    .add(String.valueOf(targetType));
-        }
         return orders.stream()
                 .map(order -> {
                     OrderDTO dto = toDTO(order);
                     fillDTO(dto, order, serviceMap, userMap, petMap, keeperMap, merchantMap);
-                    dto.setSnapshot_wsh(snapshotMap.get(order.getId_wsh()));
-                    Set<String> ratedTypes = ratedTypesByOrder.getOrDefault(order.getId_wsh(), Set.of());
-                    boolean serviceRated = ratedTypes.contains("service");
-                    boolean keeperRated = ratedTypes.contains("keeper");
-                    dto.setHas_feedback_wsh(serviceRated && (order.getKeeper_id_wsh() == null || keeperRated));
+                    var snapshot = snapshotMap.get(order.getId_wsh());
+                    dto.setSnapshot_wsh(snapshot);
+                    if (snapshot != null && snapshot.getMerchant_snapshot_wsh() != null
+                            && snapshot.getMerchant_snapshot_wsh().get("address_wsh") instanceof String address) {
+                        dto.setMerchant_address_wsh(defaultText(address, dto.getMerchant_address_wsh()));
+                    }
                     return dto;
                 })
                 .collect(Collectors.toList());
@@ -2129,7 +1891,7 @@ public class OrderServiceImpl implements OrderService {
                 dto.setKeeper_avatar_wsh(keeper.getAvatar_wsh());
             }
         }
-        Merchant merchant = merchantMap.get(order.getMerchant_id_wsh());
+        Merchant merchant = order.getMerchant_id_wsh() == null ? null : merchantMap.get(order.getMerchant_id_wsh());
         if (merchant != null) {
             dto.setMerchant_name_wsh(merchant.getName_wsh());
             dto.setMerchant_phone_wsh(merchant.getPhone_wsh());
@@ -2164,6 +1926,14 @@ public class OrderServiceImpl implements OrderService {
         try {
             eventPublisher.publishEvent(new OrderCompletedEvent(
                 order.getId_wsh(), order.getPet_id_wsh(), order.getKeeper_id_wsh()));
+            // 事务提交后再发 MQ，由 pet-ai 消费者异步生成寄养总结报告
+            AfterCommit.run(() -> {
+                try {
+                    messageSender.sendAiReport("{\"orderId\":" + order.getId_wsh() + "}");
+                } catch (Exception e) {
+                    log.warn("发送 AI 报告消息失败，订单编号: {}", order.getOrder_no_wsh(), e);
+                }
+            });
         } catch (Exception e) {
             log.warn("发布订单完成事件失败，订单编号: {}", order.getOrder_no_wsh(), e);
         }
@@ -2217,7 +1987,6 @@ public class OrderServiceImpl implements OrderService {
         }
         couponService.releaseForOrder(order.getId_wsh());
         order.setStatus_wsh(OrderStatus.CANCELLED);
-        refreshKeeperCurrentPets(order.getKeeper_id_wsh());
         broadcastOrderChange(order);
         log.info("订单支付超时自动取消，订单编号: {}", order.getOrder_no_wsh());
         return true;
@@ -2304,7 +2073,7 @@ public class OrderServiceImpl implements OrderService {
      * 异常情况：参数非法、服务下架、价格变更、时间冲突等与下单完全相同的业务异常会原样抛出， 前端可据此在提交前提示用户，而不是等到提交才失败。
      *
      * @param ownerId 当前登录用户（用于优惠券预览，不写库）
-     * @param request 预览请求（与下单请求同构，但不要求紧急联系人）
+     * @param request 预览请求（与下单请求同构，但不要求联系人）
      * @return 金额明细与规范化后的服务时间
      */
     @Transactional(readOnly = true)
@@ -2314,6 +2083,7 @@ public class OrderServiceImpl implements OrderService {
         BeanUtils.copyProperties(request, draft);
         Quote q = quoteOrder(ownerId, draft);
         OrderQuoteDTO dto = new OrderQuoteDTO();
+        dto.setMerchant_address_wsh(q.merchant().getAddress_wsh());
         dto.setBilling_unit_wsh(q.unit());
         dto.setQuantity_wsh(q.quantity());
         dto.setDuration_minutes_wsh(q.durationMinutes());
@@ -2478,28 +2248,6 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public OrderScrollResult scrollAssignableForKeeper(Long userId, String cursor, Integer size) {
-        List<Long> merchantIds = keeperMapper.selectList(
-                        new LambdaQueryWrapper<Keeper>()
-                                .eq(Keeper::getUser_id_wsh, userId)
-                                .in(Keeper::getStatus_wsh, StatusCode.KEEPER_BOOKABLE_STATUSES))
-                .stream()
-                .map(Keeper::getMerchant_id_wsh)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (merchantIds.isEmpty()) return OrderScrollResult.empty();
-
-        var pool = new LambdaQueryWrapper<PetOrder>()
-                .in(PetOrder::getMerchant_id_wsh, merchantIds)
-                .eq(PetOrder::getStatus_wsh, OrderStatus.PAID)
-                .isNull(PetOrder::getKeeper_id_wsh)
-                .ge(PetOrder::getEnd_date_wsh, LocalDate.now());
-        return scroll(pool, cursor, size, true);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public PageResult<OrderDTO> pageForAdmin(Integer page, Integer size, String status,
                                              String keyword, LocalDate startDate, LocalDate endDate) {
         int pageNo = (page == null || page < 1) ? 1 : page;
@@ -2540,7 +2288,7 @@ public class OrderServiceImpl implements OrderService {
      * 业务规则：
      * - cursor 为空表示第一页；非空时用行值比较 (created_at, id) 定位起点
      * - 多取 1 条判断 has_more，避免额外 COUNT
-     * - ascending=true 用于抢单池（先到先得），false 用于「最新的在前」
+     * - ascending=true 按创建时间升序，false 用于「最新的在前」
      * 异常情况：cursor 无法解析时抛 400，不静默返回第一页（否则用户会看到重复数据）
      * 注意事项：行值比较能直接用 (owner_id/merchant_id/keeper_id, created_at) 索引，
      *         写成 created_at < ? OR (created_at = ? AND id < ?) 会让优化器放弃索引。
@@ -2615,7 +2363,7 @@ public class OrderServiceImpl implements OrderService {
             String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
             String[] parts = raw.split("\\|", -1);
             if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
-                throw new IllegalArgumentException("cursor shape invalid");
+                throw new IllegalArgumentException("分页游标格式无效");
             }
             return new Cursor(LocalDateTime.parse(parts[0]), Long.parseLong(parts[1]));
         } catch (Exception e) {

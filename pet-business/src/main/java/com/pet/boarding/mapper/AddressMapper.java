@@ -3,16 +3,12 @@ package com.pet.boarding.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.pet.boarding.entity.Address;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
-/**
- * 地址（Address）数据访问层。
- * <p>
- * 继承 MyBatis-Plus 的 {@link BaseMapper}，提供地址表的基础 CRUD 操作。
- * <p>
- * <b>映射表：</b>address_wsh
- *
- * @author: wsh
- */
 @Mapper
 public interface AddressMapper extends BaseMapper<Address> {
+    // 首次新增时还没有可锁的联系人，同一用户的默认项变更按账号串行。
+    @Select("SELECT id_wsh FROM user_wsh WHERE id_wsh = #{userId} FOR UPDATE")
+    Long lockOwner(@Param("userId") Long userId);
 }

@@ -10,7 +10,6 @@ import com.pet.finance.entity.Transaction;
 import com.pet.finance.mapper.TransactionMapper;
 import com.pet.finance.service.TransactionService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -116,19 +115,5 @@ public class TransactionServiceImpl implements TransactionService {
         dto.setDescription_wsh(entity.getDescription_wsh());
         dto.setCreated_at_wsh(entity.getCreated_at_wsh());
         return dto;
-    }
-
-    /**
-     * 新增交易记录（实现）
-     *
-     * 业务作用：新增一条交易记录。
-     * 业务规则：记录余额/冻结快照。
-     * 注意事项：@Transactional 保证事务一致性。
-     */
-    @Transactional
-    @Override
-    public void add(Transaction tx) {
-        log.info("调用 add()");
-        transactionMapper.insert(tx);
     }
 }

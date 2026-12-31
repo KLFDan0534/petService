@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 工单消息实体，映射 {@code ticket_message_wsh} 表，记录工单处理过程中用户与处理人之间的留言交流。
+ * 工单与投诉留言共用 {@code ticket_message_wsh}，按售后记录内部主键关联。
  * <p>
  * 注意：持久化映射只说明字段与数据库列对应，并不代表这些字段可由前端直接修改；
  * 消息归属、已读标记与时间戳由服务端按工单上下文维护。
@@ -17,8 +17,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Getter
 @Setter
 @TableName("ticket_message_wsh")
-@Schema(description = "工单消息实体")
+@Schema(description = "工单与投诉留言")
 public class TicketMessage {
+
+    @TableField("legacy_complaint_message_id_wsh")
+    private Long legacy_complaint_message_id_wsh;
+
+    @TableField("to_user_id_wsh")
+    private Long to_user_id_wsh;
+
 
     /**
      * 消息ID。
@@ -35,12 +42,12 @@ public class TicketMessage {
      * 数据来源：服务端按当前工单写入；客户端不应指定其他工单的消息。
      */
     @TableField(value = "ticket_id_wsh")
-    @Schema(description = "工单ID")
+    @Schema(description = "售后记录内部主键")
     private Long ticket_id_wsh;
 
     /**
      * 发言用户ID。
-     * 约束类型：HARD（DB bigint NOT NULL，无默认值）。
+     * 历史投诉留言可能缺少发送人。
      * 数据来源：服务端按当前登录用户写入；客户端不应伪装他人发言。
      */
     @TableField(value = "user_id_wsh")
@@ -49,7 +56,7 @@ public class TicketMessage {
 
     /**
      * 留言正文。
-     * 约束类型：HARD（DB text NOT NULL，无默认值，超长报 1406）。
+     * 仅有附件时正文可以为空。
      * 数据来源：客户端提交后由服务端落库；落库后不应随意改写。
      */
     @TableField(value = "content_wsh")

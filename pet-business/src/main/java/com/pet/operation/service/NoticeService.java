@@ -14,13 +14,6 @@ import java.util.List;
  */
 public interface NoticeService {
     /**
-     * 获取所有公告列表，按排序字段升序、创建时间降序排列
-     *
-     * @return 所有公告列表
-     */
-    List<Notice> listAll();
-
-    /**
      * 根据类型筛选公告列表，类型不区分大小写
      *
      * @param type 公告类型（如 "notice"），传 null 或空字符串返回所有类型

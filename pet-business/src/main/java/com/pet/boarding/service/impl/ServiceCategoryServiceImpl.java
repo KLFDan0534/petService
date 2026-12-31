@@ -30,19 +30,6 @@ public class ServiceCategoryServiceImpl implements ServiceCategoryService {
     private final ServiceItemMapper serviceItemMapper;
 
     /**
-     * 业务作用：根据父分类ID查询直接子分类列表。
-     * 业务规则：仅返回已启用的子分类。
-     */
-    @Override
-    public List<ServiceCategory> listByParent(Long parentId) {
-        return categoryMapper.selectList(
-                new LambdaQueryWrapper<ServiceCategory>()
-                        .eq(ServiceCategory::getParent_id_wsh, parentId)
-                        .eq(ServiceCategory::getStatus_wsh, 1)
-                        .orderByAsc(ServiceCategory::getSort_order_wsh));
-    }
-
-    /**
      * 业务作用：根据主键ID查询服务分类信息。
      * 业务规则：查询结果为 null 时抛出 BusinessException。
      * 异常情况：分类不存在抛 BusinessException("分类不存在")。

@@ -4,7 +4,9 @@ import com.pet.common.Result;
 import com.pet.customer.dto.ChatAgentAssignDTO;
 import com.pet.customer.dto.ChatMarkConversationReadRequestDTO;
 import com.pet.customer.dto.ChatMessageDTO;
+import com.pet.customer.dto.CsConversationDTO;
 import com.pet.customer.dto.ChatSendRequestDTO;
+import com.pet.customer.dto.MerchantCsContactRequestDTO;
 import com.pet.customer.entity.ChatMessage;
 import com.pet.customer.service.ChatEventBroadcaster;
 import com.pet.customer.service.ChatService;
@@ -41,6 +43,13 @@ public class ChatController {
     private final OrderFulfillmentService fulfillmentService;
     private final ChatEventBroadcaster chatEventBroadcaster;
 
+    @GetMapping("/conversations")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "个人会话列表", description = "仅返回本人参与的私聊及当前可访问的订单会话")
+    public Result<List<CsConversationDTO>> conversations(@AuthenticationPrincipal JwtAuthenticationToken token) {
+        return Result.success(chatService.conversations(token.getUserId(), JwtAuthenticationToken.isAdmin(token)));
+    }
+
     /**
      * 业务作用：拉取当前用户与指定用户的聊天记录，支持按订单维度和游标分页。
      * 业务规则：需登录；otherUserId 必填，beforeId 与 size 可选。
@@ -69,25 +78,6 @@ public class ChatController {
                     token.getUserId(), JwtAuthenticationToken.isAdmin(token), orderId, otherUserId, beforeId, size));
         }
         return Result.success(chatService.getConversation(token.getUserId(), otherUserId, null, beforeId, size));
-    }
-
-    /**
-     * 业务作用：为当前用户随机分配一名在线客服，返回其用户信息用于直接发起聊天。
-     * 业务规则：需登录。
-     * 异常情况：暂无可用客服时由服务层抛 BusinessException(400)。
-     * 注意事项：分配结果不落库，仅返回客服用户 ID、名称与头像。
-     */
-    @PostMapping("/assign-agent")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "随机分配人工客服", description = "智能客服转人工时，从在线客服中随机分配一名，返回其用户信息用于直接发起聊天")
-    @ApiResponses({
-        @ApiResponse(responseCode = "200", description = "操作成功"),
-        @ApiResponse(responseCode = "400", description = "暂无可用的在线客服"),
-        @ApiResponse(responseCode = "401", description = "未登录"),
-        @ApiResponse(responseCode = "500", description = "服务器内部错误")
-    })
-    public Result<ChatAgentAssignDTO> assignAgent(@AuthenticationPrincipal JwtAuthenticationToken token) {
-        return Result.success(chatService.assignCustomerServiceAgent(token.getUserId()));
     }
 
     /**
@@ -168,6 +158,25 @@ public class ChatController {
         ChatMessageDTO saved = chatService.sendMessage(message);
         chatEventBroadcaster.broadcastMessage(saved);
         return Result.success(saved);
+    }
+
+    /**
+     * 业务作用：用户从订单或商家页联系商家客服，分配该商家的客服（优先在线客服）并返回客服与商家信息。
+     * 业务规则：需登录；商家需审核通过；商家没有已授权客服时返回 400。
+     */
+    @PostMapping("/merchant-cs")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "联系商家客服", description = "按商家分配客服并返回客服与商家信息")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "操作成功"),
+        @ApiResponse(responseCode = "400", description = "商家不可咨询或暂无客服"),
+        @ApiResponse(responseCode = "401", description = "未登录"),
+        @ApiResponse(responseCode = "404", description = "商家不存在")
+    })
+    public Result<ChatAgentAssignDTO> contactMerchantCs(
+            @AuthenticationPrincipal JwtAuthenticationToken token,
+            @Valid @RequestBody MerchantCsContactRequestDTO request) {
+        return Result.success(chatService.contactMerchantCs(token.getUserId(), request.getMerchant_id_wsh()));
     }
 
     /**

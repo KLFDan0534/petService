@@ -74,7 +74,7 @@ public class GlobalExceptionHandler {
         // 拼接所有字段的校验失败信息
         String msg = e.getBindingResult().getFieldErrors().stream()
                 .map(FieldError::getDefaultMessage)
-                .collect(Collectors.joining(", "));
+                .collect(Collectors.joining("；"));
         return Result.error(400, msg);
     }
 
@@ -84,7 +84,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Result<Void> handleNotFoundException(Exception e) {
-        log.warn("请求路径未找到: {}", e.getMessage());
+        log.warn("请求路径未找到：{}", e.getMessage());
         return Result.error(404, "资源未找到");
     }
 
@@ -94,7 +94,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<Void> handleMissingParamException(MissingServletRequestParameterException e) {
-        return Result.error(400, "缺少必填参数: " + e.getParameterName());
+        return Result.error(400, "缺少必填参数：" + e.getParameterName());
     }
 
     /**
@@ -121,7 +121,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
     public Result<Void> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException e) {
-        return Result.error(415, "不支持的 Content-Type，请使用 application/json");
+        return Result.error(415, "不支持的请求内容类型，请使用 application/json");
     }
 
     /**
@@ -130,7 +130,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DateTimeParseException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<Void> handleDateTimeParseException(DateTimeParseException e) {
-        return Result.error(400, "日期格式错误，应为 YYYY-MM-DD");
+        return Result.error(400, "日期格式错误，应为年-月-日格式（如 2026-01-01）");
     }
 
     /**

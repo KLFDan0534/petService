@@ -45,16 +45,6 @@ public class NoticeServiceImpl implements NoticeService {
     private final MessageSender messageSender;
 
     /**
-     * 获取所有公告列表，委托给 {@link #listAll(String)}
-     */
-    @Override
-    @Cacheable(value = "notice", key = "'list:ALL'", unless = "#result == null || #result.isEmpty()")
-    public List<Notice> listAll() {
-        log.info("listAll() 被调用");
-        return listAll(null);
-    }
-
-    /**
      * 根据类型筛选公告列表，类型不区分大小写
      */
     @Override

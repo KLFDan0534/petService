@@ -1,8 +1,8 @@
 package com.pet.customer.mq;
 
 import com.pet.config.RabbitMQConfig;
-import com.pet.customer.entity.Complaint;
-import com.pet.customer.mapper.ComplaintMapper;
+import com.pet.customer.entity.Ticket;
+import com.pet.customer.mapper.TicketMapper;
 import com.pet.customer.mapper.MqConsumeLogMapper;
 import com.pet.operation.entity.Notification;
 import com.pet.operation.service.NotificationService;
@@ -28,7 +28,7 @@ public class ComplaintProcessListener {
     /** 消费台账里的消费者标识，与队列语义对齐 */
     private static final String CONSUMER = "complaint-process";
 
-    private final ComplaintMapper complaintMapper;
+    private final TicketMapper ticketMapper;
     private final NotificationService notificationService;
     private final MqConsumeLogMapper consumeLogMapper;
 
@@ -69,7 +69,7 @@ public class ComplaintProcessListener {
             return;
         }
 
-        Complaint complaint = complaintMapper.selectById(complaintId);
+        Ticket complaint = ticketMapper.selectComplaintById(complaintId);
         if (complaint == null) {
             log.warn("未找到投诉: {}, 消息已跳过", complaintId);
             return;
@@ -79,7 +79,7 @@ public class ComplaintProcessListener {
                 complaintId, complaint.getStatus_wsh(), complaint.getResult_wsh());
 
         // 投诉无主人则跳过通知
-        if (complaint.getOwner_id_wsh() == null) {
+        if (complaint.getUser_id_wsh() == null) {
             log.warn("投诉 {} 没有所有者, 跳过通知", complaintId);
             return;
         }
@@ -96,7 +96,7 @@ public class ComplaintProcessListener {
         // 通知失败只记日志，不影响消息消费；同时释放台账，让下次投递还能重试
         try {
             Notification notification = new Notification();
-            notification.setUser_id_wsh(complaint.getOwner_id_wsh());
+            notification.setUser_id_wsh(complaint.getUser_id_wsh());
             notification.setTitle_wsh("投诉处理通知");
             notification.setContent_wsh("您的投诉「" + complaint.getTitle_wsh() + "」"
                     + statusText(complaint.getStatus_wsh())

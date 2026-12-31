@@ -1,6 +1,5 @@
 package com.pet.boarding.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.pet.boarding.dto.AvailabilityWindowVO;
 import com.pet.boarding.dto.DayAvailabilityVO;
 import com.pet.boarding.dto.ServiceAvailabilityVO;
@@ -19,15 +18,12 @@ import com.pet.boarding.service.ServiceAvailabilityService;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.BookingUnit;
 import com.pet.common.BusinessException;
-import com.pet.common.OrderStatus;
 import com.pet.common.ServiceVersions;
 import com.pet.common.StatusCode;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.occupancy.OrderOccupancy;
 import com.pet.order.pricing.OrderPricing;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -38,7 +34,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * U2: 服务动态可预约性查询服务实现。
@@ -58,16 +53,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
     /** 预约窗口默认天数（含首尾，与 application.yml booking.max-booking-days 默认值一致） */
     static final int DEFAULT_MAX_BOOKING_DAYS = 91;
 
-    /** 与下单容量校验一致的进行中订单状态集合 */
-    private static final Set<String> BOOKING_STATUSES = Set.of(
-            OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.CONFIRMED,
-            OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS,
-            OrderStatus.REFUNDING);
-
-    /** 已在店状态：逾期未完成仍占容量，候选查询不能按旧 end_date 把它们过滤掉 */
-    private static final Set<String> IN_STORE_STATUSES = Set.of(
-            OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS);
-
     private final ServiceItemMapper serviceItemMapper;
     private final MerchantMapper merchantMapper;
     private final ServiceCategoryMapper categoryMapper;
@@ -75,7 +60,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
     private final OrderMapper orderMapper;
     private final BusinessHoursService businessHoursService;
     private final BusinessHoursTargetResolver resolver;
-    private final QualificationService qualificationService;
     private final int slotMinutes;
     private final int maxBookingDays;
 
@@ -91,7 +75,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
                                           OrderMapper orderMapper,
                                           BusinessHoursService businessHoursService,
                                           BusinessHoursTargetResolver resolver,
-                                          QualificationService qualificationService,
                                           @Value("${booking.slot-minutes:30}") int slotMinutes,
                                           @Value("${booking.max-booking-days:91}") int maxBookingDays) {
         this.serviceItemMapper = serviceItemMapper;
@@ -101,7 +84,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
         this.orderMapper = orderMapper;
         this.businessHoursService = businessHoursService;
         this.resolver = resolver;
-        this.qualificationService = qualificationService;
         this.slotMinutes = slotMinutes;
         this.maxBookingDays = maxBookingDays > 0 ? maxBookingDays : DEFAULT_MAX_BOOKING_DAYS;
     }
@@ -122,7 +104,7 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
         ServiceItem service = requireVisibleService(serviceId);
         requireEnabledCategory(service);
         Merchant merchant = requireFutureBookingEligibleMerchant(service.getMerchant_id_wsh());
-        Keeper keeper = keeperId == null ? null : requireQualifiedKeeper(keeperId, service.getMerchant_id_wsh());
+        Keeper keeper = keeperId == null ? null : requireBookableKeeper(keeperId, service.getMerchant_id_wsh());
 
         List<BusinessHours> hours = businessHoursService.getByMerchantId(merchant.getId_wsh());
         String scheduleSource = hours == null || hours.isEmpty() ? "legacy_unrestricted" : "business_hours";
@@ -231,13 +213,13 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
     }
 
     /**
-     * 业务作用：校验看护者存在、归属该商家、处于可接单状态且资质已通过。
-     * 业务规则：看护者必须属于该商家，且至少有一条已通过资质。
+     * 业务作用：校验看护者存在、归属该商家且处于可接单状态。
+     * 业务规则：看护者必须属于该商家；是否通过审核以 keeper.status 为唯一准入口径（审核通过时资质已同步通过）。
      * 异常情况：
-     * 看护者不存在或不可接单抛 400, KEEPER_NOT_BOOKABLE；归属不符抛 400, KEEPER_MERCHANT_MISMATCH；资质未通过抛 400, KEEPER_NOT_QUALIFIED。
+     * 看护者不存在或不可接单抛 400, KEEPER_NOT_BOOKABLE；归属不符抛 400, KEEPER_MERCHANT_MISMATCH。
      * 注意事项：OFFLINE 与 BUSY 也算可接单状态，只有离职/停用等状态才拒绝。
      */
-    private Keeper requireQualifiedKeeper(Long keeperId, Long merchantId) {
+    private Keeper requireBookableKeeper(Long keeperId, Long merchantId) {
         Keeper keeper = keeperMapper.selectById(keeperId);
         if (keeper == null) {
             throw new BusinessException(400, BookingErrorCode.KEEPER_NOT_BOOKABLE, "看护者不存在");
@@ -249,13 +231,6 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
                 && StatusCode.KEEPER_BOOKABLE_STATUSES.contains(keeper.getStatus_wsh());
         if (!inService) {
             throw new BusinessException(400, BookingErrorCode.KEEPER_NOT_BOOKABLE, "看护者当前不可接单");
-        }
-        List<QualificationDTO> quals = qualificationService.listByOwner(
-                QualificationService.OWNER_TYPE_KEEPER, keeperId, false);
-        boolean qualified = quals.stream()
-                .anyMatch(q -> QualificationService.STATUS_APPROVED.equals(q.getStatus_wsh()));
-        if (!qualified) {
-            throw new BusinessException(400, BookingErrorCode.KEEPER_NOT_QUALIFIED, "看护者资质未通过");
         }
         return keeper;
     }
@@ -299,14 +274,9 @@ public class ServiceAvailabilityServiceImpl implements ServiceAvailabilityServic
      * 否则跨日逾期单会被当成不占容量。区间语义由 {@link OrderOccupancy} 统一推导。
      */
     private List<OrderOccupancy.Interval> loadOccupancyIntervals(Keeper keeper, LocalDate from, LocalDate to) {
-        List<PetOrder> overlapping = orderMapper.selectList(new LambdaQueryWrapper<PetOrder>()
-                .eq(PetOrder::getKeeper_id_wsh, keeper.getId_wsh())
-                .in(PetOrder::getStatus_wsh, BOOKING_STATUSES)
-                .and(w -> w
-                        .and(x -> x.lt(PetOrder::getStart_date_wsh, to.plusDays(1))
-                                .ge(PetOrder::getEnd_date_wsh, from.minusDays(1)))
-                        .or()
-                        .in(PetOrder::getStatus_wsh, IN_STORE_STATUSES)));
+        List<PetOrder> overlapping = orderMapper.selectList(
+                OrderMapper.occupancyCandidates(from.minusDays(1), to.plusDays(1))
+                        .eq(PetOrder::getKeeper_id_wsh, keeper.getId_wsh()));
         List<OrderOccupancy.Interval> intervals = new ArrayList<>(overlapping.size());
         for (PetOrder order : overlapping) {
             OrderOccupancy.Interval interval = OrderOccupancy.intervalOf(order);

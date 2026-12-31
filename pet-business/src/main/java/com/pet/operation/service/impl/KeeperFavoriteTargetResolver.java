@@ -60,7 +60,7 @@ public class KeeperFavoriteTargetResolver implements FavoriteTargetResolver {
             card.setTarget_type_label_wsh(FavoriteTargetType.labelOf(FavoriteTargetType.KEEPER));
             card.setTitle_wsh(keeper.getName_wsh());
             card.setDescription_wsh(buildDescription(keeper, merchant));
-            card.setPrimary_info_wsh(keeper.getExperience_years_wsh() == null ? null : keeper.getExperience_years_wsh() + " years");
+            card.setPrimary_info_wsh(keeper.getExperience_years_wsh() == null ? null : keeper.getExperience_years_wsh() + " 年");
             card.setSecondary_info_wsh(merchant == null ? null : merchant.getName_wsh());
             card.setImage_url_wsh(keeper.getAvatar_wsh());
             card.setDetail_url_wsh(FavoriteTargetType.detailPath(FavoriteTargetType.KEEPER, keeper.getId_wsh()));
@@ -74,11 +74,11 @@ public class KeeperFavoriteTargetResolver implements FavoriteTargetResolver {
      *
      * 业务作用：为收藏卡片生成一段综合描述文案。
      * 业务规则：任一字段为空则不参与拼接；全部为空时返回 null。
-     * 注意事项：文案为英文（years / Price /day），与项目其它中文提示不一致；价格未做格式化，可能直接暴露原始小数位。
+     * 注意事项：文案为中文，从业年限使用「年」单位；价格未做格式化，可能直接暴露原始小数位。
      */
     private String buildDescription(Keeper keeper, Merchant merchant) {
         String merchantName = merchant == null ? null : merchant.getName_wsh();
-        String experience = keeper.getExperience_years_wsh() == null ? null : keeper.getExperience_years_wsh() + " years";
+        String experience = keeper.getExperience_years_wsh() == null ? null : keeper.getExperience_years_wsh() + " 年";
         return joinParts(merchantName, experience);
     }
 

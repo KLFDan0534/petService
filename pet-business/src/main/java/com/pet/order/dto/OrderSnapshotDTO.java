@@ -27,7 +27,7 @@ public class OrderSnapshotDTO {
     private Map<String, Object> keeper_snapshot_wsh;
     @Schema(description = "服务快照")
     private Map<String, Object> service_snapshot_wsh;
-    @Schema(description = "地址快照")
+    @Schema(description = "交接时间与本单联系人，门店地址见商家快照")
     private Map<String, Object> address_snapshot_wsh;
     @Schema(description = "价格快照")
     private Map<String, Object> price_snapshot_wsh;

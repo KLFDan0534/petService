@@ -227,7 +227,7 @@ public class MerchantController {
      */
     @PutMapping("/{id}/status")
     @PreAuthorize("hasRole('ADMIN')")
-    @LogOperation(module = "merchant", operation = "update-status", description = "Update merchant status")
+    @LogOperation(module = "merchant", operation = "update-status", description = "更新商家审核状态")
     @Operation(summary = "更新商家审核状态", description = "管理员直接将商家状态置为待审核/已通过/已拒绝")
     public Result<Void> updateStatus(@Parameter(description = "商家ID") @PathVariable Long id,
                                      @RequestBody MerchantStatusRequestDTO body) {
@@ -252,7 +252,7 @@ public class MerchantController {
      */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    @LogOperation(module = "merchant", operation = "delete", description = "Delete merchant")
+    @LogOperation(module = "merchant", operation = "delete", description = "删除商家")
     @Operation(summary = "删除商家", description = "逻辑删除指定商家")
     public Result<Void> delete(@Parameter(description = "商家ID") @PathVariable Long id) {
         log.info("调用 delete()");
@@ -278,7 +278,7 @@ public class MerchantController {
      */
     @PatchMapping("/{id}/store-mode")
     @PreAuthorize("hasAnyRole('MERCHANT','ADMIN')")
-    @LogOperation(module = "merchant", operation = "update-store-mode", description = "Update merchant store mode")
+    @LogOperation(module = "merchant", operation = "update-store-mode", description = "更新商家营业模式")
     @Operation(summary = "更新商家营业模式", description = "自动、开店、关店三种模式切换")
     public Result<MerchantDTO> updateStoreMode(@AuthenticationPrincipal JwtAuthenticationToken token,
                                                @Parameter(description = "商家ID") @PathVariable Long id,

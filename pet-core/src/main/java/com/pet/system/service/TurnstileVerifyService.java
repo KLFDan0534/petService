@@ -85,17 +85,6 @@ public class TurnstileVerifyService {
     }
 
     /**
-     * 校验 Turnstile token（无 User-Agent 信息）。
-     *
-     * @param token   前端提交的 cf-turnstile-response token
-     * @param remoteIp 客户端真实 IP（优先取 X-Forwarded-For，其次 getRemoteAddr）
-     * @return true 表示校验通过（success 且 hostname 在白名单内），否则 false
-     */
-    public boolean verify(String token, String remoteIp) {
-        return verify(token, remoteIp, null);
-    }
-
-    /**
      * 校验 Turnstile token（带 User-Agent 信息）。
      *
      * <p>原生 Android/iOS 客户端（User-Agent 含 okhttp / Dalvik / okhttphttp / Android）不渲染
@@ -111,22 +100,22 @@ public class TurnstileVerifyService {
         if (secret.isBlank()) {
             // fail-open：密钥未配置（开发环境）时跳过人机校验，保证登录/注册可用；
             // 配置 TURNSTILE_SECRET 后自动切换回强制校验。
-            log.warn("Turnstile 密钥未配置; 跳过人机校验(fail-open)。生产环境请配置 TURNSTILE_SECRET。");
+            log.warn("Turnstile 密钥未配置，跳过人机校验（默认放行）。生产环境请配置 TURNSTILE_SECRET。");
             return true;
         }
         if (isNativeClient(userAgent)) {
-            log.debug("检测到原生客户端 (User-Agent: {}); 跳过 Turnstile 校验。", userAgent);
+            log.debug("检测到原生客户端（User-Agent：{}），跳过 Turnstile 校验。", userAgent);
             return true;
         }
         if (token != null && token.length() > 2048) {
-            log.warn("Turnstile token 过长（{} 字符），拒绝。", token.length());
+            log.warn("Turnstile 令牌过长（{} 个字符），已拒绝。", token.length());
             return false;
         }
         if (token == null || token.isBlank()) {
             // 前端小部件未能渲染（脚本被墙、域名未授权、浏览器未走代理）时拿不到 token，
             // 与“机器人故意不提交 token”在协议上无法区分，因此交由 fail-open-on-error 决定：
             // 本地开发放行（否则用户被永久锁死），生产严格模式拒绝。
-            return degrade("前端未提交 token（小部件可能未渲染）", null);
+            return degrade("前端未提交令牌（小部件可能未渲染）", null);
         }
         if (allowedHostnames.isEmpty()) {
             log.warn("Turnstile 允许的域名列表未配置。");
@@ -146,14 +135,14 @@ public class TurnstileVerifyService {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return degrade("调用 siteverify 被中断", e);
+            return degrade("调用人机校验接口被中断", e);
         } catch (Exception e) {
             // 典型场景：本机直连 challenges.cloudflare.com 被阻断（SSLHandshakeException / ConnectException / timeout）。
             // 这类属于"验证服务不可达"，不等于"用户没通过验证"。
-            return degrade("调用 siteverify 失败: " + e.getClass().getSimpleName(), e);
+            return degrade("调用人机校验接口失败：" + e.getClass().getSimpleName(), e);
         }
         if (response.statusCode() != 200) {
-            return degrade("siteverify 返回 HTTP " + response.statusCode(), null);
+            return degrade("人机校验接口返回 HTTP " + response.statusCode(), null);
         }
         try {
             JsonNode json = objectMapper.readTree(response.body());
@@ -161,17 +150,17 @@ public class TurnstileVerifyService {
             String hostname = json.path("hostname").asText("");
             if (!success) {
                 // 明确的人机校验失败（token 无效/过期/重复使用/密钥错误），任何配置下都拒绝
-                log.warn("Turnstile siteverify 校验失败: {}", json.path("error-codes"));
+                log.warn("Turnstile 人机校验未通过：{}", json.path("error-codes"));
                 return false;
             }
             if (!allowedHostnames.contains(hostname)) {
-                log.warn("Turnstile 域名 '{}' 不在允许列表 {} 中", hostname, allowedHostnames);
+                log.warn("Turnstile 域名「{}」不在允许列表中：{}", hostname, allowedHostnames);
                 return false;
             }
             return true;
         } catch (Exception e) {
             // 返回体无法解析，属于服务异常而非用户未通过验证
-            return degrade("解析 siteverify 响应失败", e);
+            return degrade("解析人机校验响应失败", e);
         }
     }
 
@@ -183,11 +172,11 @@ public class TurnstileVerifyService {
      */
     private boolean degrade(String reason, Exception e) {
         if (failOpenOnError) {
-            log.warn("Turnstile 校验无法完成（{}）; 已按 turnstile.fail-open-on-error=true 放行。"
+            log.warn("Turnstile 校验无法完成（{}），已按 turnstile.fail-open-on-error=true 放行。"
                     + "请检查网络或 turnstile.proxy 配置。", reason, e);
             return true;
         }
-        log.warn("Turnstile 校验无法完成（{}）; 按严格模式拒绝本次请求。"
+        log.warn("Turnstile 校验无法完成（{}），按严格模式拒绝本次请求。"
                 + "若为本地开发环境，可配置 turnstile.proxy 或 turnstile.fail-open-on-error=true。", reason, e);
         return false;
     }
@@ -225,7 +214,7 @@ public class TurnstileVerifyService {
             log.warn("Turnstile 代理端口不正确: '{}'，已忽略并使用直连。", proxy);
             return null;
         }
-        log.info("Turnstile siteverify 将通过代理 {}:{} 访问。", host, port);
+        log.info("Turnstile 人机校验将通过代理 {}:{} 访问。", host, port);
         return ProxySelector.of(new InetSocketAddress(host, port));
     }
 

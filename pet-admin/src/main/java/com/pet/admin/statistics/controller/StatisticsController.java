@@ -93,7 +93,7 @@ public class StatisticsController {
                 ? authentication.getPrincipal()
                 : principal;
         if (candidate == null) {
-            throw new IllegalStateException("Authenticated principal is missing");
+            throw new IllegalStateException("缺少认证主体信息");
         }
         try {
             Method method = candidate.getClass().getMethod("getUserId");
@@ -102,8 +102,8 @@ public class StatisticsController {
             if (value instanceof Number number) return number.longValue();
             if (value instanceof String text) return Long.parseLong(text);
         } catch (ReflectiveOperationException | NumberFormatException e) {
-            throw new IllegalStateException("Authenticated principal does not expose a numeric userId", e);
+            throw new IllegalStateException("认证主体未提供数字类型的用户ID", e);
         }
-        throw new IllegalStateException("Authenticated principal does not expose a numeric userId");
+        throw new IllegalStateException("认证主体未提供数字类型的用户ID");
     }
 }

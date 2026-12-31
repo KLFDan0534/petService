@@ -1,8 +1,10 @@
 package com.pet.order.dto;
 
+import com.pet.boarding.dto.AddressCreateRequestDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -12,7 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 创建寄养/服务订单的请求体；与价格预览请求同构，额外要求紧急联系人等落单必需字段。服务端据此派生商家、权威计价并覆盖自动字段。
+ * 创建寄养/服务订单的请求体；与价格预览请求同构，额外要求联系人等落单必需字段。服务端根据服务确定门店和交接地点，并重新计价。
  * <p>输入来源：客户端提交的 JSON 请求体；请求中未声明的未知 JSON 字段由 Jackson 默认静默丢弃（IGNORED），
  * 项目无 HTTP 全局 Jackson 定制器，不会因此拒绝请求。
  * <p>校验说明：字段上的校验注解存在，但实际是否生效取决于调用方是否 {@code @Valid}；
@@ -66,21 +68,8 @@ public class OrderCreateRequestDTO {
     /** 合法值：session=1；hour≥1且总时长≤24h；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：非法→400 */
     @Schema(description = "计费数量（可选；night=夜数、session=1、hour=槽位数，服务端重算校验）")
     private Integer quantity_wsh;
-    /** 合法值：≤500字符；约束：仅长度/默认值兜底，无强制校验；非法处理：超限→@Valid 400 */
-    @Schema(description = "配送地址")
-    @Size(max = 500, message = "配送地址不能超过500个字符")
-    private String delivery_address_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "配送纬度")
-    private BigDecimal delivery_latitude_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "配送经度")
-    private BigDecimal delivery_longitude_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "配送位置来源")
-    private String delivery_location_source_wsh;
     /** 合法值：night=入住当天且晚于当前；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：非法→400；落库用服务端值 */
-    @Schema(description = "配送时间")
+    @Schema(description = "预约到店时间")
     private LocalDateTime delivery_time_wsh;
     /** 合法值：服务端=deliveryTime；非法处理：客户端值被覆盖 */
     @Schema(description = "接收人可用开始时间")
@@ -89,31 +78,17 @@ public class OrderCreateRequestDTO {
     @Schema(description = "接收人可用结束时间")
     private LocalDateTime receiver_available_end_wsh;
     /** 合法值：非空≤50；约束：注解强制 + Service 后续校验；非法处理：缺→@Valid 400 */
-    @Schema(description = "紧急联系人姓名")
-    @NotBlank(message = "紧急联系人姓名不能为空")
-    @Size(max = 50, message = "紧急联系人姓名不能超过50个字符")
+    @Schema(description = "联系人姓名")
+    @NotBlank(message = "联系人姓名不能为空")
+    @Size(max = 50, message = "联系人姓名不能超过50个字符")
     private String emergency_contact_name_wsh;
-    /** 合法值：非空≤20；约束：注解强制 + Service 后续校验；非法处理：缺→@Valid 400 */
-    @Schema(description = "紧急联系人电话")
-    @NotBlank(message = "紧急联系人电话不能为空")
-    @Size(max = 20, message = "紧急联系人电话不能超过20个字符")
+    @Schema(description = "联系电话，至少6位数字，最多20个字符")
+    @NotBlank(message = "联系电话不能为空")
+    @Pattern(regexp = AddressCreateRequestDTO.PHONE_PATTERN, message = "联系电话须含至少6位数字，最多20个字符")
     private String emergency_contact_phone_wsh;
     /** 合法值：离店当天且晚于送达；约束：Service 二次校验（归属/白名单/一致性校验）；非法处理：非法→400 */
     @Schema(description = "接宠时间")
     private LocalDateTime pickup_time_wsh;
-    /** 合法值：≤500字符；约束：仅长度/默认值兜底，无强制校验；非法处理：超限→400 */
-    @Schema(description = "接宠地址")
-    @Size(max = 500, message = "接宠地址不能超过500个字符")
-    private String pickup_address_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "接宠纬度")
-    private BigDecimal pickup_latitude_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "接宠经度")
-    private BigDecimal pickup_longitude_wsh;
-    /** 合法值：无限制；约束：无长度/范围/白名单约束；非法处理：无校验，原样使用/入库 */
-    @Schema(description = "接宠位置来源")
-    private String pickup_location_source_wsh;
     /** 合法值：≤200字符；约束：仅长度/默认值兜底，无强制校验；非法处理：超限→400 */
     @Schema(description = "备注")
     @Size(max = 200, message = "备注不能超过200个字符")

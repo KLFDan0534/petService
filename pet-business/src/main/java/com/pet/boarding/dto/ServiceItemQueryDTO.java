@@ -36,7 +36,7 @@ public class ServiceItemQueryDTO {
     private String keyword_wsh;
 
     /** 合法值：SUPPORTED_SORTS 白名单。；非法处理：未知 → BusinessException 400（:373-376）（拒绝）。 */
-    @Schema(description = "排序：default|price_asc|rating_desc|distance_asc")
+    @Schema(description = "排序：default|price_asc|distance_asc")
     private String sort_wsh;
 
     /** 合法值：与经度成对；[-90,90]。；非法处理：缺失配对/越界 → 400（:384-389）（拒绝）。 */

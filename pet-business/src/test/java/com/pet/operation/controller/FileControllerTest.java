@@ -13,6 +13,7 @@ import com.pet.security.JwtAuthenticationToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -119,5 +121,31 @@ class FileControllerTest {
         BusinessException e = assertThrows(BusinessException.class,
                 () -> controller.uploadProductImage(png(), null, merchantToken(7L)));
         assertEquals(403, e.getCode());
+    }
+
+    @Test
+    void qualificationUploadKeepsDetectedTypeAndPurpose() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "证书.jpg", "image/jpeg", new byte[]{1});
+        when(imageValidator.validateForQualification(file))
+                .thenReturn(new com.pet.operation.service.impl.ProductImageValidator.DetectedImage(
+                        "png", "image/png", 100, 80));
+        when(minIoService.uploadFile(file, "qualifications", "png", "image/png"))
+                .thenReturn("qualifications/uuid.png");
+        when(minIoService.getFileUrl("qualifications/uuid.png"))
+                .thenReturn("/minio/pet-service/qualifications/uuid.png");
+
+        FileRecordDTO dto = controller.upload(file, "qualifications", merchantToken(7L)).getData();
+
+        assertEquals("/minio/pet-service/qualifications/uuid.png", dto.getUrl_wsh());
+        ArgumentCaptor<FileRecord> recordCaptor = ArgumentCaptor.forClass(FileRecord.class);
+        verify(fileRecordService).create(recordCaptor.capture());
+        FileRecord record = recordCaptor.getValue();
+        assertEquals("qualification", record.getPurpose_wsh());
+        assertEquals("image/png", record.getContent_type_wsh());
+        assertEquals("qualifications/uuid.png", record.getObject_name_wsh());
+        assertEquals(7L, record.getUser_id_wsh());
+        verify(imageValidator).validateForQualification(file);
+        verify(imageValidator, never()).validate(file);
     }
 }

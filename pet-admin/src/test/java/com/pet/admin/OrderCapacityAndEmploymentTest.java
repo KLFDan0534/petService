@@ -28,21 +28,19 @@ import com.pet.order.dto.OrderDTO;
 import com.pet.order.dto.OrderReceivedRequestDTO;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
-import com.pet.order.mapper.PaymentMapper;
-import com.pet.order.service.OrderService;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.order.service.impl.OrderServiceImpl;
 import com.pet.pet.entity.Pet;
 import com.pet.pet.mapper.PetMapper;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -56,28 +54,20 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * U4 RED: employment/qualification/capacity are the future-booking gates,
- * independent of real-time presence. Capacity re-checks run again at
- * accept/confirm; termination and qualification revocation must fail them.
- */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OrderCapacityAndEmploymentTest {
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
-    @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
     @Mock private KeeperMapper keeperMapper;
     @Mock private MerchantMapper merchantMapper;
@@ -86,17 +76,14 @@ class OrderCapacityAndEmploymentTest {
     @Mock private UserMapper userMapper;
     @Mock private OrderSnapshotService orderSnapshotService;
     @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private QualificationService qualificationService;
     @Mock private OrderStatusBroadcaster orderStatusBroadcaster;
     @Mock private MessageSender messageSender;
     @Mock private AccountingService accountingService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private CouponService couponService;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private OrderService orderServiceDelegate;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
-    @Mock private RatingMapper ratingMapper;
 
     @BeforeAll
     static void initMybatisPlusTableInfo() {
@@ -107,43 +94,20 @@ class OrderCapacityAndEmploymentTest {
         TableInfoHelper.initTableInfo(assistant, com.pet.boarding.entity.Keeper.class);
         TableInfoHelper.initTableInfo(assistant, com.pet.boarding.entity.Merchant.class);
         TableInfoHelper.initTableInfo(assistant, com.pet.boarding.entity.ServiceItem.class);
-        // 鍐茬獊/瀹归噺鏍￠獙鐜板湪浼氳鍙?wrapper 鐨?SQL 鐗囨锛堝尯闂寸簿鍒わ級锛岄渶瑕?PetOrder 鐨?TableInfo
         TableInfoHelper.initTableInfo(assistant, com.pet.order.entity.PetOrder.class);
     }
 
     @Test
-    void offlineBusyKeeperStillPassesFutureBookableGate() {
+    void unassignedOrderDoesNotConsumeKeeperCapacity() {
         LocalDate start = LocalDate.now().plusDays(1);
         LocalDate end = start.plusDays(2);
         stubCreatePath();
-        when(keeperMapper.selectById(20L)).thenReturn(keeper(StatusCode.KEEPER_BUSY.getValue()));
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
 
         OrderDTO dto = orderService().createOrder(7L, request(start, end));
 
         assertEquals(OrderStatus.PENDING, dto.getStatus_wsh());
         verify(orderMapper).insert(any(PetOrder.class));
-    }
-
-    @Test
-    void capacityRefreshDoesNotResetManualOfflineKeeperToActive() {
-        LocalDate start = LocalDate.now().plusDays(1);
-        LocalDate end = start.plusDays(2);
-        stubCreatePath();
-        // keeper manually offline, store open -> capacity refresh must not flip to ACTIVE
-        Keeper manualOffline = keeper(StatusCode.KEEPER_OFFLINE.getValue());
-        manualOffline.setOffline_source_wsh(KeeperService.OFFLINE_SOURCE_MANUAL);
-        when(keeperMapper.selectById(20L)).thenReturn(manualOffline);
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        // store open in the capacity-refresh path, so the manual-offline guard is exercised
-        when(merchantMapper.selectById(10L)).thenReturn(merchant(10L, 1, 1, 1));
-
-        orderService().createOrder(7L, request(start, end));
-
-        assertEquals(StatusCode.KEEPER_OFFLINE.getValue(), manualOffline.getStatus_wsh(),
-                "manual offline keeper must stay offline after order creation on an open store");
-        assertEquals(KeeperService.OFFLINE_SOURCE_MANUAL,
-                manualOffline.getOffline_source_wsh());
+        verify(keeperService, never()).refreshCurrentPets(any());
     }
 
     private void stubCreatePath() {
@@ -152,32 +116,23 @@ class OrderCapacityAndEmploymentTest {
         pet.setOwner_id_wsh(7L);
         when(petMapper.selectById(1L)).thenReturn(pet);
 
-        Keeper kp = keeper(StatusCode.KEEPER_ACTIVE.getValue());
-        kp.setMax_pets_wsh(3);
-
         ServiceItem service = new ServiceItem();
         service.setId_wsh(5L);
         service.setMerchant_id_wsh(10L);
         service.setUnit_wsh("night");
-        // 浠锋牸鍙鏈嶅姟鍗曚环锛堢湅鎶よ€呬釜浜哄畾浠峰凡涓嬬嚎锛?
         service.setPrice_wsh(new BigDecimal("100.00"));
         service.setStatus_wsh(StatusCode.SERVICE_ENABLED.getValue());
         lenient().when(serviceItemMapper.selectById(5L)).thenReturn(service);
         lenient().when(serviceItemMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(service));
-        when(keeperMapper.selectById(20L)).thenReturn(kp);
         when(merchantMapper.selectById(10L)).thenReturn(merchant(10L, 1, 1, 0));
 
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(20L), eq(false)))
-                .thenReturn(List.of(approvedQualification()));
         lenient().when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
-        lenient().when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
 
         CouponDiscountResult coupon = new CouponDiscountResult();
         coupon.setCoupon_discount_wsh(BigDecimal.ZERO);
         coupon.setFinal_amount_wsh(new BigDecimal("100"));
         lenient().when(couponService.previewForOrder(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(coupon);
-
 
         lenient().when(userMapper.selectById(7L)).thenReturn(ownerUser());
         lenient().when(merchantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
@@ -197,30 +152,17 @@ class OrderCapacityAndEmploymentTest {
         return user;
     }
 
-    /** 宸插崰鐢ㄧ殑 DAY 璁㈠崟锛堢敤浜庡閲忓€欓€夛級銆?*/
-    private PetOrder existingOrder(LocalDate start, LocalDate end) {
-        PetOrder order = new PetOrder();
-        order.setBilling_unit_wsh("day");
-        order.setStart_date_wsh(start);
-        order.setEnd_date_wsh(end);
-        return order;
-    }
-
-    private PetOrder paidOrder(Long keeperId) {
+    private PetOrder confirmedOrder() {
         PetOrder order = new PetOrder();
         order.setId_wsh(100L);
         order.setOrder_no_wsh("ORD-U4");
         order.setOwner_id_wsh(9L);
         order.setMerchant_id_wsh(10L);
-        order.setKeeper_id_wsh(keeperId);
+        order.setKeeper_id_wsh(20L);
         order.setStart_date_wsh(LocalDate.now().plusDays(1));
         order.setEnd_date_wsh(LocalDate.now().plusDays(3));
-        order.setStatus_wsh(OrderStatus.PAID);
+        order.setStatus_wsh(OrderStatus.CONFIRMED);
         return order;
-    }
-
-    private PetOrder futurePaidOrder() {
-        return paidOrder(20L);
     }
 
     private Merchant merchant(Long id, int merchantStatus, int policy, int storeStatus) {
@@ -229,7 +171,7 @@ class OrderCapacityAndEmploymentTest {
         m.setStatus_wsh(merchantStatus);
         m.setFuture_booking_enabled_wsh(policy);
         m.setStore_status_wsh(storeStatus);
-        // 到店交接要求门店必须有坐标，缺坐标会在下单口被拦
+        m.setAddress_wsh("测试门店");
         m.setLatitude_wsh(new BigDecimal("31.2304"));
         m.setLongitude_wsh(new BigDecimal("121.4737"));
         return m;
@@ -242,13 +184,6 @@ class OrderCapacityAndEmploymentTest {
         k.setStatus_wsh(keeperStatus);
         k.setMax_pets_wsh(3);
         return k;
-    }
-
-    private QualificationDTO approvedQualification() {
-        QualificationDTO q = new QualificationDTO();
-        q.setStatus_wsh(QualificationService.STATUS_APPROVED);
-        q.setId_wsh(1L);
-        return q;
     }
 
     private OrderCreateRequestDTO request(LocalDate start, LocalDate end) {
@@ -268,38 +203,62 @@ class OrderCapacityAndEmploymentTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
-    // ============ 鍒板簵瀹归噺澶嶆牳锛圓E16锛?============
-
-    /** 涓婁竴鍙櫄鎺ユ湭瀹屾垚鏃朵粛鍗犲悕棰濓細keeper 宸叉弧鍛樻椂蹇呴』鎷掔粷鎺ユ敹涓嬩竴鍙€?*/
-    @Test
-    void markReceivedRejectsWhenInStorePetsAlreadyAtCapacity() {
-        PetOrder confirmed = paidOrder(20L);
-        confirmed.setStatus_wsh(OrderStatus.CONFIRMED);
+    private OrderReceivedRequestDTO prepareReceipt(Integer capacity) {
+        PetOrder confirmed = confirmedOrder();
+        confirmed.setDelivery_location_source_wsh("merchant");
+        confirmed.setDelivery_latitude_wsh(BigDecimal.ONE);
+        confirmed.setDelivery_longitude_wsh(BigDecimal.ONE);
         confirmed.setHandover_code_wsh("1234");
         when(orderMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(confirmed);
         when(orderMapper.selectByIdForUpdate(100L)).thenReturn(confirmed);
 
         Keeper keeper = keeper(StatusCode.KEEPER_ACTIVE.getValue());
         keeper.setUser_id_wsh(30L);
-        keeper.setMax_pets_wsh(1);
         when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(keeper));
-        when(keeperMapper.selectByIdForUpdate(20L)).thenReturn(keeper);
-        // 宸叉湁涓€鍙?RECEIVED 鍦ㄥ簵
-        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        when(keeperMapper.selectMaxPetsForUpdate(20L)).thenReturn(capacity);
 
         OrderReceivedRequestDTO request = new OrderReceivedRequestDTO();
         request.setOrder_no_wsh("ORD-U4");
         request.setHandover_code_wsh("1234");
-        request.setSkip_distance_check_wsh(true);
+        request.setReceived_latitude_wsh(BigDecimal.ONE);
+        request.setReceived_longitude_wsh(BigDecimal.ONE);
+        return request;
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {0, -1, 1})
+    void markReceivedRejectsUnknownOrFullCapacity(Integer capacity) {
+        var request = prepareReceipt(capacity);
+        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
 
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> orderService().markReceived(30L, request));
 
+        assertEquals(BookingErrorCode.CAPACITY_EXCEEDED, ex.getErrorCode());
+        verify(orderMapper, never()).update(any(PetOrder.class), any(LambdaUpdateWrapper.class));
+    }
+
+    @Test
+    void receivingPetRefreshesCountImmediately() {
+        var request = prepareReceipt(2);
+        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        when(orderMapper.update(any(PetOrder.class), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        orderService().markReceived(30L, request);
+        verify(keeperService).refreshCurrentPets(20L);
+    }
+
+    @Test
+    void manualReceiptAlsoChecksActualInStoreCount() {
+        prepareReceipt(1);
+        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> orderService().updateOrderStatus("ORD-U4", OrderStatus.RECEIVED));
         assertEquals(BookingErrorCode.CAPACITY_EXCEEDED, ex.getErrorCode());
         verify(orderMapper, never()).update(any(PetOrder.class), any(LambdaUpdateWrapper.class));
     }

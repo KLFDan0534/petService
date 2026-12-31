@@ -6,12 +6,14 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.pet.common.BusinessException;
 import com.pet.common.PageRequestDTO;
 import com.pet.system.entity.User;
+import com.pet.system.event.RealNameReviewResultEvent;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.profile.UserProfileConstants;
 import com.pet.system.service.RealNameReviewService;
 import com.pet.system.vo.RealNameReviewVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -23,6 +25,7 @@ import org.springframework.util.StringUtils;
 public class RealNameReviewServiceImpl implements RealNameReviewService {
 
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 业务作用：根据状态和关键词分页查询用户的实名认证申请记录
@@ -66,6 +69,7 @@ public class RealNameReviewServiceImpl implements RealNameReviewService {
         // 通过后清掉历史驳回原因
         user.setReject_reason_wsh(null);
         userMapper.updateById(user);
+        eventPublisher.publishEvent(new RealNameReviewResultEvent(userId, reviewerId, true, null));
     }
 
     /**
@@ -87,6 +91,7 @@ public class RealNameReviewServiceImpl implements RealNameReviewService {
         user.setReal_name_status_wsh(UserProfileConstants.REAL_NAME_REJECTED);
         user.setReject_reason_wsh(remark);
         userMapper.updateById(user);
+        eventPublisher.publishEvent(new RealNameReviewResultEvent(userId, reviewerId, false, remark));
     }
 
     /**

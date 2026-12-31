@@ -84,19 +84,6 @@ public interface OrderFulfillmentService {
                                               List<MultipartFile> files);
 
     /**
-     * 获取订单聊天会话列表（使用默认分页）。
-     *
-     * @param userId 当前用户ID
-     * @param admin 是否为管理员
-     * @param orderId 订单ID
-     * @param otherUserId 对方用户ID
-     * @return 聊天消息DTO列表
-     */
-    default List<ChatMessageDTO> listConversation(Long userId, boolean admin, Long orderId, Long otherUserId) {
-        return listConversation(userId, admin, orderId, otherUserId, null, null);
-    }
-
-    /**
      * 获取订单聊天会话列表（支持基于游标的分页）。
      *
      * @param userId 当前用户ID

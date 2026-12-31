@@ -10,9 +10,7 @@ import org.springframework.stereotype.Component;
 /**
  * 【消费者】order.cancel 队列
  *
- * 生产者：MessageSender.sendOrderCancel()，在 OrderService.cancelOrder()
- * 或超时自动取消时投递。
- * 业务作用：当前仅记录日志并确认消息，属于占位消费者。
+ * 兼容历史消息，仅记录日志并确认。
  * 异常处理：处理失败时 nack 且不重新入队，避免消息死循环。
  */
 @Slf4j

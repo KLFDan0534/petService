@@ -16,7 +16,7 @@ import lombok.Setter;
 public class ChatSendRequestDTO {
     /** 合法值：@NotNull + 非本人；注解：非 null。；非法处理：缺 → 400；等于自己 → 400（:147-154）（拒绝）。 */
     @Schema(description = "接收者用户ID")
-    @NotNull(message = "receiver cannot be empty")
+    @NotNull(message = "接收方不能为空")
     private Long to_user_id_wsh;
 
     /** 合法值：与附件不能同时为空；≤MAX_CONTENT_LENGTH。；非法处理：空组合/超长 → 400（:159-164）（拒绝）。 */

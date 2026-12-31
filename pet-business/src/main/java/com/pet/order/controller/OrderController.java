@@ -259,22 +259,6 @@ public class OrderController {
     }
 
     /**
-     * 待分配订单池（游标分页）
-     *
-     * API: GET /api/orders/pool/scroll
-     * 场景：看护者抢单页滚动加载，按创建时间升序（先到先得）。
-     */
-    @GetMapping("/pool/scroll")
-    @PreAuthorize("hasRole('KEEPER')")
-    @Operation(summary = "待分配订单池（游标分页）", description = "按创建时间升序，size 只支持 20/50/100")
-    public Result<OrderScrollResult> scrollPool(
-            @AuthenticationPrincipal JwtAuthenticationToken token,
-            @Parameter(description = "游标，首页不传") @RequestParam(required = false) String cursor,
-            @Parameter(description = "每页条数 20/50/100") @RequestParam(required = false, defaultValue = "20") Integer size) {
-        return Result.success(orderService.scrollAssignableForKeeper(token.getUserId(), cursor, size));
-    }
-
-    /**
      * 全平台订单（后台页码分页）
      *
      * API: GET /api/orders/admin/page
@@ -307,7 +291,7 @@ public class OrderController {
         try {
             return LocalDate.parse(value.trim());
         } catch (Exception e) {
-            throw new BusinessException(400, "日期格式应为 yyyy-MM-dd");
+            throw new BusinessException(400, "日期格式应为年-月-日（如 2026-01-01）");
         }
     }
 
@@ -399,7 +383,7 @@ public class OrderController {
     /**
      * 取消订单
      * @param token 当前用户认证信息
-     * @param body 请求体，包含orderId或orderNo
+     * @param body 待取消的订单 ID
      * @return 无返回值
      * @author: wsh
      * @date: 2026/06/24 11:05
@@ -407,7 +391,7 @@ public class OrderController {
     @PostMapping("/cancel")
     @PreAuthorize("isAuthenticated()")
     @LogOperation(module = "Order", operation = "取消", description = "取消订单")
-    @Operation(summary = "取消订单")
+    @Operation(summary = "取消订单", description = "按 order_id_wsh 取消本人的待付款订单。")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
             @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -415,45 +399,17 @@ public class OrderController {
             @ApiResponse(responseCode = "500", description = "服务器内部错误")
     })
     public Result<Void> cancel(@AuthenticationPrincipal JwtAuthenticationToken token,
-                               @RequestBody OrderCancelRequestDTO body) {
-        body = requireBody(body);
-        Long orderId = body.getOrder_id_wsh();
-        if (orderId != null) {
-            orderService.cancelOrderById(token.getUserId(), orderId);
-        } else {
-            orderService.cancelOrder(token.getUserId(), body.getOrder_no_wsh());
-        }
+                               @Valid @RequestBody OrderCancelRequestDTO body) {
+        orderService.cancelOrder(token.getUserId(), body.getOrder_id_wsh());
         return Result.success();
     }
 
     /**
-     * 【看护者抢单】
-     *
-     * API: POST /api/orders/claim
-     * 权限：KEEPER
-     * 场景：看护者从待分配池领取订单，成功即进入 confirmed。
-     *
-     * @param token 当前用户认证信息
-     * @param body  请求体，包含订单号
-     * @return 无返回值
-     */
-    @PostMapping("/claim")
-    @PreAuthorize("hasRole('KEEPER')")
-    @LogOperation(module = "Order", operation = "Claim", description = "Claim order")
-    @Operation(summary = "看护者抢单")
-    public Result<Void> claim(@AuthenticationPrincipal JwtAuthenticationToken token,
-                              @Valid @RequestBody OrderProcessRequestDTO body) {
-        body = requireBody(body);
-        orderService.claimOrder(token.getUserId(), body.getOrder_no_wsh());
-        return Result.success();
-    }
-
-    /**
-     * 【商家指派负责人】
+     * 【商家改派负责人】
      *
      * API: POST /api/orders/assign
      * 权限：MERCHANT
-     * 场景：商家管理员把待分配订单指派给名下某个看护者。
+     * 场景：商家管理员把已确认订单改派给名下另一位看护者。
      *
      * @param token 当前用户认证信息
      * @param body  请求体，包含订单号与目标看护者ID
@@ -461,8 +417,8 @@ public class OrderController {
      */
     @PostMapping("/assign")
     @PreAuthorize("hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Assign", description = "Assign order to keeper")
-    @Operation(summary = "商家指派看护者")
+    @LogOperation(module = "Order", operation = "Assign", description = "将订单改派给看护者")
+    @Operation(summary = "商家改派看护者")
     public Result<Void> assign(@AuthenticationPrincipal JwtAuthenticationToken token,
                                @Valid @RequestBody OrderAssignRequestDTO body) {
         orderService.assignOrder(token.getUserId(), body.getOrder_no_wsh(), body.getKeeper_id_wsh());
@@ -479,7 +435,7 @@ public class OrderController {
      */
     @PostMapping("/reject")
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Reject", description = "Reject order")
+    @LogOperation(module = "Order", operation = "Reject", description = "拒绝订单")
     @Operation(summary = "拒绝订单")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -504,7 +460,7 @@ public class OrderController {
      */
     @PostMapping("/received")
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Received", description = "Confirm pet received")
+    @LogOperation(module = "Order", operation = "Received", description = "确认接收宠物")
     @Operation(summary = "确认接收宠物")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -529,7 +485,7 @@ public class OrderController {
      */
     @PostMapping("/start")
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Start", description = "Start service")
+    @LogOperation(module = "Order", operation = "Start", description = "开始服务")
     @Operation(summary = "开始服务")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -556,7 +512,7 @@ public class OrderController {
      */
     @PostMapping(value = "/start/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Start", description = "Upload start photo and start service")
+    @LogOperation(module = "Order", operation = "Start", description = "上传照片并开始服务")
     @Operation(summary = "上传照片并开始服务")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -608,7 +564,7 @@ public class OrderController {
      */
     @PostMapping("/complete")
     @PreAuthorize("hasRole('KEEPER') or hasRole('MERCHANT')")
-    @LogOperation(module = "Order", operation = "Complete", description = "Confirm pet checkout")
+    @LogOperation(module = "Order", operation = "Complete", description = "确认接走（完成订单）")
     @Operation(summary = "确认接走（完成订单）")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "操作成功"),

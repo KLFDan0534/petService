@@ -23,9 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,14 +32,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * U1 RED: 服务列表公开查询契约 —— 同分类不同商家的服务必须按不同 service_id 返回，
- * 附带商家名、服务/商家评分聚合、评价数、距离和版本；禁止 N+1 查询；
+ * 附带商家名、距离和版本；禁止 N+1 查询；
  * 只公开上架服务 + 已审核商家 + 启用分类。
  */
 @ExtendWith(MockitoExtension.class)
@@ -50,7 +47,6 @@ class ServicePublicQueryTest {
     @Mock private ServiceItemMapper serviceItemMapper;
     @Mock private ServiceCategoryMapper categoryMapper;
     @Mock private MerchantMapper merchantMapper;
-    @Mock private com.pet.customer.mapper.RatingMapper ratingMapper;
     @Mock private ServiceMediaService serviceMediaService;
 
     private ServiceItemServiceImpl service;
@@ -66,7 +62,7 @@ class ServicePublicQueryTest {
 
     @BeforeEach
     void setUp() {
-        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper, ratingMapper,
+        service = new ServiceItemServiceImpl(serviceItemMapper, categoryMapper, merchantMapper,
                 serviceMediaService);
     }
 
@@ -102,10 +98,6 @@ class ServicePublicQueryTest {
         return c;
     }
 
-    private Map<String, Object> agg(Long targetId, BigDecimal avg, long cnt) {
-        return Map.of("targetId", targetId, "avgScore", avg, "cnt", cnt);
-    }
-
     /**
      * SVC-U-01/02: 同分类、同名服务 S1/M1 与 S2/M2 以不同 service_id 返回，商家名不混淆。
      */
@@ -117,8 +109,6 @@ class ServicePublicQueryTest {
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -143,8 +133,6 @@ class ServicePublicQueryTest {
         when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1));
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -165,8 +153,6 @@ class ServicePublicQueryTest {
         pending.setStatus_wsh(StatusCode.MERCHANT_PENDING.getValue());
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), pending));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -192,51 +178,6 @@ class ServicePublicQueryTest {
     }
 
     /**
-     * SVC-U-06: 服务评分与商家评分按不同 target type 聚合。
-     */
-    @Test
-    void ratingAggregationSplitByTargetType() {
-        ServiceItem s1 = enabled(301L, 101L, 1L, "标准寄养", new BigDecimal("128.00"));
-        when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1));
-        when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
-        when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection()))
-                .thenReturn(List.of(agg(301L, new BigDecimal("4.8"), 36L)));
-        when(ratingMapper.aggregateMerchantByServices(anyCollection()))
-                .thenReturn(List.of(agg(101L, new BigDecimal("4.7"), 120L)));
-
-        ServiceQueryResultVO vo = service.queryPublic(query());
-
-        ServiceItemDTO dto = vo.getItems_wsh().get(0);
-        assertEquals(0, new BigDecimal("4.8").compareTo(dto.getService_rating_wsh()));
-        assertEquals(36L, dto.getService_rating_count_wsh());
-        assertEquals(0, new BigDecimal("4.7").compareTo(dto.getMerchant_rating_wsh()));
-        assertEquals(120L, dto.getMerchant_rating_count_wsh());
-        assertNotNull(dto.getService_version_wsh());
-        assertEquals("2026-08-11T13:45:20", dto.getService_version_wsh());
-    }
-
-    /**
-     * SVC-U-05 附加：无评价的目标评分为空、评价数为 0。
-     */
-    @Test
-    void noRatingsYieldsNullScoreAndZeroCount() {
-        ServiceItem s1 = enabled(301L, 101L, 1L, "标准寄养", new BigDecimal("128.00"));
-        when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1));
-        when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
-        when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
-
-        ServiceQueryResultVO vo = service.queryPublic(query());
-
-        ServiceItemDTO dto = vo.getItems_wsh().get(0);
-        assertNull(dto.getService_rating_wsh());
-        assertEquals(0L, dto.getService_rating_count_wsh());
-        assertNull(dto.getMerchant_rating_wsh());
-        assertEquals(0L, dto.getMerchant_rating_count_wsh());
-    }
-
-    /**
      * SVC-U-07: 无定位参数 -> distance_km_wsh 为 null，不伪造 0。
      */
     @Test
@@ -245,7 +186,6 @@ class ServicePublicQueryTest {
         when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1));
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
 
         ServiceQueryResultVO vo = service.queryPublic(query());
 
@@ -264,7 +204,6 @@ class ServicePublicQueryTest {
         m1.setLatitude_wsh(new BigDecimal("31.2304"));
         m1.setLongitude_wsh(new BigDecimal("121.4737"));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(m1));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
 
         ServiceItemQueryDTO q = query();
         q.setLatitude_wsh(new BigDecimal("31.2504"));
@@ -276,8 +215,7 @@ class ServicePublicQueryTest {
     }
 
     /**
-     * SVC-U-08: 列表页面不随行数增长而线性查询 —— 分类/商家批量查询各一次，
-     * 评分聚合每个维度一次，禁止逐行 selectById。
+     * SVC-U-08: 列表页面不随行数增长而线性查询 —— 分类/商家批量查询各一次，禁止逐行 selectById。
      */
     @Test
     void publicQueryDoesNotIssueNPlusOneLookups() {
@@ -289,20 +227,16 @@ class ServicePublicQueryTest {
                 .thenReturn(List.of(enabledCategory(1L, "寄养"), enabledCategory(2L, "训练")));
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection())).thenReturn(List.of());
-        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
 
         service.queryPublic(query());
 
         verify(categoryMapper, never()).selectById(any());
         verify(categoryMapper).selectBatchIds(anyCollection());
         verify(merchantMapper).selectBatchIds(anyCollection());
-        verify(ratingMapper).aggregateByTargets(eq("service"), anyCollection());
-        verify(ratingMapper).aggregateMerchantByServices(anyCollection());
     }
 
     /**
-     * SVC-U-08b: 空列表不再发起聚合查询。
+     * SVC-U-08b: 空列表不再发起批量查询。
      */
     @Test
     void emptyListSkipsBatchLookups() {
@@ -313,7 +247,6 @@ class ServicePublicQueryTest {
         assertEquals(0, vo.getTotal_wsh());
         verify(categoryMapper, never()).selectBatchIds(anyCollection());
         verify(merchantMapper, never()).selectBatchIds(anyCollection());
-        verify(ratingMapper, never()).aggregateByTargets(any(), anyCollection());
     }
 
     /**
@@ -325,7 +258,6 @@ class ServicePublicQueryTest {
         when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1));
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
 
         ServiceItemQueryDTO q = query();
         q.setKeyword_wsh("标准");
@@ -359,7 +291,6 @@ class ServicePublicQueryTest {
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection()))
                 .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
 
         ServiceItemQueryDTO q = query();
         q.setSort_wsh("price_asc");
@@ -386,7 +317,6 @@ class ServicePublicQueryTest {
         when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1, s2, s3));
         when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
         when(merchantMapper.selectBatchIds(anyCollection())).thenReturn(List.of(approved(101L, "爱宠之家")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
 
         ServiceItemQueryDTO q = query();
         q.setPage_wsh(2);
@@ -407,56 +337,11 @@ class ServicePublicQueryTest {
         assertThrows(BusinessException.class, () -> service.queryPublic(badSize));
     }
 
-    /**
-     * rating_desc：评分更高的服务排前面。
-     */
-    @Test
-    void ratingDescSortOrdersByAggregatedScore() {
-        ServiceItem s1 = enabled(301L, 101L, 1L, "标准寄养", new BigDecimal("128.00"));
-        ServiceItem s2 = enabled(302L, 102L, 1L, "特惠寄养", new BigDecimal("168.00"));
-        when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1, s2));
-        when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
-        when(merchantMapper.selectBatchIds(anyCollection()))
-                .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
-        when(ratingMapper.aggregateByTargets(eq("service"), anyCollection()))
-                .thenReturn(List.of(agg(301L, new BigDecimal("4.2"), 5L), agg(302L, new BigDecimal("4.9"), 50L)));
-        when(ratingMapper.aggregateMerchantByServices(anyCollection())).thenReturn(List.of());
-
-        ServiceItemQueryDTO q = query();
-        q.setSort_wsh("rating_desc");
-        ServiceQueryResultVO vo = service.queryPublic(q);
-
-        assertEquals(302L, vo.getItems_wsh().get(0).getId_wsh());
-        assertEquals(301L, vo.getItems_wsh().get(1).getId_wsh());
-    }
-
     private ServiceItemQueryDTO query() {
         ServiceItemQueryDTO q = new ServiceItemQueryDTO();
         q.setPage_wsh(1);
         q.setSize_wsh(20);
         q.setSort_wsh("default");
         return q;
-    }
-
-    /**
-     * 聚合查询必须批量接收 ID，禁止 IN 子句为空导致 SQL 报错。
-     */
-    @Test
-    void aggregateCallCarriesAllServiceIdsInSingleInvocation() {
-        ServiceItem s1 = enabled(301L, 101L, 1L, "标准寄养", new BigDecimal("128.00"));
-        ServiceItem s2 = enabled(302L, 102L, 1L, "特惠寄养", new BigDecimal("168.00"));
-        when(serviceItemMapper.selectList(any())).thenReturn(List.of(s1, s2));
-        when(categoryMapper.selectBatchIds(anyCollection())).thenReturn(List.of(enabledCategory(1L, "寄养")));
-        when(merchantMapper.selectBatchIds(anyCollection()))
-                .thenReturn(List.of(approved(101L, "爱宠之家"), approved(102L, "萌宠乐园")));
-        when(ratingMapper.aggregateByTargets(any(), anyCollection())).thenReturn(List.of());
-
-        service.queryPublic(query());
-
-        ArgumentCaptor<Collection<Long>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(ratingMapper).aggregateByTargets(eq("service"), captor.capture());
-        assertEquals(2, captor.getValue().size());
-        assertTrue(captor.getValue().contains(301L));
-        assertTrue(captor.getValue().contains(302L));
     }
 }

@@ -28,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import org.springframework.mock.web.MockMultipartFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,6 +52,7 @@ class OrderFulfillmentMultiUnitTest {
     @Mock private FileRecordService fileRecordService;
     @Mock private NotificationService notificationService;
     @Mock private KeeperAttendanceService keeperAttendanceService;
+    @Mock private com.pet.mq.MessageSender messageSender;
 
     private OrderFulfillmentServiceImpl service;
 
@@ -57,7 +60,7 @@ class OrderFulfillmentMultiUnitTest {
     void setUp() {
         service = new OrderFulfillmentServiceImpl(orderMapper, keeperMapper, merchantMapper,
                 careRecordMapper, chatService, chatEventBroadcaster, minIoService,
-                fileRecordService, notificationService, keeperAttendanceService);
+                fileRecordService, notificationService, keeperAttendanceService, messageSender, null);
     }
 
     @Test
@@ -143,6 +146,30 @@ class OrderFulfillmentMultiUnitTest {
     }
 
     @Test
+    void careRecordUploadSendsNotificationViaMqInsteadOfSyncCreate() {
+        PetOrder order = new PetOrder();
+        order.setId_wsh(7L);
+        order.setKeeper_id_wsh(2L);
+        order.setStatus_wsh("received");
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(7L)).thenReturn(order);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            ((CareRecord) invocation.getArgument(0)).setId_wsh(99L);
+            return 1;
+        }).when(careRecordMapper).insert(org.mockito.ArgumentMatchers.any(CareRecord.class));
+        CareRecordRequestDTO request = new CareRecordRequestDTO();
+        request.setContent_wsh("已喂食");
+        request.setImages_wsh("/minio/a.jpg");
+
+        service.createTimelineRecord(5L, false, 7L, request);
+
+        org.mockito.Mockito.verify(messageSender).sendCareRecordNotification(99L);
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
     void photoAndTextRequiredAndCompletedOrderIsReadOnly() {
         PetOrder order = new PetOrder();
         order.setId_wsh(7L);
@@ -175,5 +202,112 @@ class OrderFulfillmentMultiUnitTest {
                 "feed", "已喂食", null, java.util.List.of(new org.springframework.mock.web.MockMultipartFile(
                         "file", "a.png", "image/png", new byte[]{1}))));
         verifyNoInteractions(minIoService);
+    }
+
+    @Test
+    void earlyStartedOrderAcceptsCareRecordOnActualStartDay() {
+        LocalDate orderStart = LocalDate.now().plusDays(3);
+        PetOrder order = new PetOrder();
+        order.setId_wsh(11L);
+        order.setKeeper_id_wsh(2L);
+        order.setMerchant_id_wsh(3L);
+        order.setStatus_wsh("in_progress");
+        order.setBilling_unit_wsh("night");
+        order.setStart_date_wsh(orderStart);
+        order.setEnd_date_wsh(orderStart.plusDays(1));
+        order.setStarted_at_wsh(LocalDateTime.now().minusHours(1));
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(11L)).thenReturn(order);
+
+        CareRecordRequestDTO request = new CareRecordRequestDTO();
+        request.setType_wsh("feed");
+        request.setContent_wsh("提前入住，已喂食");
+        request.setImages_wsh("/minio/pet-service/care-records/11/a.jpg");
+
+        CareRecord saved = service.createTimelineRecord(5L, false, 11L, request);
+
+        assertEquals("feed", saved.getType_wsh());
+    }
+
+    @Test
+    void outOfWindowCareUploadRejectsBeforeTouchingStorage() {
+        LocalDate orderStart = LocalDate.now().plusDays(3);
+        PetOrder order = new PetOrder();
+        order.setId_wsh(12L);
+        order.setKeeper_id_wsh(2L);
+        order.setMerchant_id_wsh(3L);
+        order.setStatus_wsh("in_progress");
+        order.setBilling_unit_wsh("night");
+        order.setStart_date_wsh(orderStart);
+        order.setEnd_date_wsh(orderStart.plusDays(1));
+        order.setStarted_at_wsh(LocalDateTime.now().minusHours(1));
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(12L)).thenReturn(order);
+
+        MockMultipartFile photo = new MockMultipartFile("files", "a.jpg", "image/jpeg", new byte[]{1});
+        String yesterday = LocalDate.now().minusDays(1) + " 10:00:00";
+
+        assertThrows(BusinessException.class, () -> service.createTimelineRecordWithFiles(
+                5L, false, 12L, "feed", "补记", yesterday, java.util.List.of(photo)));
+        verifyNoInteractions(minIoService);
+    }
+
+    @Test
+    void receivedOrderAcceptsCareRecordOnActualReceiveDay() {
+        LocalDate orderStart = LocalDate.now().plusDays(3);
+        PetOrder order = new PetOrder();
+        order.setId_wsh(13L);
+        order.setKeeper_id_wsh(2L);
+        order.setMerchant_id_wsh(3L);
+        order.setStatus_wsh("received");
+        order.setBilling_unit_wsh("night");
+        order.setStart_date_wsh(orderStart);
+        order.setEnd_date_wsh(orderStart.plusDays(1));
+        order.setReceived_at_wsh(LocalDateTime.now().minusHours(1));
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(13L)).thenReturn(order);
+
+        CareRecordRequestDTO request = new CareRecordRequestDTO();
+        request.setType_wsh("feed");
+        request.setContent_wsh("提前接到宠物，已喂食");
+        request.setImages_wsh("/minio/pet-service/care-records/13/a.jpg");
+
+        CareRecord saved = service.createTimelineRecord(5L, false, 13L, request);
+
+        assertEquals("feed", saved.getType_wsh());
+    }
+
+    @Test
+    void overdueOrderStillServingAcceptsCareRecordToday() {
+        LocalDate ended = LocalDate.now().minusDays(2);
+        PetOrder order = new PetOrder();
+        order.setId_wsh(14L);
+        order.setKeeper_id_wsh(2L);
+        order.setMerchant_id_wsh(3L);
+        order.setStatus_wsh("in_progress");
+        order.setBilling_unit_wsh("night");
+        order.setStart_date_wsh(ended.minusDays(1));
+        order.setEnd_date_wsh(ended);
+        order.setReceived_at_wsh(ended.minusDays(1).atTime(10, 0));
+        order.setStarted_at_wsh(ended.minusDays(1).atTime(12, 0));
+        Keeper keeper = new Keeper();
+        keeper.setUser_id_wsh(5L);
+        when(keeperMapper.selectById(2L)).thenReturn(keeper);
+        when(orderMapper.selectByIdForUpdate(14L)).thenReturn(order);
+
+        CareRecordRequestDTO request = new CareRecordRequestDTO();
+        request.setType_wsh("note");
+        request.setContent_wsh("主人还没来接，今天继续照看");
+        request.setImages_wsh("/minio/pet-service/care-records/14/a.jpg");
+
+        CareRecord saved = service.createTimelineRecord(5L, false, 14L, request);
+
+        assertEquals(LocalDate.now(), saved.getRecord_time_wsh().toLocalDate());
     }
 }

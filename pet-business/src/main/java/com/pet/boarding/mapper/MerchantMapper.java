@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商家（Merchant）数据访问层。
@@ -41,12 +42,22 @@ public interface MerchantMapper extends BaseMapper<Merchant> {
     @Select("SELECT " +
             "id_wsh, user_id_wsh, name_wsh, phone_wsh, " +
             "address_wsh, latitude_wsh, longitude_wsh, " +
-            "description_wsh, business_license_wsh, " +
-            "rating_wsh, status_wsh, store_mode_wsh, store_status_wsh, deleted_wsh, " +
+            "description_wsh, business_license_wsh, default_max_pets_wsh, " +
+            "status_wsh, store_mode_wsh, store_status_wsh, deleted_wsh, " +
             "created_at_wsh, updated_at_wsh, " +
             "(6371 * acos(cos(radians(#{lat})) * cos(radians(latitude_wsh)) * " +
             "cos(radians(longitude_wsh) - radians(#{lng})) + sin(radians(#{lat})) * sin(radians(latitude_wsh)))) AS distance_wsh " +
             "FROM merchant_wsh WHERE status_wsh = 1 AND deleted_wsh = 0 " +
             "HAVING distance_wsh <= #{radius} ORDER BY distance_wsh")
     List<Merchant> searchNearby(@Param("lat") double lat, @Param("lng") double lng, @Param("radius") double radius);
+
+    /**
+     * 每个商家的评分：旗下所有服务（target_type_wsh = service）评价的平均分，保留两位小数。
+     * 没有评价的商家不返回，由调用方视为空。
+     */
+    @Select("SELECT s.merchant_id_wsh AS merchantId, ROUND(AVG(r.score_wsh), 2) AS rating " +
+            "FROM rating_wsh r JOIN pet_service_wsh s ON s.id_wsh = r.target_id_wsh " +
+            "WHERE r.target_type_wsh = 'service' AND (r.deleted_wsh IS NULL OR r.deleted_wsh = 0) " +
+            "GROUP BY s.merchant_id_wsh")
+    List<Map<String, Object>> selectMerchantRatings();
 }

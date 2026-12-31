@@ -7,6 +7,8 @@ import com.pet.marketing.entity.UserCoupon;
 import com.pet.marketing.mapper.CouponTemplateMapper;
 import com.pet.marketing.mapper.CouponUsageMapper;
 import com.pet.marketing.mapper.UserCouponMapper;
+import com.pet.operation.entity.Notification;
+import com.pet.operation.service.NotificationService;
 import com.pet.system.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -22,8 +24,9 @@ class CouponServiceImplTest {
     private final CouponTemplateMapper templates = mock(CouponTemplateMapper.class);
     private final UserCouponMapper coupons = mock(UserCouponMapper.class);
     private final CouponUsageMapper usages = mock(CouponUsageMapper.class);
+    private final NotificationService notificationService = mock(NotificationService.class);
     private final CouponServiceImpl service = new CouponServiceImpl(
-            templates, coupons, usages, mock(UserMapper.class), new ObjectMapper());
+            templates, coupons, usages, mock(UserMapper.class), new ObjectMapper(), notificationService);
 
     @Test
     void grantsTwoMembershipCouponsWithExpiryCappedByTemplate() {
@@ -33,6 +36,12 @@ class CouponServiceImplTest {
         when(coupons.insert(any(UserCoupon.class))).thenReturn(1);
 
         service.grantForMembership(7L, 42L, 2);
+        ArgumentCaptor<Notification> notificationCaptor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationService).create(notificationCaptor.capture());
+        assertEquals(7L, notificationCaptor.getValue().getUser_id_wsh());
+        assertEquals("优惠券到账", notificationCaptor.getValue().getTitle_wsh());
+        assertEquals("coupon", notificationCaptor.getValue().getType_wsh());
+        assertTrue(notificationCaptor.getValue().getContent_wsh().contains("2 张"));
 
         ArgumentCaptor<UserCoupon> granted = ArgumentCaptor.forClass(UserCoupon.class);
         verify(coupons, times(2)).insert(granted.capture());

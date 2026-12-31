@@ -100,7 +100,7 @@ public class CareRecordController {
         Long resolvedOrderId = orderIdWsh != null ? orderIdWsh : orderId;
         // 订单号为空无法归档图片，直接拒绝
         if (resolvedOrderId == null) {
-            throw new BusinessException(400, "order id cannot be empty");
+            throw new BusinessException(400, "订单ID不能为空");
         }
 
         return Result.success(CareRecordDTO.from(fulfillment.createTimelineRecordWithFiles(

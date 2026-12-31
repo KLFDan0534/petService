@@ -72,8 +72,8 @@ public class PetOrder {
     private Long pet_id_wsh;
 
     /**
-     * 看护者ID：实际服务负责人；null 表示待分配（抢单/指派/超时自动分配）。
-     * 约束：SOFT（DB bigint 可空、无 CHECK）；由抢单/指派/自动分配流程写入，
+     * 看护者ID：实际服务负责人；null 表示待分配（支付后系统自动派单）。
+     * 约束：SOFT（DB bigint 可空、无 CHECK）；由自动分配/改派流程写入，
      * 数据库可存任意 bigint，分配合法性依赖 Service 判断。
      */
     @TableField(value = "keeper_id_wsh")
@@ -265,111 +265,57 @@ public class PetOrder {
     @Schema(description = "首次合法接走确认的服务端时间 T，冻结后不再修改")
     private LocalDateTime checkout_confirmed_at_wsh;
 
-    /**
-     * 配送地址：用户送宠上门时的地址文本。
-     * 约束：FREE（DB varchar(500) 可空、无 CHECK）；由客户端下单请求提交并经 Service 覆盖写入，
-     * 超长 1406。
-     */
+    // 送达和接回均使用下单时的门店位置，后续门店资料修改不影响交接核验。
     @TableField(value = "delivery_address_wsh")
-    @Schema(description = "配送地址")
+    @Schema(description = "送达门店地址")
     private String delivery_address_wsh;
 
-    /**
-     * 配送纬度：送宠地址的纬度，用于距离与位置留痕。
-     * 约束：SOFT（DB decimal(10,7) 可空、无 CHECK）；客户端可提交，原样入库，未发现值域校验。
-     */
     @TableField(value = "delivery_latitude_wsh")
-    @Schema(description = "配送纬度")
+    @Schema(description = "送达门店纬度")
     private BigDecimal delivery_latitude_wsh;
 
-    /**
-     * 配送经度：送宠地址的经度，用于距离与位置留痕。
-     * 约束：SOFT（DB decimal(10,7) 可空、无 CHECK）；客户端可提交，原样入库，未发现值域校验。
-     */
     @TableField(value = "delivery_longitude_wsh")
-    @Schema(description = "配送经度")
+    @Schema(description = "送达门店经度")
     private BigDecimal delivery_longitude_wsh;
 
-    /**
-     * 配送位置来源：客户端上报的定位来源标识。
-     * 约束：SOFT（DB varchar(50) 可空、无 CHECK）；客户端可提交并原样入库，
-     * 具体取值以业务代码为准，待确认（UNKNOWN）。
-     */
     @TableField(value = "delivery_location_source_wsh")
-    @Schema(description = "配送位置来源")
+    @Schema(description = "送达位置来源")
     private String delivery_location_source_wsh;
 
-    /**
-     * 配送时间：预约的送宠时间。
-     * 约束：SOFT（DB datetime 可空、无 CHECK）；客户端可提交，原样入库；时间合法性依赖 Service 判断。
-     */
     @TableField(value = "delivery_time_wsh")
-    @Schema(description = "配送时间")
+    @Schema(description = "预约到店时间")
     private LocalDateTime delivery_time_wsh;
 
-    /**
-     * 接宠人空闲开始时间：配送时间窗口起点，用于约定交接时段。
-     * 约束：SOFT（DB datetime 可空、无 CHECK）；客户端可提交，原样入库。
-     */
     @TableField(value = "receiver_available_start_wsh")
     @Schema(description = "接宠人空闲开始时间")
     private LocalDateTime receiver_available_start_wsh;
 
-    /**
-     * 接宠人空闲结束时间：配送时间窗口终点，用于约定交接时段。
-     * 约束：SOFT（DB datetime 可空、无 CHECK）；客户端可提交，原样入库。
-     */
     @TableField(value = "receiver_available_end_wsh")
     @Schema(description = "接宠人空闲结束时间")
     private LocalDateTime receiver_available_end_wsh;
 
-    /**
-     * 紧急联系人姓名：服务期间的应急联络人。
-     * 约束：FREE（DB varchar(50) 可空、无 CHECK）；客户端可提交，原样入库，超长 1406。
-     */
     @TableField(value = "emergency_contact_name_wsh")
-    @Schema(description = "紧急联系人姓名")
+    @Schema(description = "联系人姓名")
     private String emergency_contact_name_wsh;
 
-    /**
-     * 紧急联系人电话：服务期间的应急联系电话，数据库只存字符串。
-     * 约束：FREE（DB varchar(20) 可空、无 CHECK）；客户端可提交，原样入库，超长 1406。
-     */
     @TableField(value = "emergency_contact_phone_wsh")
-    @Schema(description = "紧急联系人电话")
+    @Schema(description = "联系电话")
     private String emergency_contact_phone_wsh;
 
-    /**
-     * 接宠地址：服务结束后接回宠物的地址文本。
-     * 约束：FREE（DB varchar(500) 可空、无 CHECK）；客户端可提交，原样入库，超长 1406。
-     */
     @TableField(value = "pickup_address_wsh")
-    @Schema(description = "接宠地址")
+    @Schema(description = "接回门店地址")
     private String pickup_address_wsh;
 
-    /**
-     * 接宠纬度：接宠地址的纬度快照。
-     * 约束：SOFT（DB decimal(10,7) 可空、无 CHECK）；客户端可提交，原样入库。
-     */
     @TableField(value = "pickup_latitude_wsh")
-    @Schema(description = "接宠纬度")
+    @Schema(description = "接回门店纬度")
     private BigDecimal pickup_latitude_wsh;
 
-    /**
-     * 接宠经度：接宠地址的经度快照。
-     * 约束：SOFT（DB decimal(10,7) 可空、无 CHECK）；客户端可提交，原样入库。
-     */
     @TableField(value = "pickup_longitude_wsh")
-    @Schema(description = "接宠经度")
+    @Schema(description = "接回门店经度")
     private BigDecimal pickup_longitude_wsh;
 
-    /**
-     * 接宠位置来源：客户端上报的定位来源标识。
-     * 约束：SOFT（DB varchar(50) 可空、无 CHECK）；客户端可提交并原样入库，
-     * 具体取值以业务代码为准，待确认（UNKNOWN）。
-     */
     @TableField(value = "pickup_location_source_wsh")
-    @Schema(description = "接宠位置来源")
+    @Schema(description = "接回位置来源")
     private String pickup_location_source_wsh;
 
     /**

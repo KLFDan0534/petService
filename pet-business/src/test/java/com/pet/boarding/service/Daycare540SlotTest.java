@@ -15,8 +15,6 @@ import com.pet.common.BookingErrorCode;
 import com.pet.common.StatusCode;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
-import com.pet.qualification.dto.QualificationDTO;
-import com.pet.qualification.service.QualificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,7 +54,6 @@ class Daycare540SlotTest {
     @Mock private KeeperMapper keeperMapper;
     @Mock private OrderMapper orderMapper;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private QualificationService qualificationService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
     private ServiceAvailabilityServiceImpl service;
@@ -65,7 +62,7 @@ class Daycare540SlotTest {
     void setUp() {
         service = new ServiceAvailabilityServiceImpl(serviceItemMapper, merchantMapper, categoryMapper,
                 keeperMapper, orderMapper, businessHoursService, resolver,
-                qualificationService, SLOT_MINUTES, 91);
+                SLOT_MINUTES, 91);
     }
 
     private LocalDate monday() {
@@ -101,12 +98,6 @@ class Daycare540SlotTest {
         k.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
         k.setMax_pets_wsh(2);
         return k;
-    }
-
-    private QualificationDTO approvedQual() {
-        QualificationDTO q = new QualificationDTO();
-        q.setStatus_wsh(QualificationService.STATUS_APPROVED);
-        return q;
     }
 
     private BusinessHours hours(int dayOfWeek, LocalTime open, LocalTime close, int closed) {
@@ -189,8 +180,6 @@ class Daycare540SlotTest {
     void occupiedWindowDoesNotProduceConflictingSlots() {
         stubDaycare(9L, 2L);
         when(keeperMapper.selectById(5L)).thenReturn(keeper(5L, 2L));
-        when(qualificationService.listByOwner(eq(QualificationService.OWNER_TYPE_KEEPER), eq(5L), eq(false)))
-                .thenReturn(List.of(approvedQual()));
         when(businessHoursService.getByMerchantId(2L)).thenReturn(
                 List.of(hours(1, LocalTime.of(9, 0), LocalTime.of(18, 0), 0)));
         LocalDate mon = monday();

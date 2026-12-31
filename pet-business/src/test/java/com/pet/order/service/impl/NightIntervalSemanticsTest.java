@@ -114,6 +114,35 @@ class NightIntervalSemanticsTest {
     }
 
     @Test
+    void pendingRefundKeepsOnlyReceivedPetsInStore() {
+        PetOrder order = nightOrder(D, 1, D.atTime(14, 0), D.plusDays(1).atTime(14, 30));
+        order.setStatus_wsh(OrderStatus.REFUNDING);
+        LocalDateTime now = D.plusDays(2).atStartOfDay();
+        assertTrue(OrderOccupancy.intervalOf(order, now).endExclusive().isBefore(now));
+        order.setReceived_at_wsh(D.atTime(14, 0));
+        assertTrue(OrderOccupancy.intervalOf(order, now).endExclusive().isAfter(now));
+        order.setStatus_wsh(OrderStatus.REFUNDED);
+        assertNull(OrderOccupancy.intervalOf(order, now));
+    }
+
+    @Test
+    void overdueInStoreOrderScheduledIntervalDoesNotBlockFutureBooking() {
+        // 1 号送、2 号接的单卡在服务中未完成：预约档期仍只到 2 号 14:30，3→4 号新单不冲突
+        PetOrder overdue = nightOrder(D, 1, D.atTime(14, 0), D.plusDays(1).atTime(14, 0));
+        overdue.setStatus_wsh(OrderStatus.IN_PROGRESS);
+        OrderOccupancy.Interval future = new OrderOccupancy.Interval(
+                D.plusDays(2).atTime(14, 0), D.plusDays(3).atTime(14, 30));
+        assertFalse(OrderOccupancy.overlaps(OrderOccupancy.scheduledIntervalOf(overdue), future));
+        // 与预约区间真重叠的新单仍冲突（离店当天 14:00 落在 14:30 宽限内）
+        OrderOccupancy.Interval overlap = new OrderOccupancy.Interval(
+                D.plusDays(1).atTime(14, 0), D.plusDays(2).atTime(14, 30));
+        assertTrue(OrderOccupancy.overlaps(OrderOccupancy.scheduledIntervalOf(overdue), overlap));
+        // 终态订单不占档期
+        overdue.setStatus_wsh(OrderStatus.COMPLETED);
+        assertNull(OrderOccupancy.scheduledIntervalOf(overdue));
+    }
+
+    @Test
     void notYetReceivedOrderDoesNotBecomeOpenEnded() {
         // CONFIRMED 只是预约：即使预约终点已过，也不应无限占用（实际入店后才会）
         PetOrder order = nightOrder(D, 1, D.atTime(14, 0), D.plusDays(1).atTime(14, 30));

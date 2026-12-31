@@ -75,7 +75,7 @@ public class LlmChatServiceImpl {
                     .build();
             var response = chatModel.chat(request);
             String content = response.aiMessage().text();
-            log.debug("LangChain4j的AI的回复接收 ({} chars)", content != null ? content.length() : 0);
+            log.debug("LangChain4j 的 AI 回复接收（{} 个字符）", content != null ? content.length() : 0);
             if (content == null || content.isBlank()) {
                 // 思考型模型（如 glm-5.3-flash）若 reasoning 耗尽了 max_tokens，content 可能为空
                 log.warn("AI 回复内容为空（可能思考过程过长被截断，可调大 max-tokens）");

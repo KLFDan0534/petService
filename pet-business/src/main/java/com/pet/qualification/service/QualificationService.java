@@ -66,6 +66,15 @@ public interface QualificationService {
     QualificationDTO approve(Long id, Long reviewerId);
 
     /**
+     * 将某归属方所有待审核资质一并置为通过（看护者审核通过时同步调用，保证准入口径唯一）。
+     *
+     * @param ownerType  归属方类型
+     * @param ownerId    归属方 ID
+     * @param reviewerId 审核人 ID
+     */
+    void approvePendingByOwner(String ownerType, Long ownerId, Long reviewerId);
+
+    /**
      * Rejects a pending qualification record with a review remark.
      * Throws an exception if the record does not exist or is not in pending status.
      *

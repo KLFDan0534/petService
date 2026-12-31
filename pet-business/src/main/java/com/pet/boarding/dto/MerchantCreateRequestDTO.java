@@ -23,16 +23,13 @@ public class MerchantCreateRequestDTO {
     @Schema(description = "手机号")
     private String phone_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "地址")
+    @Schema(description = "交接门店地址，填写时须同时提供经纬度")
     private String address_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "纬度")
+    @Schema(description = "门店纬度，与经度成对提交", minimum = "-90", maximum = "90")
     private BigDecimal latitude_wsh;
 
-    /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */
-    @Schema(description = "经度")
+    @Schema(description = "门店经度，与纬度成对提交", minimum = "-180", maximum = "180")
     private BigDecimal longitude_wsh;
 
     /** 合法值：无限制。；非法处理：无注解且 Service 未见校验，原样使用/落库（STORED）。 */

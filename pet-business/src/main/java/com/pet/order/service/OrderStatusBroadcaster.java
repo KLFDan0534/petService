@@ -1,7 +1,6 @@
 package com.pet.order.service;
 
 import lombok.RequiredArgsConstructor;
-import com.pet.common.AfterCommit;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -13,17 +12,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
  * 订单状态变更的 SSE 推送适配层。
  *
  * <p>本类只保留订单域独有的东西：接收人解析（主人 / 看护者账号 / 商家账号，LinkedHashSet 去重）、
- * 两种事件名（{@code order-status} 与待分配池的 {@code pool-new} / {@code pool-removed}）、
- * 载荷结构、以及待分配池的 afterCommit 时序。连接的注册、握手、按用户投递、失败清理、
+ * 事件名（{@code order-status}）、载荷结构。连接的注册、握手、按用户投递、失败清理、
  * 心跳全部委托给 {@link SseHub}。</p>
  */
 @Service
@@ -52,40 +48,6 @@ public class OrderStatusBroadcaster {
             return;
         }
         sseHub.sendAll(resolveRecipients(order), EVENT_ORDER_STATUS, buildPayload(order));
-    }
-
-    /**
-     * 待分配池变更广播（新单入池 {@code pool-new} / 离开池子 {@code pool-removed}）。
-     *
-     * <p>事务语义保持不变：若当前处于事务中，注册 afterCommit 延后推送 —— 前端收到事件会立刻回查池子，
-     * 事务未提交时读到的是旧数据，且没有补偿事件。</p>
-     *
-     * @param order     发生变化的订单
-     * @param eventName 事件名（pool-new / pool-removed）
-     */
-    public void broadcastPoolChange(PetOrder order, String eventName) {
-        if (order == null || order.getMerchant_id_wsh() == null) {
-            return;
-        }
-        AfterCommit.run(() -> doBroadcastPoolChange(order, eventName));
-    }
-
-    private void doBroadcastPoolChange(PetOrder order, String eventName) {
-        List<Keeper> keepers = keeperMapper.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Keeper>()
-                        .eq(Keeper::getMerchant_id_wsh, order.getMerchant_id_wsh())
-                        .in(Keeper::getStatus_wsh, List.of(
-                                com.pet.common.StatusCode.KEEPER_ACTIVE.getValue(),
-                                com.pet.common.StatusCode.KEEPER_OFFLINE.getValue(),
-                                com.pet.common.StatusCode.KEEPER_BUSY.getValue())));
-        if (keepers.isEmpty()) {
-            return;
-        }
-        List<Long> keeperUserIds = new ArrayList<>(keepers.size());
-        for (Keeper keeper : keepers) {
-            keeperUserIds.add(keeper.getUser_id_wsh());
-        }
-        sseHub.sendAll(keeperUserIds, eventName, buildPayload(order));
     }
 
     /** 事件载荷：字段与迁移前逐字一致（updated_at 缺失时用当前时间兜底）。 */

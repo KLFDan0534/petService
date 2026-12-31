@@ -3,7 +3,6 @@ package com.pet.order.service;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.entity.ServiceItem;
-import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderSnapshotDTO;
 import com.pet.order.entity.OrderSnapshot;
 import com.pet.order.entity.PetOrder;
@@ -30,7 +29,7 @@ public interface OrderSnapshotService {
      * - 商家信息（名称、电话、地址、营业执照、评分）
      * - 看护者信息（名称、电话、经验、评分、价格、容量、简介）
      * - 服务信息（名称、描述、价格、单位）
-     * - 地址信息（配送/接收地址、时间、紧急联系人）
+     * - 到店交接信息（门店地址、时间、联系人及联系电话）
      * - 价格明细（天数、单价、总价、折扣、优惠券、最终金额）
      *
      * 业务作用：在订单创建时生成所有相关实体的不可变快照（JSON格式），确保历史订单数据不受后续实体变更影响。
@@ -41,7 +40,6 @@ public interface OrderSnapshotService {
      * @param merchant 商家
      * @param keeper  看护者
      * @param service 服务项（可为null）
-     * @param request 原始创建请求
      * @return 创建的订单快照
      */
     OrderSnapshot createForOrder(PetOrder order,
@@ -49,8 +47,7 @@ public interface OrderSnapshotService {
                                  Pet pet,
                                  Merchant merchant,
                                  Keeper keeper,
-                                 ServiceItem service,
-                                 OrderCreateRequestDTO request);
+                                 ServiceItem service);
 
     /**
      * 业务作用：根据一组订单ID批量查询快照DTO，用于列表页批量加载快照避免N+1查询。
@@ -62,7 +59,7 @@ public interface OrderSnapshotService {
 
     /**
      * 业务作用：下单时负责人可能为空（待分配），分配成功后把看护者身份写回快照， 否则新流程的订单快照里永远没有负责人，纠纷与结算取证链断裂。
-     * 调用场景：OrderServiceImpl.assignTo 抢单/指派/超时自动分配成功后。
+     * 调用场景：OrderServiceImpl.assignTo 自动分配/改派成功后。
      *
      * @param orderId 订单ID
      * @param keeper  分配到的看护者

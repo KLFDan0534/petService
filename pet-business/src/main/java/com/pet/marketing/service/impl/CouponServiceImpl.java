@@ -1,8 +1,10 @@
 package com.pet.marketing.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pet.common.AfterCommit;
 import com.pet.common.BusinessException;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.dto.CouponGrantRequestDTO;
@@ -18,6 +20,8 @@ import com.pet.marketing.mapper.CouponTemplateMapper;
 import com.pet.marketing.mapper.CouponUsageMapper;
 import com.pet.marketing.mapper.UserCouponMapper;
 import com.pet.marketing.service.CouponService;
+import com.pet.operation.entity.Notification;
+import com.pet.operation.service.NotificationService;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import org.springframework.beans.BeanUtils;
@@ -36,6 +40,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class CouponServiceImpl implements CouponService {
     private static final int STATUS_ENABLED = 1;
@@ -53,6 +58,7 @@ public class CouponServiceImpl implements CouponService {
     private final CouponUsageMapper usageMapper;
     private final UserMapper userMapper;
     private final ObjectMapper objectMapper;
+    private final NotificationService notificationService;
 
     @Override
     public List<CouponTemplateDTO> listTemplates(boolean activeOnly) {
@@ -73,7 +79,7 @@ public class CouponServiceImpl implements CouponService {
     @Override
     public CouponTemplate createTemplate(Long adminId, CouponTemplateCreateRequestDTO request) {
         if (request == null) {
-            throw new BusinessException(400, "Coupon request cannot be empty");
+            throw new BusinessException(400, "优惠券请求不能为空");
         }
         String type = normalizeType(request.getType_wsh());
         validateTemplateRequest(request, type);
@@ -116,10 +122,10 @@ public class CouponServiceImpl implements CouponService {
     public int grantToUser(Long adminId, Long templateId, CouponGrantRequestDTO request) {
         Long userId = request != null ? request.getUser_id_wsh() : null;
         if (userId == null) {
-            throw new BusinessException(400, "User id cannot be empty");
+            throw new BusinessException(400, "用户ID不能为空");
         }
         if (userMapper.selectById(userId) == null) {
-            throw new BusinessException(404, "User does not exist");
+            throw new BusinessException(404, "用户不存在");
         }
         int quantity = requestQuantity(request);
         int issued = 0;
@@ -128,6 +134,9 @@ public class CouponServiceImpl implements CouponService {
             if (issueOne(templateId, userId, SOURCE_ADMIN) != null) {
                 issued++;
             }
+        }
+        if (issued > 0) {
+            notifyCouponGranted(userId, templateId, issued);
         }
         return issued;
     }
@@ -140,10 +149,15 @@ public class CouponServiceImpl implements CouponService {
         List<User> users = userMapper.selectList(new LambdaQueryWrapper<User>().eq(User::getStatus_wsh, 1));
         int issued = 0;
         for (User user : users) {
+            int issuedToUser = 0;
             for (int i = 0; i < quantity; i++) {
                 if (issueOne(templateId, user.getId_wsh(), SOURCE_ADMIN) != null) {
-                    issued++;
+                    issuedToUser++;
                 }
+            }
+            if (issuedToUser > 0) {
+                issued += issuedToUser;
+                notifyCouponGranted(user.getId_wsh(), templateId, issuedToUser);
             }
         }
         return issued;
@@ -186,7 +200,7 @@ public class CouponServiceImpl implements CouponService {
     @Override
     public CouponQuoteDTO quote(Long userId, CouponQuoteRequestDTO request) {
         if (request == null) {
-            throw new BusinessException(400, "Quote request cannot be empty");
+            throw new BusinessException(400, "报价请求不能为空");
         }
         CouponDiscountResult result = previewForOrder(
                 userId,
@@ -357,6 +371,32 @@ public class CouponServiceImpl implements CouponService {
         for (int i = 0; i < count; i++) {
             insertCoupon(templateId, userId, MEMBERSHIP, expiry);
         }
+        notifyCouponGranted(userId, templateId, count);
+    }
+
+    /** 发券到账通知；通知失败不影响发券结果。 */
+    private void notifyCouponGranted(Long userId, Long templateId, int count) {
+        if (userId == null || count <= 0) {
+            return;
+        }
+        AfterCommit.run(() -> {
+            try {
+                CouponTemplate template = templateId == null ? null : templateMapper.selectById(templateId);
+                String name = template != null && template.getName_wsh() != null && !template.getName_wsh().isBlank()
+                        ? "「" + template.getName_wsh() + "」" : "";
+                Notification notification = new Notification();
+                notification.setUser_id_wsh(userId);
+                notification.setTitle_wsh("优惠券到账");
+                notification.setContent_wsh("您已收到 " + count + " 张优惠券" + name
+                        + "，请前往我的优惠券查看有效期。");
+                notification.setType_wsh("coupon");
+                notification.setRelated_id_wsh(templateId != null ? templateId : userId);
+                notification.setIs_read_wsh(0);
+                notificationService.create(notification);
+            } catch (Exception e) {
+                log.warn("优惠券到账通知发送失败: userId={}, templateId={}", userId, templateId, e);
+            }
+        });
     }
 
     private UserCoupon issueOne(Long templateId, Long userId, String source) {
@@ -414,7 +454,7 @@ public class CouponServiceImpl implements CouponService {
 
     private CouponTemplate requireTemplate(Long templateId) {
         if (templateId == null) {
-            throw new BusinessException(400, "优惠券模板id为空");
+            throw new BusinessException(400, "优惠券模板ID为空");
         }
         CouponTemplate template = templateMapper.selectById(templateId);
         if (template == null) {
@@ -460,7 +500,7 @@ public class CouponServiceImpl implements CouponService {
 
     private UserCoupon requireUserCoupon(Long userCouponId, Long userId) {
         if (userCouponId == null) {
-            throw new BusinessException(400, "用户券id不能为空");
+            throw new BusinessException(400, "用户券ID不能为空");
         }
         UserCoupon coupon = userCouponMapper.selectById(userCouponId);
         if (coupon == null || !Objects.equals(coupon.getUser_id_wsh(), userId)) {

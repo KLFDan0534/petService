@@ -59,15 +59,6 @@ class GeoDistanceUtilsTest {
         assertThat(fromBigDecimal).isCloseTo(fromDouble, org.assertj.core.data.Offset.offset(0.0001));
     }
 
-    @Test
-    void kmBigDecimalAndDoubleOverloadsProduceSameResult() {
-        double fromDouble = GeoDistanceUtils.distanceKm(31.23, 121.47, 31.24, 121.48);
-        double fromBigDecimal = GeoDistanceUtils.distanceKm(
-                new BigDecimal("31.23"), new BigDecimal("121.47"),
-                new BigDecimal("31.24"), new BigDecimal("121.48"));
-        assertThat(fromBigDecimal).isCloseTo(fromDouble, org.assertj.core.data.Offset.offset(0.0001));
-    }
-
     // ── 正常距离（长沙两个坐标） ──
 
     @Test

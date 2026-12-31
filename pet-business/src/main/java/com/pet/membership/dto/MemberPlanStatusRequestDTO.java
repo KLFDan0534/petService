@@ -12,10 +12,10 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@Schema(description = "Member plan status request")
+@Schema(description = "会员方案状态请求")
 public class MemberPlanStatusRequestDTO {
     /** 约束：Service 白名单校验（normalizeStatus）；非法处理：缺/非 0/1 抛 400。 */
-    @NotNull(message = "Plan status cannot be empty")
-    @Schema(description = "0 disabled, 1 enabled")
+    @NotNull(message = "方案状态不能为空")
+    @Schema(description = "0 表示停用，1 表示启用")
     private Integer status_wsh;
 }

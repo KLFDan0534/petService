@@ -11,6 +11,7 @@ import com.pet.customer.dto.MerchantCustomerServiceReviewRequestDTO;
 import com.pet.customer.entity.MerchantCustomerService;
 import com.pet.customer.mapper.MerchantCustomerServiceMapper;
 import com.pet.customer.service.MerchantCustomerServiceService;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.system.entity.User;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.service.RoleGrantService;
@@ -38,15 +39,18 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     private final MerchantMapper merchantMapper;
     private final UserMapper userMapper;
     private final RoleGrantService roleGrantService;
+    private final ReviewResultNotifier reviewResultNotifier;
 
         public MerchantCustomerServiceServiceImpl(MerchantCustomerServiceMapper mapper,
                                               MerchantMapper merchantMapper,
                                               UserMapper userMapper,
-                                              RoleGrantService roleGrantService) {
+                                              RoleGrantService roleGrantService,
+                                              ReviewResultNotifier reviewResultNotifier) {
         this.mapper = mapper;
         this.merchantMapper = merchantMapper;
         this.userMapper = userMapper;
         this.roleGrantService = roleGrantService;
+        this.reviewResultNotifier = reviewResultNotifier;
     }
 
     /**
@@ -54,28 +58,28 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
      *
      * 业务作用：用户申请成为指定商家的客服。
      * 业务规则：用户不可为商家主人本人；用户不可重复申请已生效的客服；仅已批准的商家可接收申请。
-     * 异常情况：未登录抛 401；商家不存在抛 404；商家主人无需申请抛 400；商家未批准抛 400；已是客服抛 400。
+     * 异常情况：未登录抛 401；商家不存在抛 404；本店负责人申请抛 400；商家未批准抛 400；已是客服抛 400。
      * 注意事项：@Transactional 保证事务一致性。
      */
     @Transactional
     @Override
     public MerchantCustomerServiceDTO apply(Long userId, MerchantCustomerServiceApplyRequestDTO request) {
         if (userId == null) {
-            throw new BusinessException(401, "login required");
+            throw new BusinessException(401, "请先登录");
         }
         if (request == null || request.getMerchant_id_wsh() == null) {
-            throw new BusinessException(400, "merchant_id_wsh is required");
+            throw new BusinessException(400, "商家ID不能为空");
         }
         Merchant merchant = merchantMapper.selectById(request.getMerchant_id_wsh());
         if (merchant == null) {
-            throw new BusinessException(404, "merchant not found");
+            throw new BusinessException(404, "商家不存在");
         }
         if (merchant.getUser_id_wsh() != null && merchant.getUser_id_wsh().equals(userId)) {
-            throw new BusinessException(400, "merchant owner does not need customer service application");
+            throw new BusinessException(400, "商家负责人不能申请成为本店客服");
         }
         if (merchant.getStatus_wsh() == null
                 || merchant.getStatus_wsh() != StatusCode.MERCHANT_APPROVED.getValue()) {
-            throw new BusinessException(400, "only approved merchants can receive customer service applications");
+            throw new BusinessException(400, "仅审核通过的商家可以接收客服申请");
         }
 
         MerchantCustomerService existing = mapper.selectOne(new LambdaQueryWrapper<MerchantCustomerService>()
@@ -85,7 +89,7 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
         // 已有记录则复用，重置为待审核并清空上次审核痕迹
         if (existing != null) {
             if (STATUS_APPROVED.equals(existing.getStatus_wsh())) {
-                throw new BusinessException(400, "user is already customer service for this merchant");
+                throw new BusinessException(400, "该用户已是该商家的客服");
             }
             existing.setStatus_wsh(STATUS_PENDING);
             existing.setApplicant_note_wsh(trimToNull(request.getApplicant_note_wsh()));
@@ -161,12 +165,17 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     @Override
     public MerchantCustomerServiceDTO approve(Long id, Long merchantUserId, MerchantCustomerServiceReviewRequestDTO request) {
         MerchantCustomerService entity = requirePendingOwnedApplication(id, merchantUserId);
+        if (merchantUserId.equals(entity.getUser_id_wsh())) {
+            throw new BusinessException(403, "商家负责人不能审批自己的客服申请");
+        }
         entity.setStatus_wsh(STATUS_APPROVED);
         entity.setReviewer_id_wsh(merchantUserId);
         entity.setReview_note_wsh(request == null ? null : trimToNull(request.getReview_note_wsh()));
         entity.setReviewed_at_wsh(LocalDateTime.now());
         mapper.updateById(entity);
         roleGrantService.grantRoleToUser(entity.getUser_id_wsh(), "CUSTOMER_SERVICE");
+        reviewResultNotifier.notifyResult(entity.getUser_id_wsh(), entity.getId_wsh(),
+                "客服申请", true, null);
         return toDTO(entity);
     }
 
@@ -187,6 +196,8 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
         entity.setReview_note_wsh(request == null ? null : trimToNull(request.getReview_note_wsh()));
         entity.setReviewed_at_wsh(LocalDateTime.now());
         mapper.updateById(entity);
+        reviewResultNotifier.notifyResult(entity.getUser_id_wsh(), entity.getId_wsh(),
+                "客服申请", false, entity.getReview_note_wsh());
         return toDTO(entity);
     }
 
@@ -202,17 +213,30 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     @Override
     public int autoRejectStalePending(int timeoutDays) {
         if (timeoutDays <= 0) {
-            throw new BusinessException(400, "timeoutDays must be positive");
+            throw new BusinessException(400, "超时天数必须大于 0");
         }
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime cutoff = now.minusDays(timeoutDays);
+        String autoRejectNote = String.format(AUTO_REJECT_NOTE, timeoutDays);
+        List<MerchantCustomerService> staleApplications = mapper.selectList(
+                new LambdaQueryWrapper<MerchantCustomerService>()
+                        .eq(MerchantCustomerService::getStatus_wsh, STATUS_PENDING)
+                        .lt(MerchantCustomerService::getUpdated_at_wsh, cutoff));
         MerchantCustomerService patch = new MerchantCustomerService();
         patch.setStatus_wsh(STATUS_REJECTED);
-        patch.setReview_note_wsh(String.format(AUTO_REJECT_NOTE, timeoutDays));
+        patch.setReview_note_wsh(autoRejectNote);
         patch.setReviewed_at_wsh(now);
-        // 单条批量更新，避免逐行查询
-        return mapper.update(patch, new LambdaQueryWrapper<MerchantCustomerService>()
+        // 单条批量更新，避免逐行更新
+        int updated = mapper.update(patch, new LambdaQueryWrapper<MerchantCustomerService>()
                 .eq(MerchantCustomerService::getStatus_wsh, STATUS_PENDING)
-                .lt(MerchantCustomerService::getUpdated_at_wsh, now.minusDays(timeoutDays)));
+                .lt(MerchantCustomerService::getUpdated_at_wsh, cutoff));
+        if (updated > 0 && staleApplications != null) {
+            for (MerchantCustomerService application : staleApplications) {
+                reviewResultNotifier.notifyResult(application.getUser_id_wsh(), application.getId_wsh(),
+                        "客服申请", false, autoRejectNote);
+            }
+        }
+        return updated;
     }
 
     /**
@@ -228,7 +252,7 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     public MerchantCustomerServiceDTO resign(Long id, Long userId) {
         MerchantCustomerService entity = requireApprovedApplication(id);
         if (entity.getUser_id_wsh() == null || !entity.getUser_id_wsh().equals(userId)) {
-            throw new BusinessException(403, "only the customer service owner can resign");
+            throw new BusinessException(403, "仅客服本人可以辞职");
         }
         entity.setStatus_wsh(STATUS_RESIGNED);
         entity.setReviewer_id_wsh(userId);
@@ -252,7 +276,7 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     public MerchantCustomerServiceDTO terminateByMerchant(Long id, Long merchantUserId) {
         MerchantCustomerService entity = requireOwnedApplication(id, merchantUserId);
         if (!STATUS_APPROVED.equals(entity.getStatus_wsh())) {
-            throw new BusinessException(400, "only approved customer service can be terminated");
+            throw new BusinessException(400, "仅已通过审核的客服可以被终止");
         }
         entity.setStatus_wsh(STATUS_TERMINATED);
         entity.setReviewer_id_wsh(merchantUserId);
@@ -265,42 +289,25 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     /**
      * 获取用户已通过的商家ID（实现）
      *
-     * 业务作用：获取用户所有已通过审核的商家ID集合。
+     * 业务作用：获取用户作为在职客服实际获权的门店。
      * 业务规则：用户ID为空返回空集合。
      * 注意事项：用于权限判断。
      */
     @Override
     public Set<Long> getApprovedMerchantIds(Long userId) {
-        if (userId == null) {
-            return Set.of();
-        }
-        return mapper.selectList(new LambdaQueryWrapper<MerchantCustomerService>()
-                        .eq(MerchantCustomerService::getUser_id_wsh, userId)
-                        .eq(MerchantCustomerService::getStatus_wsh, STATUS_APPROVED))
-                .stream()
-                .map(MerchantCustomerService::getMerchant_id_wsh)
-                .collect(Collectors.toSet());
+        return userId == null ? Set.of() : mapper.selectApprovedMerchantIds(userId);
     }
 
 
     /**
      * 查询指定商家的已授权客服用户ID集合（实现）
      *
-     * 业务作用：获取服务指定商家的所有已通过审核客服的用户ID。
+     * 业务作用：获取指定门店角色和雇佣关系均有效的客服账号。
      * 注意事项：用于提醒推送。
      */
     @Override
     public Set<Long> getApprovedCsUserIds(Long merchantId) {
-        if (merchantId == null) {
-            return Set.of();
-        }
-        return mapper.selectList(new LambdaQueryWrapper<MerchantCustomerService>()
-                        .eq(MerchantCustomerService::getMerchant_id_wsh, merchantId)
-                        .eq(MerchantCustomerService::getStatus_wsh, STATUS_APPROVED))
-                .stream()
-                .map(MerchantCustomerService::getUser_id_wsh)
-                .filter(java.util.Objects::nonNull)
-                .collect(Collectors.toSet());
+        return merchantId == null ? Set.of() : mapper.selectApprovedCsUserIds(merchantId);
     }
 
     /**
@@ -311,14 +318,14 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
      */
     private MerchantCustomerService requireApprovedApplication(Long id) {
         if (id == null) {
-            throw new BusinessException(400, "application id is required");
+            throw new BusinessException(400, "申请ID不能为空");
         }
         MerchantCustomerService entity = mapper.selectById(id);
         if (entity == null) {
-            throw new BusinessException(404, "customer service application not found");
+            throw new BusinessException(404, "客服申请不存在");
         }
         if (!STATUS_APPROVED.equals(entity.getStatus_wsh())) {
-            throw new BusinessException(400, "only approved customer service can resign");
+            throw new BusinessException(400, "仅已通过审核的客服可以辞职");
         }
         return entity;
     }
@@ -326,12 +333,12 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     /**
      * 业务作用：在归属校验基础上要求申请处于 pending 状态，供审批使用。
      * 业务规则：只有 pending 状态的申请可被审核。
-     * 异常情况：状态非 pending 抛 BusinessException(400, "only pending applications can be reviewed")。
+     * 异常情况：状态非 pending 抛 BusinessException(400, "仅待审核的申请可以审核")。
      */
     private MerchantCustomerService requirePendingOwnedApplication(Long id, Long merchantUserId) {
         MerchantCustomerService entity = requireOwnedApplication(id, merchantUserId);
         if (!STATUS_PENDING.equals(entity.getStatus_wsh())) {
-            throw new BusinessException(400, "only pending applications can be reviewed");
+            throw new BusinessException(400, "仅待审核的申请可以审核");
         }
         return entity;
     }
@@ -344,15 +351,15 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
      */
     private MerchantCustomerService requireOwnedApplication(Long id, Long merchantUserId) {
         if (id == null) {
-            throw new BusinessException(400, "application id is required");
+            throw new BusinessException(400, "申请ID不能为空");
         }
         Merchant merchant = requireMerchantOwner(merchantUserId);
         MerchantCustomerService entity = mapper.selectById(id);
         if (entity == null) {
-            throw new BusinessException(404, "customer service application not found");
+            throw new BusinessException(404, "客服申请不存在");
         }
         if (!merchant.getId_wsh().equals(entity.getMerchant_id_wsh())) {
-            throw new BusinessException(403, "no permission to review another merchant application");
+            throw new BusinessException(403, "无权审核其他商家的申请");
         }
         return entity;
     }
@@ -360,7 +367,7 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
     /**
      * 业务作用：按登录用户 ID 查询其名下商家，非商家主人则抛异常。
      * 业务规则：查不到商家即视为非商家主人。
-     * 异常情况：查不到抛 BusinessException(403, "current user is not a merchant owner")。
+     * 异常情况：查不到抛 BusinessException(403, "当前用户不是商家负责人")。
      * 注意事项：一个账号拥有多个商家时只取第一条，存在多店铺账号归属不确定的问题。
      */
     private Merchant requireMerchantOwner(Long merchantUserId) {
@@ -368,7 +375,7 @@ public class MerchantCustomerServiceServiceImpl implements MerchantCustomerServi
                 .eq(Merchant::getUser_id_wsh, merchantUserId)
                 .last("LIMIT 1"));
         if (merchant == null) {
-            throw new BusinessException(403, "current user is not a merchant owner");
+            throw new BusinessException(403, "当前用户不是商家负责人");
         }
         return merchant;
     }

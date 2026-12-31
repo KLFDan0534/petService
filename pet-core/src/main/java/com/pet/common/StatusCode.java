@@ -6,7 +6,7 @@ import java.util.List;
  * 【全局统一状态码枚举】
  *
  * 定义位置：pet-common/src/main/java/com/pet/common/StatusCode.java。
- * 实现形式：enum（全项目仅 2 个 enum，另一个为 UserProfileAction），值写入实体 status 类字段。
+ * 实现形式：enum，值写入实体 status 类字段。
  * DB 存储：按模块分别为 TINYINT / INT（user、merchant、keeper、service、notice、notification、delete
  * 为 TINYINT，operation_log 为 INT 且无默认值）；全项目数据库无 CHECK 约束，非法值可入库，
  * 合法性依赖 Java 层常量白名单、Service 前置态 if 与 CAS。
@@ -177,7 +177,7 @@ public enum StatusCode {
 
     /**
      * 可承接未来预约的看护者状态集合：值 [1, 3, 4] = 在职 / 离线 / 忙碌，
-     * 下单、抢单、自动分配、可用性日历共用此口径；5（辞职）/6（终止）不在集合内，不可接单。
+     * 下单、自动分配、可用性日历共用此口径；5（辞职）/6（终止）不在集合内，不可接单。
      * 全库无 CHECK，直连改库写入的非法值同样不在集合内，会被保守判定为不可接单。
      * 历史遗留：DB COMMENT 的 0=offline 与本集合及 0=待审核 的 Java 语义冲突。
      */

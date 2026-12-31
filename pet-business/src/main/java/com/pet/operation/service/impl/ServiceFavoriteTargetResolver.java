@@ -78,8 +78,7 @@ public class ServiceFavoriteTargetResolver implements FavoriteTargetResolver {
             card.setPrimary_info_wsh(merchant == null ? null : merchant.getName_wsh());
             card.setSecondary_info_wsh(resolveCategoryName(item, categoryNames));
             card.setAmount_wsh(item.getPrice_wsh());
-            // 单位缺失时用 unit 占位
-            card.setAmount_suffix_wsh("/" + (item.getUnit_wsh() == null || item.getUnit_wsh().isBlank() ? "unit" : item.getUnit_wsh()));
+            card.setAmount_suffix_wsh("/" + BookingUnit.labelOf(unit));
             result.put(item.getId_wsh(), card);
         }
         return result;

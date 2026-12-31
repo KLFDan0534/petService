@@ -1,6 +1,7 @@
 package com.pet.boarding.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.pet.boarding.dto.KeeperCreateRequestDTO;
 import com.pet.boarding.dto.KeeperUpdateRequestDTO;
 import com.pet.boarding.entity.Keeper;
@@ -11,12 +12,13 @@ import com.pet.boarding.mapper.MerchantMapper;
 import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.vo.KeeperVO;
 import com.pet.common.BusinessException;
-import com.pet.common.OrderStatus;
 import com.pet.common.StatusCode;
 import com.pet.common.geo.GeoDistanceUtils;
 import com.pet.operation.service.FileRecordService;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
+import com.pet.order.occupancy.OrderOccupancy;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.Role;
 import com.pet.system.entity.User;
@@ -48,18 +50,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class KeeperServiceImpl implements KeeperService {
 
-    /**
-     * 阻碍离职/解雇操作的进行中订单状态集合。
-     * 包含：待付款、已付款、已确认、已接单、进行中、退款中
-     */
-    private static final Set<String> BLOCKING_ORDER_STATUSES = Set.of(
-            OrderStatus.PENDING,
-            OrderStatus.PAID,
-            OrderStatus.CONFIRMED,
-            OrderStatus.RECEIVED,
-            OrderStatus.IN_PROGRESS,
-            OrderStatus.REFUNDING);
-
     private final KeeperMapper keeperMapper;
     private final MerchantMapper merchantMapper;
     private final RoleMapper roleMapper;
@@ -69,6 +59,7 @@ public class KeeperServiceImpl implements KeeperService {
     private final UserMapper userMapper;
     private final FileRecordService fileRecordService;
     private final com.pet.boarding.mapper.ServiceItemMapper serviceItemMapper;
+    private final ReviewResultNotifier reviewResultNotifier;
 
     @Override
     public List<Keeper> listAll(boolean includeAll) {
@@ -166,7 +157,7 @@ public class KeeperServiceImpl implements KeeperService {
 
     /**
      * 业务作用：提交看护者入驻申请，创建或复用看护者记录并同步提交资质审核材料。
-     * 数据处理：校验商家存在；若用户已有被驳回/离职/解雇的历史记录则复用并更新，否则新建。初始状态 KEEPER_PENDING，评分 5.0。
+     * 被驳回、离职或解雇后重新申请时，复用原记录并重新读取所选门店的接待上限。
      * 业务规则：一个用户不可同时拥有多个待审核/已通过申请；创建后需审核才能 ACTIVE。
      * 状态影响：新增/更新看护者记录（KEEPER_PENDING）；创建/更新资质审核记录。 事务边界：看护者写入 + 资质创建在同一 @Transactional 事务中。
      */
@@ -182,51 +173,30 @@ public class KeeperServiceImpl implements KeeperService {
             throw new BusinessException("所选商家不存在");
         }
         fileRecordService.requireQualificationImages(userId, dto.getQualification_image_wsh());
-        // 用户端 /users/me 返回的是脱敏手机号，提交值可能带 * 或为空；
-        // 此时回退到当前登录用户在数据库里的真实手机号，避免把掩码写入 keeper 表。
-        String applicantPhone = resolveApplicantPhone(dto.getPhone_wsh(), userId);
-        Keeper existing = keeperMapper.selectOne(
-                new LambdaQueryWrapper<Keeper>()
-                        .eq(Keeper::getUser_id_wsh, userId)
-                        .orderByDesc(Keeper::getId_wsh)
-                        .last("LIMIT 1"));
-        if (existing != null) {
-            if (existing.getStatus_wsh() != StatusCode.KEEPER_REJECTED.getValue()
-                    && existing.getStatus_wsh() != StatusCode.KEEPER_RESIGNED.getValue()
-                    && existing.getStatus_wsh() != StatusCode.KEEPER_TERMINATED.getValue()) {
-                throw new BusinessException("您已有待审核或已通过的看护者申请，不能重复申请");
-            }
-            existing.setMerchant_id_wsh(dto.getMerchant_id_wsh());
-            existing.setName_wsh(dto.getName_wsh());
-            existing.setPhone_wsh(applicantPhone);
-            existing.setAvatar_wsh(dto.getAvatar_wsh());
-            existing.setExperience_years_wsh(dto.getExperience_years_wsh());
-            existing.setMax_pets_wsh(dto.getMax_pets_wsh());
-            existing.setBio_wsh(dto.getBio_wsh());
-            existing.setStatus_wsh(StatusCode.KEEPER_PENDING.getValue());
-            keeperMapper.updateById(existing);
-            qualificationService.createOrUpdatePending(
-                    QualificationService.OWNER_TYPE_KEEPER,
-                    existing.getId_wsh(),
-                    userId,
-                    QualificationService.QUAL_TYPE_KEEPER_CERTIFICATE,
-                    "看护资质",
-                    dto.getQualification_image_wsh(),
-                    "看护者申请资质");
-            return existing;
+        Keeper keeper = findByUserId(userId);
+        if (keeper == null) {
+            keeper = new Keeper();
+            keeper.setUser_id_wsh(userId);
+        } else if (keeper.getStatus_wsh() != StatusCode.KEEPER_REJECTED.getValue()
+                && keeper.getStatus_wsh() != StatusCode.KEEPER_RESIGNED.getValue()
+                && keeper.getStatus_wsh() != StatusCode.KEEPER_TERMINATED.getValue()) {
+            throw new BusinessException("您已有待审核或已通过的看护者申请，不能重复申请");
         }
-        Keeper keeper = new Keeper();
-        keeper.setUser_id_wsh(userId);
         keeper.setMerchant_id_wsh(dto.getMerchant_id_wsh());
         keeper.setName_wsh(dto.getName_wsh());
-        keeper.setPhone_wsh(applicantPhone);
+        keeper.setPhone_wsh(resolveApplicantPhone(dto.getPhone_wsh(), userId));
         keeper.setAvatar_wsh(dto.getAvatar_wsh());
         keeper.setExperience_years_wsh(dto.getExperience_years_wsh());
-        keeper.setMax_pets_wsh(dto.getMax_pets_wsh());
+        keeper.setMax_pets_wsh(merchant.defaultMaxPets());
         keeper.setBio_wsh(dto.getBio_wsh());
         keeper.setStatus_wsh(StatusCode.KEEPER_PENDING.getValue());
-        keeper.setRating_wsh(java.math.BigDecimal.valueOf(5.0));
-        keeperMapper.insert(keeper);
+        if (keeper.getId_wsh() == null) {
+            keeperMapper.insert(keeper);
+        } else {
+            keeperMapper.update(keeper, new LambdaUpdateWrapper<Keeper>()
+                    .eq(Keeper::getId_wsh, keeper.getId_wsh())
+                    .set(Keeper::getMax_pets_wsh, keeper.getMax_pets_wsh()));
+        }
         qualificationService.createOrUpdatePending(
                 QualificationService.OWNER_TYPE_KEEPER,
                 keeper.getId_wsh(),
@@ -253,24 +223,56 @@ public class KeeperServiceImpl implements KeeperService {
         return submittedPhone;
     }
 
-    /**
-     * 业务作用：修改看护者的基础信息（姓名、电话、头像、经验、定价等）。
-     * 业务规则：仅更新非 null 字段，不修改审核状态。
-     * 状态影响：仅影响看护者基础信息字段。 事务边界：查询 + 更新在同一事务中。
-     */
     @Override
     @Transactional
     public Keeper update(Long id, KeeperUpdateRequestDTO dto) {
-        log.info("update() 被调用");
-        Keeper existing = getById(id);
-        if (dto.getName_wsh() != null) existing.setName_wsh(dto.getName_wsh());
-        if (dto.getPhone_wsh() != null) existing.setPhone_wsh(dto.getPhone_wsh());
-        if (dto.getAvatar_wsh() != null) existing.setAvatar_wsh(dto.getAvatar_wsh());
-        if (dto.getExperience_years_wsh() != null) existing.setExperience_years_wsh(dto.getExperience_years_wsh());
-        if (dto.getMax_pets_wsh() != null) existing.setMax_pets_wsh(dto.getMax_pets_wsh());
-        if (dto.getBio_wsh() != null) existing.setBio_wsh(dto.getBio_wsh());
-        keeperMapper.updateById(existing);
-        return existing;
+        Keeper patch = new Keeper();
+        patch.setId_wsh(id);
+        patch.setName_wsh(dto.getName_wsh());
+        patch.setPhone_wsh(dto.getPhone_wsh());
+        patch.setAvatar_wsh(dto.getAvatar_wsh());
+        patch.setExperience_years_wsh(dto.getExperience_years_wsh());
+        patch.setBio_wsh(dto.getBio_wsh());
+        keeperMapper.updateById(patch);
+        return getById(id);
+    }
+
+    @Override
+    @Transactional
+    public Keeper setMaxPets(Long id, Number maxPets, Long merchantUserId) {
+        if (keeperMapper.updateMaxPets(id, KeeperService.requireMaxPets(maxPets), merchantUserId) == 0) {
+            throw new BusinessException(403, "仅所属商家可以设置看护者接待容量");
+        }
+        return refreshCurrentPets(id);
+    }
+
+    private Keeper lockKeeper(Long keeperId) {
+        return keeperMapper.selectOne(new LambdaQueryWrapper<Keeper>()
+                .eq(Keeper::getId_wsh, keeperId).last("FOR UPDATE"));
+    }
+
+    @Override
+    @Transactional
+    public Keeper refreshCurrentPets(Long keeperId) {
+        if (keeperId == null) return null;
+        Keeper keeper = lockKeeper(keeperId);
+        if (keeper == null || keeper.getStatus_wsh() == null
+                || !StatusCode.KEEPER_BOOKABLE_STATUSES.contains(keeper.getStatus_wsh())) {
+            return keeper;
+        }
+        keeper.setCurrent_pets_wsh(orderMapper.selectCount(OrderMapper.currentPets(keeperId)).intValue());
+        if (Integer.valueOf(OFFLINE_SOURCE_MANUAL).equals(keeper.getOffline_source_wsh())) {
+            keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
+        } else if (keeper.atCapacity()) {
+            keeper.setStatus_wsh(StatusCode.KEEPER_BUSY.getValue());
+        } else {
+            Merchant merchant = merchantMapper.selectById(keeper.getMerchant_id_wsh());
+            boolean open = merchant != null && Integer.valueOf(StatusCode.MERCHANT_APPROVED.getValue()).equals(merchant.getStatus_wsh())
+                    && Integer.valueOf(1).equals(merchant.getStore_status_wsh());
+            keeper.setStatus_wsh((open ? StatusCode.KEEPER_ACTIVE : StatusCode.KEEPER_OFFLINE).getValue());
+        }
+        keeperMapper.updateById(keeper);
+        return keeper;
     }
 
     /**
@@ -298,7 +300,7 @@ public class KeeperServiceImpl implements KeeperService {
         log.info("resign() 被调用");
         Keeper keeper = getById(id);
         if (keeper.getUser_id_wsh() == null || !keeper.getUser_id_wsh().equals(userId)) {
-            throw new BusinessException(403, "Only the keeper can resign this profile");
+            throw new BusinessException(403, "仅看护者本人可以辞职");
         }
         assertEmploymentActionAllowed(keeper);
         keeper.setStatus_wsh(StatusCode.KEEPER_RESIGNED.getValue());
@@ -318,7 +320,7 @@ public class KeeperServiceImpl implements KeeperService {
         Keeper keeper = getById(id);
         Merchant merchant = requireMerchantByUserId(merchantUserId);
         if (!merchant.getId_wsh().equals(keeper.getMerchant_id_wsh())) {
-            throw new BusinessException(403, "Only the owning merchant can terminate this keeper");
+            throw new BusinessException(403, "仅所属商家可以终止该看护者的雇佣关系");
         }
         assertEmploymentActionAllowed(keeper);
         keeper.setStatus_wsh(StatusCode.KEEPER_TERMINATED.getValue());
@@ -326,46 +328,6 @@ public class KeeperServiceImpl implements KeeperService {
         revokeKeeperRole(keeper.getUser_id_wsh());
     }
 
-    /**
-     * 业务作用：平台管理员审核通过看护者入驻申请，授予 KEEPER 角色。
-     * 状态影响：status: KEEPER_PENDING → KEEPER_ACTIVE；新增 user_role 记录。 事务边界：状态变更 + 角色授予在同一事务中。
-     * 异常情况：不是待审核状态抛 BusinessException。
-     */
-    @Override
-    @Transactional
-    public void approve(Long id) {
-        log.info("approve() 被调用");
-        Keeper keeper = getById(id);
-        if (keeper.getStatus_wsh() != StatusCode.KEEPER_PENDING.getValue()) {
-            throw new BusinessException("该看护者不在待审核状态");
-        }
-        keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
-        keeperMapper.updateById(keeper);
-        grantKeeperRole(keeper.getUser_id_wsh());
-    }
-
-    /**
-     * 业务作用：平台管理员驳回看护者入驻申请。
-     * 异常情况：不是待审核状态抛 BusinessException。
-     */
-    @Override
-    @Transactional
-    public void reject(Long id) {
-        log.info("reject() 被调用");
-        Keeper keeper = getById(id);
-        if (keeper.getStatus_wsh() != StatusCode.KEEPER_PENDING.getValue()) {
-            throw new BusinessException("该看护者不在待审核状态");
-        }
-        keeper.setStatus_wsh(StatusCode.KEEPER_REJECTED.getValue());
-        keeperMapper.updateById(keeper);
-    }
-
-    /**
-     * 业务作用：看护者手动切换自己的在线/离线状态。
-     * 数据处理：校验状态值合法性；校验当前状态是否可切换；BUSY 状态禁止手动切换。
-     * 业务规则：仅 ACTIVE/OFFLINE/BUSY 状态可切换；BUSY 禁止手动切换。
-     * 异常情况：无效状态值抛 BusinessException；BUSY 状态抛 BusinessException。
-     */
     @Override
     @Transactional
     public void setOnlineStatus(Long id, int status) {
@@ -374,66 +336,40 @@ public class KeeperServiceImpl implements KeeperService {
                 && status != StatusCode.KEEPER_BUSY.getValue()) {
             throw new BusinessException("无效的在线状态");
         }
-        Keeper keeper = getById(id);
-        if (keeper.getStatus_wsh() != StatusCode.KEEPER_ACTIVE.getValue() && keeper.getStatus_wsh() != StatusCode.KEEPER_OFFLINE.getValue()
-                && keeper.getStatus_wsh() != StatusCode.KEEPER_BUSY.getValue()) {
+        Keeper keeper = lockKeeper(id);
+        if (keeper == null) throw new BusinessException("看护者不存在");
+        if (keeper.getStatus_wsh() == null || !StatusCode.KEEPER_BOOKABLE_STATUSES.contains(keeper.getStatus_wsh())) {
             throw new BusinessException("当前状态不可切换在线状态");
         }
         if (keeper.getStatus_wsh() == StatusCode.KEEPER_BUSY.getValue()) {
             throw new BusinessException("忙碌状态不可手动切换，请等待当前订单完成后自动恢复");
         }
-        keeper.setStatus_wsh(status);
-        // 记录离线来源：主动离线标记为人工（offline_source_wsh=1），上线则清除来源，
-        // 保证关店同步不会把主动离线覆盖回在线。
-        if (status == StatusCode.KEEPER_OFFLINE.getValue()) {
-            keeper.setOffline_source_wsh(OFFLINE_SOURCE_MANUAL);
-        } else {
-            keeper.setOffline_source_wsh(OFFLINE_SOURCE_SYSTEM);
-        }
+        keeper.setStatus_wsh(status == StatusCode.KEEPER_ACTIVE.getValue() && keeper.atCapacity()
+                ? StatusCode.KEEPER_BUSY.getValue() : status);
+        keeper.setOffline_source_wsh(status == StatusCode.KEEPER_OFFLINE.getValue()
+                ? OFFLINE_SOURCE_MANUAL : OFFLINE_SOURCE_SYSTEM);
         keeperMapper.updateById(keeper);
     }
 
-    /**
-     * 业务作用：商家店铺开门/关门时同步通知旗下所有看护者的在线状态。
-     * 业务规则：
-     * 仅变更 OFFLINE↔ACTIVE，BUSY 状态不受影响。
-     * 来源保护：开门时仅恢复"非主动离线"（offline_source_wsh != 1）的看护者；主动离线看护者保持离线，
-     * 避免店铺同步覆盖看护员主动离线的意图。关门置 OFFLINE 时来源统一标记为系统同步（0）。
-     */
     @Override
     @Transactional
     public void syncMerchantStoreStatus(Long merchantId, boolean storeOpen) {
         log.info("syncMerchantStoreStatus() 被调用, merchantId={}, storeOpen={}", merchantId, storeOpen);
-        List<Keeper> keepers = keeperMapper.selectList(
-                new LambdaQueryWrapper<Keeper>()
-                        .eq(Keeper::getMerchant_id_wsh, merchantId)
-                        .eq(Keeper::getDeleted_wsh, 0));
+        // 门店列没有索引，先取主键，再锁定本店人员读取最新在住数，避免覆盖并发收宠。
+        List<Long> ids = keeperMapper.selectObjs(new LambdaQueryWrapper<Keeper>()
+                .select(Keeper::getId_wsh).eq(Keeper::getMerchant_id_wsh, merchantId));
+        if (ids.isEmpty()) return;
+        List<Keeper> keepers = keeperMapper.selectList(new LambdaQueryWrapper<Keeper>()
+                .in(Keeper::getId_wsh, ids).eq(Keeper::getMerchant_id_wsh, merchantId).last("FOR UPDATE"));
+        int from = (storeOpen ? StatusCode.KEEPER_OFFLINE : StatusCode.KEEPER_ACTIVE).getValue();
         for (Keeper keeper : keepers) {
-            Integer currentStatus = keeper.getStatus_wsh();
-            Integer targetStatus = currentStatus;
-            boolean changed = false;
-            if (storeOpen) {
-                if (currentStatus == null || currentStatus == StatusCode.KEEPER_OFFLINE.getValue()) {
-                    // 主动离线（offline_source_wsh == 1）不被店铺开门同步覆盖
-                    boolean manualOffline = keeper.getOffline_source_wsh() != null
-                            && keeper.getOffline_source_wsh() == OFFLINE_SOURCE_MANUAL;
-                    if (!manualOffline) {
-                        targetStatus = StatusCode.KEEPER_ACTIVE.getValue();
-                        keeper.setOffline_source_wsh(OFFLINE_SOURCE_SYSTEM);
-                        changed = true;
-                    }
-                }
-            } else {
-                if (currentStatus == null || currentStatus == StatusCode.KEEPER_ACTIVE.getValue()) {
-                    targetStatus = StatusCode.KEEPER_OFFLINE.getValue();
-                    keeper.setOffline_source_wsh(OFFLINE_SOURCE_SYSTEM);
-                    changed = true;
-                }
-            }
-            if (changed && targetStatus != null && !targetStatus.equals(currentStatus)) {
-                keeper.setStatus_wsh(targetStatus);
-                keeperMapper.updateById(keeper);
-            }
+            if (keeper.getStatus_wsh() != null && keeper.getStatus_wsh() != from) continue;
+            if (storeOpen && Integer.valueOf(OFFLINE_SOURCE_MANUAL).equals(keeper.getOffline_source_wsh())) continue;
+            StatusCode target = storeOpen ? StatusCode.KEEPER_ACTIVE : StatusCode.KEEPER_OFFLINE;
+            if (storeOpen && keeper.atCapacity()) target = StatusCode.KEEPER_BUSY;
+            keeper.setStatus_wsh(target.getValue());
+            keeper.setOffline_source_wsh(OFFLINE_SOURCE_SYSTEM);
+            keeperMapper.updateById(keeper);
         }
     }
 
@@ -548,6 +484,10 @@ public class KeeperServiceImpl implements KeeperService {
         keeper.setStatus_wsh(StatusCode.KEEPER_ACTIVE.getValue());
         keeperMapper.updateById(keeper);
         grantKeeperRole(keeper.getUser_id_wsh());
+        qualificationService.approvePendingByOwner(
+                QualificationService.OWNER_TYPE_KEEPER, keeper.getId_wsh(), merchantUserId);
+        reviewResultNotifier.notifyResult(keeper.getUser_id_wsh(), keeper.getId_wsh(),
+                "看护者入驻申请", true, null);
     }
 
     /**
@@ -569,6 +509,8 @@ public class KeeperServiceImpl implements KeeperService {
         }
         keeper.setStatus_wsh(StatusCode.KEEPER_REJECTED.getValue());
         keeperMapper.updateById(keeper);
+        reviewResultNotifier.notifyResult(keeper.getUser_id_wsh(), keeper.getId_wsh(),
+                "看护者入驻申请", false, null);
     }
 
     /**
@@ -589,13 +531,13 @@ public class KeeperServiceImpl implements KeeperService {
                 || (status != StatusCode.KEEPER_ACTIVE.getValue()
                 && status != StatusCode.KEEPER_OFFLINE.getValue()
                 && status != StatusCode.KEEPER_BUSY.getValue())) {
-            throw new BusinessException(400, "Keeper status does not allow resignation or termination");
+            throw new BusinessException(400, "当前看护者状态不允许辞职或终止雇佣");
         }
         Long blockingOrders = orderMapper.selectCount(new LambdaQueryWrapper<PetOrder>()
                 .eq(PetOrder::getKeeper_id_wsh, keeper.getId_wsh())
-                .in(PetOrder::getStatus_wsh, BLOCKING_ORDER_STATUSES));
+                .in(PetOrder::getStatus_wsh, OrderOccupancy.BOOKING_STATUSES));
         if (blockingOrders != null && blockingOrders > 0) {
-            throw new BusinessException(400, "Keeper has unfinished orders");
+            throw new BusinessException(400, "该看护者还有未完成的订单");
         }
     }
 
@@ -612,7 +554,7 @@ public class KeeperServiceImpl implements KeeperService {
                         .eq(Merchant::getUser_id_wsh, merchantUserId)
                         .last("LIMIT 1"));
         if (merchant == null) {
-            throw new BusinessException(404, "Merchant not found");
+            throw new BusinessException(404, "商家不存在");
         }
         return merchant;
     }
@@ -679,7 +621,6 @@ public class KeeperServiceImpl implements KeeperService {
         vo.setPhone_wsh(k.getPhone_wsh());
         vo.setAvatar_wsh(k.getAvatar_wsh());
         vo.setExperience_years_wsh(k.getExperience_years_wsh());
-        vo.setRating_wsh(k.getRating_wsh());
         vo.setCompletion_rate_wsh(k.getCompletion_rate_wsh());
         vo.setComplaint_rate_wsh(k.getComplaint_rate_wsh());
         vo.setMax_pets_wsh(k.getMax_pets_wsh());

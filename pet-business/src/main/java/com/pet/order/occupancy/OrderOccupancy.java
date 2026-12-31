@@ -32,8 +32,12 @@ import java.util.Set;
  */
 public final class OrderOccupancy {
 
+    public static final Set<String> BOOKING_STATUSES = Set.of(
+            OrderStatus.PENDING, OrderStatus.PAID, OrderStatus.CONFIRMED,
+            OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS, OrderStatus.REFUNDING);
+
     /** 在店状态：宠物已经在看护者处，未完成前一直占容量。 */
-    private static final Set<String> IN_STORE_STATUSES = Set.of(
+    public static final Set<String> IN_STORE_STATUSES = Set.of(
             OrderStatus.RECEIVED, OrderStatus.IN_PROGRESS);
 
     /** 已接收但逾期未完成时的开放终点：不预测还会晚接多久，直接视为终点开放。 */
@@ -67,6 +71,27 @@ public final class OrderOccupancy {
      * @return 占用区间；订单已完成/已取消或区间无法确定时返回 null
      */
     public static Interval intervalOf(PetOrder order, LocalDateTime now) {
+        Interval interval = scheduledIntervalOf(order);
+        if (interval == null) {
+            return null;
+        }
+        // 已在店但预约终点已过：保守地持续占用到完成
+        String status = order.getStatus_wsh();
+        if (status != null
+                && (IN_STORE_STATUSES.contains(status)
+                    || OrderStatus.REFUNDING.equals(status) && order.getReceived_at_wsh() != null)
+                && now != null
+                && !interval.endExclusive().isAfter(now)) {
+            return new Interval(interval.start(), OPEN_END);
+        }
+        return interval;
+    }
+
+    /**
+     * 计算订单的预约占用区间：只按预约事实，不叠加「在店逾期未完成」的开放终点。
+     * 用于同一只宠物的档期冲突校验——档期只由预约时间决定，未点完成不应把宠物锁到未来。
+     */
+    public static Interval scheduledIntervalOf(PetOrder order) {
         if (order == null) {
             return null;
         }
@@ -76,18 +101,7 @@ public final class OrderOccupancy {
                 || OrderStatus.REFUNDED.equals(status)) {
             return null;
         }
-        Interval interval = scheduledInterval(order);
-        if (interval == null) {
-            return null;
-        }
-        // 已在店但预约终点已过：保守地持续占用到完成
-        if (status != null
-                && IN_STORE_STATUSES.contains(status)
-                && now != null
-                && !interval.endExclusive().isAfter(now)) {
-            return new Interval(interval.start(), OPEN_END);
-        }
-        return interval;
+        return scheduledInterval(order);
     }
 
     /** 按预约事实推导区间，不考虑是否已在店。 */

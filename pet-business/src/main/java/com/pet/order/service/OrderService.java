@@ -16,14 +16,6 @@ import java.util.List;
 public interface OrderService {
 
     /**
-     * 业务作用：获取系统中所有用户的全部订单列表，用于管理后台全局订单查看。
-     * 业务规则：无状态过滤，返回全量订单。
-     * 注意事项：数据量大时建议增加分页功能。
-     *
-     * @return 包含关联实体信息的增强订单DTO列表
-     */
-    List<OrderDTO> listAll();
-    /**
      * 业务作用：根据宠物主人ID查询其名下所有订单，用于主人端订单管理。
      * 业务规则：仅返回指定主人的订单，不涉及权限校验。
      *
@@ -94,34 +86,9 @@ public interface OrderService {
      */
     OrderDTO createOrder(Long ownerId, OrderCreateRequestDTO request);
 
-    /**
+    /** 按 ID 取消本人的待付款订单。 */
+    void cancelOrder(Long ownerId, Long orderId);
 
-     * 调用链：
-     * 主人端/OrderController
-     * ↓
-     * cancelOrderById(ownerId, orderId)
-     * ↓
-
-     * 数据处理：校验通过后使用乐观锁（WHERE status=PENDING）更新状态，防止并发。
-
-     * 异常情况：非订单主人抛403异常；状态非PENDING抛400异常；乐观锁更新失败抛400异常。
-     *
-     * @param ownerId 宠物主人用户ID
-     * @param orderId 订单ID
-     */
-    void cancelOrderById(Long ownerId, Long orderId);
-
-    /**
-     * 业务作用：通过订单号取消订单，委托给cancelOrderById处理。
-     * 业务规则：先根据订单号查询订单实体，再委托给cancelOrderById处理。
-     * 注意事项：已废弃，请使用cancelOrderById替代。
-     *
-     * @deprecated 请使用 {@link #cancelOrderById(Long, Long)} 替代
-     * @param ownerId 宠物主人用户ID
-     * @param orderNo 订单编号
-     */
-    @Deprecated
-    void cancelOrder(Long ownerId, String orderNo);
     /**
      * 业务作用：
 
@@ -140,30 +107,27 @@ public interface OrderService {
     OrderCheckoutDTO completeOrder(Long userId, OrderCompleteRequestDTO request);
 
     /**
-     * 【看护者抢单】
+     * 【商家改派负责人】
      *
-     * 业务作用：看护者主动领取本商家名下待分配订单，成功后订单进入 CONFIRMED。
-     *
-     * 业务规则：仅该商家名下看护者可抢；仅 PAID 且 keeper_id 为空的订单可抢；
-     * 抢单前重新校验资质与容量；CAS 更新保证同一订单只被一人抢到。
-     *
-     * @param userId  看护者对应的用户账号ID
-     * @param orderNo 订单编号
-     */
-    void claimOrder(Long userId, String orderNo);
-
-    /**
-     * 【商家指派负责人】
-     *
-     * 业务作用：商家管理员把待分配订单指派给名下看护者，成功后订单进入 CONFIRMED。
-     *
-     * 业务规则：仅订单所属商家的管理员可指派；指派前重新校验资质与容量。
+     * 业务作用：商家管理员把已确认订单改派给名下另一位看护者。
+     * 系统在支付成功后自动派单，商家不再手动指派待分配订单。
      *
      * @param userId  商家管理员用户ID
      * @param orderNo 订单编号
      * @param keeperId 目标看护者ID
      */
     void assignOrder(Long userId, String orderNo, Long keeperId);
+
+    /**
+     * 【支付后立即自动派单】
+     *
+     * 业务作用：支付成功后按负载比升序、评分降序选第一个可用看护者并置为 CONFIRMED。
+     * 暂无可分配看护者或商家未审核通过时保持 PAID，由接单超时链路重试/最终取消退款。
+     *
+     * @param orderNo 订单编号
+     * @return 分配成功返回 true，否则 false
+     */
+    boolean autoAssignPaidOrder(String orderNo);
 
     /**
 
@@ -201,7 +165,7 @@ public interface OrderService {
      * ↓
      * autoAcceptPaidOrdersIfTimeout()
      * ↓
-     * 查询超时支付记录 → 遍历订单 → confirmPaidOrder()逐个确认
+     * 查询超时 paid 订单 → 遍历订单 → autoAssignOrCancel()逐个重试派单
      * 数据处理：查询已成功支付且超过接单超时窗口的付款记录，关联订单后逐个处理。 单次扫描上限为100条。
      * 业务规则：单个订单处理失败不影响其他订单（捕获异常继续处理）。
      *
@@ -238,8 +202,7 @@ public interface OrderService {
     /**
      * 业务作用：
      * 看护者接收宠物时校验交接码与在岗状态，把订单推进到 RECEIVED。
-     * 不校验 GPS 距离：寄养场景下宠物由主人送到看护者处，下单地址与
-     * 实际交接地点可能不同（例如帮他人下单），距离无法作为有效凭证。
+     * 宠物主送宠到店，交接时不校验 GPS 距离。
      * 调用链：看护者端/Controller ↓ markReceived(userId, request) ↓ 校验权限/在岗/交接码 → 乐观锁更新 RECEIVED → 广播
      * 业务规则：1. 仅看护者或商家可操作，且必须在岗 2. 仅 CONFIRMED 状态可接收 3. 交接码必须与订单的一致
      *
@@ -395,16 +358,6 @@ public interface OrderService {
      * @return 状态 → 数量
      */
     java.util.Map<String, Long> countByMerchantStatus(Long merchantId);
-
-    /**
-     * 业务作用：分页查询待分配订单池（游标分页），用于看护者抢单页。
-     *
-     * @param userId 当前登录用户ID
-     * @param cursor 上一页游标，首页传 null
-     * @param size   每页条数（20/50/100）
-     * @return 游标分页结果
-     */
-    OrderScrollResult scrollAssignableForKeeper(Long userId, String cursor, Integer size);
 
     /**
      * 业务作用：后台全平台订单分页查询，用于管理后台订单列表。

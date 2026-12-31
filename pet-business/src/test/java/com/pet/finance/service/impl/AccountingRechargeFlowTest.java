@@ -71,6 +71,20 @@ class AccountingRechargeFlowTest {
     }
 
     @Test
+    void transactionTypeMatchesDatabaseWidth() {
+        when(walletService.getByUserId(7L)).thenReturn(wallet(1L, 7L, "0.00"), wallet(1L, 7L, "1.00"));
+        when(walletMapper.addBalance(7L, new BigDecimal("1.00"))).thenReturn(1);
+        String type = "a".repeat(32);
+        accounting.credit(7L, BigDecimal.ONE, type, null, "order", "7", "width-32", "入账");
+        BusinessException rejected = assertThrows(BusinessException.class, () ->
+                accounting.credit(7L, BigDecimal.ONE, type + "x", null, "order", "7", "width-33", "入账"));
+        assertEquals(400, rejected.getCode());
+        ArgumentCaptor<Transaction> tx = ArgumentCaptor.forClass(Transaction.class);
+        verify(transactionMapper).insert(tx.capture());
+        assertEquals(type, tx.getValue().getType_wsh());
+    }
+
+    @Test
     void rechargeRejectsZeroAndNegativeAndNullAmount() {
         assertThrows(BusinessException.class, () -> accounting.credit(7L, BigDecimal.ZERO, "recharge", null, "wallet_recharge", "7", "r0", "充值"));
         assertThrows(BusinessException.class, () -> accounting.credit(7L, new BigDecimal("-5.00"), "recharge", null, "wallet_recharge", "7", "r1", "充值"));

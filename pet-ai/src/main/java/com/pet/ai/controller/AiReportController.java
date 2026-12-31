@@ -116,7 +116,7 @@ public class AiReportController {
      * 注意事项：body和RequestParam同时传参时Query Param优先。
      */
     @PostMapping("/care-suggestion")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "生成护理建议", description = "AI生成护理建议报告")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),
@@ -148,7 +148,7 @@ public class AiReportController {
      * 注意事项：body和RequestParam同时传参时Query Param优先。
      */
     @PostMapping("/boarding-report")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "生成寄养报告", description = "AI生成寄养总结报告")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "操作成功"),

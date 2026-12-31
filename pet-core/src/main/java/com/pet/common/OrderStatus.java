@@ -56,7 +56,7 @@ public final class OrderStatus {
     public static final String PAID = "paid";
     /**
      * 值：confirmed。业务含义：已接单，等待看护者凭交接码接收宠物。
-     * 触发角色：商家 / 看护者 / 系统自动确认（抢单、指派、autoAccept）；
+     * 触发角色：系统支付后自动派单 / 商家改派（autoAccept 兜底）；
      * 前置状态：paid；后继状态：received / cancelled。改派时保持 confirmed 不变（OrderServiceImpl.java:929-932）。
      */
     public static final String CONFIRMED = "confirmed";
@@ -88,17 +88,16 @@ public final class OrderStatus {
      */
     public static final String CANCELLED = "cancelled";
     /**
-     * 值：refunding。业务含义：退款中，用户发起退款申请并进入审核/财务流程。
-     * 触发角色：用户发起（白名单 REFUNDABLE_ORDER_STATUSES=Set.of(PAID, CONFIRMED)，RefundServiceImpl.java:53-55）；
-     * 前置状态：paid / confirmed；后继状态：refunded，或审核驳回后回退至 paid / confirmed。
-     * 前端注意：管理端筛选 tab（AdminOrders.vue:190-196）缺 refunding 入口。
+     * 值：refunding。业务含义：退款中，用户发起退款申请后进入退款处理流程。
+     * 触发角色：用户发起（可退状态 PAID/CONFIRMED/RECEIVED/IN_PROGRESS；未接收的 PAID/CONFIRMED
+     * 在同一事务内自动完成退款，RECEIVED/IN_PROGRESS 需管理员审核）；
+     * 前置状态：paid / confirmed / received / in_progress；后继状态：refunded，或审核驳回后回退至退款前状态。
      */
     public static final String REFUNDING = "refunding";
     /**
-     * 值：refunded。业务含义：已退款（终态），退款审核通过后由财务完成资金退回。
-     * 触发角色：审核通过 + 财务处理（RefundServiceImpl.java:318-321 CAS WHERE status=refunding）；
+     * 值：refunded。业务含义：已退款（终态），资金已退回用户账户余额。
+     * 触发角色：未送达订单直接退款自动完成，或管理员审核通过并立即退款（CAS WHERE status=refunding）；
      * 前置状态：refunding；后继状态：终态。
-     * 前端注意：管理端筛选 tab（AdminOrders.vue:190-196）缺 refunded 入口。
      */
     public static final String REFUNDED = "refunded";
 

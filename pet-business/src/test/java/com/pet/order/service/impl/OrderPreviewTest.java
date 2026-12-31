@@ -13,11 +13,11 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.BookingErrorCode;
 import com.pet.common.StatusCode;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.finance.service.AccountingService;
 import com.pet.marketing.dto.CouponDiscountResult;
 import com.pet.marketing.service.CouponService;
@@ -26,6 +26,8 @@ import com.pet.order.dto.OrderCreateRequestDTO;
 import com.pet.order.dto.OrderDTO;
 import com.pet.order.dto.OrderPreviewRequestDTO;
 import com.pet.order.dto.OrderQuoteDTO;
+import com.pet.order.dto.OrderReceivedRequestDTO;
+import com.pet.order.dto.OrderSnapshotDTO;
 import com.pet.order.entity.PetOrder;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.PaymentMapper;
@@ -48,8 +50,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,6 +64,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 价格预览契约：预览与下单必须给出同一个数字，且预览不得产生任何写副作用。
@@ -77,6 +83,7 @@ class OrderPreviewTest {
     private static final Long SERVICE_ID = 5L;
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
@@ -94,7 +101,6 @@ class OrderPreviewTest {
     @Mock private KeeperAttendanceService keeperAttendanceService;
     @Mock private CouponService couponService;
     @Mock private BusinessHoursService businessHoursService;
-    @Mock private RatingMapper ratingMapper;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
 
@@ -114,9 +120,9 @@ class OrderPreviewTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
     private ServiceItem serviceItem(String unit, String price) {
@@ -143,7 +149,7 @@ class OrderPreviewTest {
         merchant.setId_wsh(MERCHANT_ID);
         merchant.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
         merchant.setFuture_booking_enabled_wsh(1);
-        // 到店交接要求门店必须有坐标，缺坐标会在下单口被拦
+        merchant.setAddress_wsh("测试门店");
         merchant.setLatitude_wsh(new BigDecimal("31.2304"));
         merchant.setLongitude_wsh(new BigDecimal("121.4737"));
         lenient().when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(merchant);
@@ -352,14 +358,116 @@ class OrderPreviewTest {
 
         // AE18：提前送达仍按一晚计价 = 100.00
         assertEquals(new BigDecimal("100.00"), quote.getTotal_amount_wsh());
+        assertEquals("测试门店", quote.getMerchant_address_wsh());
         assertEquals(quote.getTotal_amount_wsh(), order.getTotal_amount_wsh());
         assertEquals(quote.getFinal_amount_wsh(), order.getFinal_amount_wsh());
         assertEquals(1, order.getQuantity_wsh());
         assertEquals(d.plusDays(1), order.getEnd_date_wsh());
+        // 无需客户端传入地点，两个交接环节均固定到服务所属门店。
+        assertEquals("测试门店", inserted[0].getDelivery_address_wsh());
+        assertEquals("测试门店", inserted[0].getPickup_address_wsh());
+        assertEquals(new BigDecimal("31.2304"), inserted[0].getDelivery_latitude_wsh());
+        assertEquals(new BigDecimal("121.4737"), inserted[0].getDelivery_longitude_wsh());
+        assertEquals(inserted[0].getDelivery_latitude_wsh(), inserted[0].getPickup_latitude_wsh());
+        assertEquals(inserted[0].getDelivery_longitude_wsh(), inserted[0].getPickup_longitude_wsh());
+        assertEquals("merchant", inserted[0].getDelivery_location_source_wsh());
+        assertEquals("merchant", inserted[0].getPickup_location_source_wsh());
         // 接走码与送达码是两套独立凭证（DTO 不外泄，直接检查落库实体）
         assertEquals(4, inserted[0].getPickup_code_wsh().length());
         assertEquals(4, inserted[0].getHandover_code_wsh().length());
         assertNotEquals(inserted[0].getHandover_code_wsh(), inserted[0].getPickup_code_wsh());
+    }
+
+    @Test
+    void previousOwnerLocationsNeverBecomeTheHandoverAddress() {
+        PetOrder order = new PetOrder();
+        order.setId_wsh(1L);
+        order.setPet_id_wsh(PET_ID);
+        order.setOwner_id_wsh(OWNER_ID);
+        order.setMerchant_id_wsh(MERCHANT_ID);
+        order.setDelivery_address_wsh("旧住址");
+        order.setPickup_address_wsh("旧住址");
+        order.setDelivered_address_wsh("旧住址");
+        order.setDelivery_latitude_wsh(BigDecimal.TEN);
+        order.setPickup_longitude_wsh(BigDecimal.ONE);
+        Merchant store = new Merchant();
+        store.setId_wsh(MERCHANT_ID);
+        store.setAddress_wsh("改址后门店");
+        when(merchantMapper.selectList(any())).thenReturn(List.of(store));
+        var snapshot = new OrderSnapshotDTO();
+        snapshot.setMerchant_snapshot_wsh(Map.of("address_wsh", "下单时门店"));
+        when(orderSnapshotService.findDTOMapByOrderIds(Set.of(1L))).thenReturn(Map.of(1L, snapshot));
+
+        var dto = service().toDTOEnriched(order);
+        assertEquals("下单时门店", dto.getMerchant_address_wsh());
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(dto);
+        assertFalse(json.toString().contains("旧住址"));
+        assertFalse(json.has("delivery_latitude_wsh"));
+        assertFalse(json.has("pickup_longitude_wsh"));
+        snapshot.setMerchant_snapshot_wsh(Map.of("address_wsh", "  "));
+        assertEquals("改址后门店", service().toDTOEnriched(order).getMerchant_address_wsh());
+    }
+
+    @Test
+    void handoverChecksTheStoreForLegacyOrdersAndTheFrozenPointForNewOnes() {
+        var order = new PetOrder();
+        order.setId_wsh(1L);
+        order.setMerchant_id_wsh(MERCHANT_ID);
+        order.setKeeper_id_wsh(20L);
+        when(keeperMapper.selectMaxPetsForUpdate(20L)).thenReturn(2);
+        order.setStatus_wsh(com.pet.common.OrderStatus.CONFIRMED);
+        order.setHandover_code_wsh("1234");
+        order.setDelivery_latitude_wsh(BigDecimal.TEN);
+        order.setDelivery_longitude_wsh(BigDecimal.TEN);
+        var store = new Merchant();
+        store.setId_wsh(MERCHANT_ID);
+        store.setLatitude_wsh(BigDecimal.ONE);
+        store.setLongitude_wsh(BigDecimal.ONE);
+        when(orderMapper.selectOne(any())).thenReturn(order);
+        when(orderMapper.selectByIdForUpdate(1L)).thenReturn(order);
+        when(merchantMapper.selectOne(any())).thenReturn(store);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(store);
+        when(orderMapper.update(any(PetOrder.class), any())).thenReturn(1);
+        var request = new OrderReceivedRequestDTO();
+        request.setOrder_no_wsh("legacy");
+        request.setHandover_code_wsh("1234");
+        request.setReceived_latitude_wsh(BigDecimal.TEN);
+        request.setReceived_longitude_wsh(BigDecimal.TEN);
+        var orders = service();
+        assertThrows(BusinessException.class, () -> orders.markReceived(7L, request));
+        request.setReceived_latitude_wsh(BigDecimal.ONE);
+        request.setReceived_longitude_wsh(BigDecimal.ONE);
+        orders.markReceived(7L, request);
+        assertEquals(com.pet.common.OrderStatus.RECEIVED, order.getStatus_wsh());
+
+        order.setStatus_wsh(com.pet.common.OrderStatus.CONFIRMED);
+        order.setDelivery_location_source_wsh("merchant");
+        assertThrows(BusinessException.class, () -> orders.markReceived(7L, request));
+        request.setReceived_latitude_wsh(BigDecimal.TEN);
+        request.setReceived_longitude_wsh(BigDecimal.TEN);
+        orders.markReceived(7L, request);
+        assertEquals(com.pet.common.OrderStatus.RECEIVED, order.getStatus_wsh());
+    }
+
+    @Test
+    void invalidMerchantCoordinatesRejectOrderCreation() {
+        stubCommon(serviceItem("night", "100.00"));
+        merchantMapper.selectById(MERCHANT_ID).setLatitude_wsh(new BigDecimal("91"));
+        LocalDate d = checkin();
+        var request = nightCreate(d, 1, d.atTime(13, 0), d.plusDays(1).atTime(14, 30));
+        assertThrows(BusinessException.class, () -> service().createOrder(OWNER_ID, request));
+        verify(orderMapper, never()).insert(any(PetOrder.class));
+    }
+
+    @Test
+    void coordinatesAloneCannotReplaceTheStoreAddress() {
+        stubCommon(serviceItem("night", "100.00"));
+        merchantMapper.selectById(MERCHANT_ID).setAddress_wsh("  ");
+        LocalDate d = checkin();
+        var request = nightCreate(d, 1, d.atTime(13, 0), d.plusDays(1).atTime(14, 30));
+        var error = assertThrows(BusinessException.class, () -> service().createOrder(OWNER_ID, request));
+        assertEquals("该门店未配置地址或位置坐标，暂不可下单", error.getMessage());
+        verify(orderMapper, never()).insert(any(PetOrder.class));
     }
 
     @Test
@@ -371,7 +479,7 @@ class OrderPreviewTest {
         // 预览绝不能建单、锁券、锁会员权益、发广播、排超时
         verify(orderMapper, never()).insert(any(PetOrder.class));
         verify(couponService, never()).lockForOrder(anyLong(), any(), anyLong(), any(), any());
-        verify(orderSnapshotService, never()).createForOrder(any(), any(), any(), any(), any(), any(), any());
+        verify(orderSnapshotService, never()).createForOrder(any(), any(), any(), any(), any(), any());
         verify(orderStatusBroadcaster, never()).broadcast(any());
     }
 
@@ -470,6 +578,34 @@ class OrderPreviewTest {
         assertEquals(new BigDecimal("150.00"), order.getFinal_amount_wsh());
         assertEquals(1, order.getQuantity_wsh());
         assertEquals(d.plusDays(1), order.getEnd_date_wsh());
+    }
+
+    @Test
+    void overdueInStoreOrderDoesNotBlockFuturePetBooking() {
+        stubCommon(serviceItem("night", "100.00"));
+        LocalDate d = checkin();
+        PetOrder stuck = new PetOrder();
+        stuck.setStatus_wsh("in_progress");
+        stuck.setBilling_unit_wsh("night");
+        stuck.setQuantity_wsh(1);
+        stuck.setStart_date_wsh(d.minusDays(3));
+        stuck.setEnd_date_wsh(d.minusDays(2));
+        stuck.setDelivery_time_wsh(d.minusDays(3).atTime(14, 0));
+        stuck.setPickup_time_wsh(d.minusDays(2).atTime(14, 0));
+        org.mockito.Mockito.when(orderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(stuck));
+        lenient().when(orderMapper.insert(any(PetOrder.class))).thenAnswer(inv -> {
+            PetOrder o = inv.getArgument(0);
+            o.setId_wsh(911L);
+            return 1;
+        });
+        User owner = new User();
+        owner.setId_wsh(OWNER_ID);
+        lenient().when(userMapper.selectById(OWNER_ID)).thenReturn(owner);
+
+        var start = d.atTime(14, 0);
+        var end = d.plusDays(1).atTime(14, 0);
+        assertDoesNotThrow(() -> service().previewOrder(OWNER_ID, nightPreview(d, 1, start, end)));
+        assertDoesNotThrow(() -> service().createOrder(OWNER_ID, nightCreate(d, 1, start, end)));
     }
 
     @Test

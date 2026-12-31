@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
  */
 @Data
 public class ComplaintDTO {
-    @Schema(description = "投诉ID")
+    @Schema(description = "投诉公开编号，历史记录沿用合表前的编号")
     private Long id_wsh;
     @Schema(description = "关联订单ID")
     private Long order_id_wsh;

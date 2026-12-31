@@ -159,18 +159,18 @@ public class AuthController {
      * 忘记密码 - 重置密码
      *
      * <p>API: POST /api/auth/forgot-password</p>
-     * <p>请求来源：前端忘记密码页用户输入邮箱后点击"重置密码"</p>
+     * <p>请求来源：前端忘记密码页用户输入邮箱或手机号后点击"发送重置链接"</p>
      * <p>权限要求：无需登录，公开接口</p>
-     * <p>输入参数：@body ForgotPasswordRequestDTO - 包含用户邮箱</p>
+     * <p>输入参数：@body ForgotPasswordRequestDTO - 包含用户邮箱或手机号（email_wsh 字段）</p>
      * <p>返回数据：String - 临时密码，用户可使用此密码登录后修改</p>
      * <p>异常情况：
      * <ul>
-     *   <li>400 - 邮箱格式错误或该邮箱未注册</li>
+     *   <li>400 - 该邮箱/手机号未注册</li>
      *   <li>500 - 服务器内部错误</li>
      * </ul>
      * </p>
      */
-    @Operation(summary = "忘记密码", description = "通过邮箱重置密码，返回临时密码")
+    @Operation(summary = "忘记密码", description = "通过邮箱或手机号重置密码，返回临时密码")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "重置成功，返回临时密码"),
         @ApiResponse(responseCode = "400", description = "请求参数错误"),
@@ -225,7 +225,7 @@ public class AuthController {
     private Result<Void> turnstileGate(HttpServletRequest httpRequest, String token) {
         String userAgent = httpRequest.getHeader("User-Agent");
         if (!turnstileVerifyService.verify(token, clientIp(httpRequest), userAgent)) {
-            log.warn("Turnstile 校验失败: {}", httpRequest.getRequestURI());
+            log.warn("人机校验失败：{}", httpRequest.getRequestURI());
             return Result.error(400, "CAPTCHA_INVALID", "人机校验未通过，请完成验证后重试");
         }
         return null;

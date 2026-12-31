@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * 服务产品公开详情投影（面向用户端服务详情页 ServiceDetail.vue，匿名可见）。
  * <p>
- * 展示用途：白名单投影，仅暴露匿名用户可查看的字段：基础信息、可信图册、评分聚合、版本与可预约性标记；
+ * 展示用途：白名单投影，仅暴露匿名用户可查看的字段：基础信息、可信图册、版本与可预约性标记；
  * 不返回 raw images_wsh、内部状态、逻辑删除等字段。由服务端组装的只读响应
  * （{@code ServiceItemServiceImpl#getPublicDetail}，
  * pet-business/.../boarding/service/impl/ServiceItemServiceImpl.java:636-680），客户端传值不生效。
@@ -62,7 +62,7 @@ public class ServiceProductDetailVO {
     private String description_wsh;
     /**
      * 展示含义：服务单价（元）。数据来源：:652 取实体 price_wsh。计算/格式化：否，实体价格原值。
-     * null 可能性：可为 null（未定价）；前端 ServiceDetail.vue:59 判 rating 后才展示价格区。
+     * null 可能性：可为 null（未定价）；前端 ServiceDetail.vue 对价格区做判空展示。
      */
     @Schema(description = "价格")
     private BigDecimal price_wsh;
@@ -95,19 +95,6 @@ public class ServiceProductDetailVO {
      */
     @Schema(description = "服务版本（由更新时间生成，供下单校验）")
     private String service_version_wsh;
-    /**
-     * 展示含义：服务评分（1 位小数）。数据来源：{@code stats.avgScore()}（:670），仅 stats!=null 时 set。
-     * 计算/格式化：是，聚合评分（0~5）。
-     * null 可能性：可为 null（无评价）；前端 ServiceDetail.vue:60 以 service_rating_count_wsh 作 v-if 保护。
-     */
-    @Schema(description = "服务评分（无评价为 null）")
-    private BigDecimal service_rating_wsh;
-    /**
-     * 展示含义：服务评价数。数据来源：{@code stats.count()}（:671）或 {@code 0L}（:673）。
-     * 计算/格式化：是，聚合计数。null 可能性：非 null；前端 ServiceDetail.vue:59 判真后展示评分区。
-     */
-    @Schema(description = "服务评价数")
-    private Long service_rating_count_wsh;
     /**
      * 展示含义：当前服务是否可以预约下单。数据来源：{@code reason == null}（:677），判定见 {@code bookableReason}（:757-765）。
      * 计算/格式化：是，服务端判定。null 可能性：非 null；前端 ServiceDetail.spec.js:62 等消费。

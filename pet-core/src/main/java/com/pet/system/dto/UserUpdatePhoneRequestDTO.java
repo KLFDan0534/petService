@@ -21,8 +21,8 @@ public class UserUpdatePhoneRequestDTO {
      * + Service 唯一性校验；合法值：中国大陆 11 位手机号且未被其他用户绑定；约束：非空 + 格式注解 + 唯一性；
      * 非法处理：空/格式错 → 400，已被绑定 → 400。
      */
-    @NotBlank(message = "Phone is required")
-    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "Invalid phone number")
+    @NotBlank(message = "手机号不能为空")
+    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
     @Schema(description = "手机号")
     private String phone_wsh;
 }

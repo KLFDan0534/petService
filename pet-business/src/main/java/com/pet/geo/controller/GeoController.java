@@ -33,6 +33,13 @@ public class GeoController {
     private int attendanceRadiusMeters;
 
     /**
+     * 交接距离校验调试开关（与 OrderServiceImpl.allowDebugSkipDistance 同源）。
+     * true = 服务端跳过交接距离校验，同时下发给前端，让前端也取消定位调用。
+     */
+    @Value("${order.handover.allow-debug-skip:false}")
+    private boolean allowDebugSkipDistance;
+
+    /**
      * 业务作用：向前端下发高德地图 API Key、安全密钥与两个距离半径配置。
      * 业务规则：API Key 为空时 enabled=false，前端据此判断是否启用地图能力。
      * 注意事项：该接口公开可访问且直接返回明文 API Key，属于设计上的取舍；handoverRadiusMeters 未做 trimToEmpty 处理，因为它是 int。
@@ -52,6 +59,8 @@ public class GeoController {
         dto.setSecurityCode(trimToEmpty(securityCode));
         dto.setHandoverRadiusMeters(handoverRadiusMeters);
         dto.setAttendanceRadiusMeters(attendanceRadiusMeters);
+        // 交接距离校验调试开关：true 时前端统一取消定位调用
+        dto.setHandoverDebugSkip(allowDebugSkipDistance);
         // Key 为空时前端视为未启用地图
         dto.setEnabled(!trimToEmpty(apiKey).isEmpty());
         return Result.success(dto);
@@ -61,7 +70,6 @@ public class GeoController {
      * 业务作用：把可空字符串 trim 后返回，null 转为空串。
      * 数据处理：null 返回 ""，否则返回 trim 结果。
      * 业务规则：不会返回 null。
-     * 注意事项：与 AmapGeoService.trimToNull 语义相反，此处保留空串而非 null。
      */
     private String trimToEmpty(String value) {
         return value == null ? "" : value.trim();

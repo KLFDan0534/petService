@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 public class OrderQuoteDTO {
+    @Schema(description = "送宠和接回的门店地址")
+    private String merchant_address_wsh;
     /** 合法值：night/session/hour（服务端以服务记录为准） */
     @Schema(description = "计费单位（服务端权威值）")
     private String billing_unit_wsh;

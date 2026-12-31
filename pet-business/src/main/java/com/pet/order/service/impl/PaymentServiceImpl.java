@@ -16,6 +16,7 @@ import com.pet.mq.MessageSender;
 import com.pet.order.dto.PaymentDTO;
 import com.pet.order.entity.Payment;
 import com.pet.order.entity.PetOrder;
+import com.pet.order.event.OrderPaidEvent;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.PaymentMapper;
 import com.pet.order.service.OrderService;
@@ -23,6 +24,7 @@ import com.pet.order.service.OrderStatusBroadcaster;
 import com.pet.order.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +40,7 @@ import java.util.stream.Collectors;
  * <p>
  * 负责支付记录的创建与执行。支持的支付方式包括：余额（内部账户）、微信、支付宝。
  * 支付执行会把订单从 PENDING 推进到 PAID，完成账务记账（从主人账户扣款或记入系统），
- * 并安排接单超时监控。
+ * 并立即触发系统自动派单，同时安排接单超时兜底监控。
  * <p>
  * <b>支付超时：</b> 订单必须在配置的时间窗口内完成支付（默认 15 分钟）。
  * 超时未支付的会触发订单自动取消。
@@ -60,6 +62,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final UserService userService;
     private final MessageSender messageSender;
     private final OrderService orderService;
+    private final ApplicationEventPublisher eventPublisher;
     private static final Duration PAYMENT_TIMEOUT = Duration.ofMillis(RabbitMQConfig.ORDER_PAYMENT_TIMEOUT_TTL_MS);
 
     /**
@@ -268,11 +271,14 @@ public class PaymentServiceImpl implements PaymentService {
         order.setStatus_wsh(OrderStatus.PAID);
         couponService.markUsedForOrder(order.getId_wsh(), order.getOrder_no_wsh());
         orderStatusBroadcaster.broadcast(order);
-        if (order.getKeeper_id_wsh() == null) {
-            // 无负责人的订单进入待分配池：实时通知同商家在职看护者，避免只能靠手动刷新
-            orderStatusBroadcaster.broadcastPoolChange(order, "pool-new");
+        try {
+            eventPublisher.publishEvent(new OrderPaidEvent(order.getId_wsh(), order.getOwner_id_wsh(),
+                    order.getMerchant_id_wsh(), order.getOrder_no_wsh(), paymentAmount));
+        } catch (Exception e) {
+            log.warn("发布订单支付成功通知事件失败，订单编号: {}", order.getOrder_no_wsh(), e);
         }
         scheduleAcceptTimeoutCheck(order);
+        scheduleAutoAssign(order);
     }
 
     /**
@@ -309,7 +315,6 @@ public class PaymentServiceImpl implements PaymentService {
      */
     @Override
     public PaymentDTO toDTO(Payment entity) {
-        log.info("将 Payment 实体转换为 DTO");
         if (entity == null) return null;
         PaymentDTO dto = new PaymentDTO();
         dto.setId_wsh(entity.getId_wsh());
@@ -410,6 +415,21 @@ public class PaymentServiceImpl implements PaymentService {
                 messageSender.sendOrderAcceptTimeout(orderNo);
             } catch (Exception e) {
                 log.warn("发送订单接单超时消息失败, 订单编号: {}", orderNo, e);
+            }
+        });
+    }
+
+    /** 支付事务提交后立即触发系统自动派单。 */
+    private void scheduleAutoAssign(PetOrder order) {
+        String orderNo = order.getOrder_no_wsh();
+        if (orderNo == null || orderNo.isBlank()) {
+            return;
+        }
+        AfterCommit.run(() -> {
+            try {
+                orderService.autoAssignPaidOrder(orderNo);
+            } catch (Exception e) {
+                log.warn("支付后自动派单失败, 订单编号: {}", orderNo, e);
             }
         });
     }

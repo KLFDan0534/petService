@@ -29,7 +29,7 @@ public class FavoriteService {
      * 业务作用：注入 FavoriteMapper，并把所有 FavoriteTargetResolver 按目标类型注册到 Map 中。
      * 业务规则：同一种目标类型不允许注册两个解析器。
      * 异常情况：
-     * 类型码不受支持时 requireSupported 抛异常；出现重复解析器抛 IllegalStateException("Duplicate favorite target resolver")，导致应用启动失败。
+     * 类型码不受支持时 requireSupported 抛异常；出现重复解析器抛 IllegalStateException("重复的收藏目标解析器")，导致应用启动失败。
      * 注意事项：解析器缺失不会导致启动失败，但该类型的收藏卡片会退化为占位内容。
      */
     public FavoriteService(FavoriteMapper favoriteMapper, List<FavoriteTargetResolver> targetResolvers) {
@@ -39,7 +39,7 @@ public class FavoriteService {
             String key = FavoriteTargetType.requireSupported(resolver.targetType());
             FavoriteTargetResolver previous = this.resolverMap.putIfAbsent(key, resolver);
             if (previous != null) {
-                throw new IllegalStateException("Duplicate favorite target resolver: " + key);
+                throw new IllegalStateException("重复的收藏目标解析器：" + key);
             }
         }
     }
@@ -146,7 +146,7 @@ public class FavoriteService {
      * 业务作用：把收藏记录按目标类型分组，调用对应解析器批量取摘要，再逐条拼成卡片。
      * 业务规则：没有注册解析器的类型不参与批量查询，直接走占位分支；记录为 null 时跳过。
      * 异常情况：入参为空返回 List.of()；解析器内部异常会向上抛出。
-     * 注意事项：按类型批量查询避免 N+1；占位描述为英文固定文案，与其它中文提示不一致。
+     * 注意事项：按类型批量查询避免 N+1；占位描述为中文固定文案，与其它提示保持一致。
      */
     private List<FavoriteCardDTO> buildCards(List<Favorite> records) {
         if (records == null || records.isEmpty()) {
@@ -187,7 +187,7 @@ public class FavoriteService {
                 mergeSummary(card, summary);
             } else {
                 card.setTitle_wsh(FavoriteTargetType.labelOf(type) + " #" + favorite.getTarget_id_wsh());
-                card.setDescription_wsh("Target is missing or no resolver is registered");
+                card.setDescription_wsh("该收藏目标不存在或暂不支持展示");
                 card.setDetail_url_wsh(FavoriteTargetType.detailPath(type, favorite.getTarget_id_wsh()));
             }
             result.add(card);

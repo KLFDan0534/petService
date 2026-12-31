@@ -7,8 +7,11 @@ import com.pet.common.Result;
 import com.pet.finance.dto.RechargeRequestDTO;
 import com.pet.finance.dto.WalletAdjustRequestDTO;
 import com.pet.finance.dto.WalletDTO;
+import com.pet.finance.entity.Wallet;
 import com.pet.finance.service.AccountingService;
 import com.pet.finance.service.WalletService;
+import com.pet.operation.entity.Notification;
+import com.pet.operation.service.NotificationService;
 import com.pet.security.JwtAuthenticationToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -31,10 +34,13 @@ public class WalletController {
 
     private final WalletService walletService;
     private final AccountingService accountingService;
+    private final NotificationService notificationService;
 
-        public WalletController(WalletService walletService, AccountingService accountingService) {
+        public WalletController(WalletService walletService, AccountingService accountingService,
+                                NotificationService notificationService) {
         this.walletService = walletService;
         this.accountingService = accountingService;
+        this.notificationService = notificationService;
     }
 
     /**
@@ -86,12 +92,12 @@ public class WalletController {
     /**
      * 业务作用：请求体为 null 时抛 400，避免后续空指针。
      * 业务规则：请求体必填。
-     * 异常情况：body 为 null 抛 BusinessException(400, "Request body cannot be empty")。
+     * 异常情况：body 为 null 抛 BusinessException(400, "请求体不能为空")。
      * 注意事项：泛型方法，当前仅被 recharge() 使用；adjustBalance() 未做同样的空体校验。
      */
     private <T> T requireBody(T body) {
         if (body == null) {
-            throw new BusinessException(400, "Request body cannot be empty");
+            throw new BusinessException(400, "请求体不能为空");
         }
         return body;
     }
@@ -140,21 +146,56 @@ public class WalletController {
         String mode = body.getMode_wsh();
         // 按调整方式分流到设置、入账、扣减
         if ("set".equals(mode)) {
-            return Result.success(walletService.toDTO(accountingService.setBalanceByAdmin(
-                    token.getUserId(), body.getUser_id_wsh(), body.getBalance_wsh(), requestId, body.getRemark_wsh())));
+            Wallet wallet = accountingService.setBalanceByAdmin(
+                    token.getUserId(), body.getUser_id_wsh(), body.getBalance_wsh(), requestId, body.getRemark_wsh());
+            notifyBalanceAdjusted(token.getUserId(), body.getUser_id_wsh(), "set",
+                    body.getBalance_wsh(), body.getRemark_wsh());
+            return Result.success(walletService.toDTO(wallet));
         }
         if ("add".equals(mode)) {
-            return Result.success(walletService.toDTO(accountingService.credit(
+            Wallet wallet = accountingService.credit(
                     body.getUser_id_wsh(), body.getAmount_wsh(), "admin_adjust", null,
                     "wallet_admin", String.valueOf(body.getUser_id_wsh()), requestId, body.getRemark_wsh(),
-                    token.getUserId())));
+                    token.getUserId());
+            notifyBalanceAdjusted(token.getUserId(), body.getUser_id_wsh(), "add",
+                    body.getAmount_wsh(), body.getRemark_wsh());
+            return Result.success(walletService.toDTO(wallet));
         }
         if ("subtract".equals(mode)) {
-            return Result.success(walletService.toDTO(accountingService.debit(
+            Wallet wallet = accountingService.debit(
                     body.getUser_id_wsh(), body.getAmount_wsh(), "admin_adjust", null,
                     "wallet_admin", String.valueOf(body.getUser_id_wsh()), requestId, body.getRemark_wsh(),
-                    token.getUserId())));
+                    token.getUserId());
+            notifyBalanceAdjusted(token.getUserId(), body.getUser_id_wsh(), "subtract",
+                    body.getAmount_wsh(), body.getRemark_wsh());
+            return Result.success(walletService.toDTO(wallet));
         }
         throw new BusinessException(400, "不支持的调整方式");
+    }
+
+    /** 管理员调整余额成功后通知用户；通知失败不影响调整结果。 */
+    private void notifyBalanceAdjusted(Long adminUserId, Long userId, String mode,
+                                       java.math.BigDecimal amount, String remark) {
+        if (userId == null) {
+            return;
+        }
+        try {
+            String action = switch (mode) {
+                case "set" -> "将您的钱包余额调整为 ¥" + (amount == null ? "0.00" : amount.toPlainString());
+                case "add" -> "向您的钱包余额增加 ¥" + (amount == null ? "0.00" : amount.toPlainString());
+                default -> "从您的钱包余额扣减 ¥" + (amount == null ? "0.00" : amount.toPlainString());
+            };
+            Notification notification = new Notification();
+            notification.setUser_id_wsh(userId);
+            notification.setSender_id_wsh(adminUserId);
+            notification.setTitle_wsh("钱包余额变动");
+            notification.setContent_wsh("管理员已" + action
+                    + (remark != null && !remark.isBlank() ? "，备注：" + remark.trim() : "") + "。");
+            notification.setType_wsh("wallet");
+            notification.setIs_read_wsh(0);
+            notificationService.create(notification);
+        } catch (Exception e) {
+            log.warn("管理员调整余额通知发送失败: userId={}, mode={}", userId, mode, e);
+        }
     }
 }

@@ -108,15 +108,6 @@ public class Merchant {
     private String business_license_wsh;
 
     /**
-     * 商家评分：展示用综合评分，DB 精度 decimal(3,2)，默认 5.00。
-     * 约束：HARD（DB decimal(3,2) DEFAULT '5.00'）；由统计服务写入，客户端不应直接指定；
-     * NULL 触发 1048/1364。
-     */
-    @TableField(value = "rating_wsh")
-    @Schema(description = "评分")
-    private BigDecimal rating_wsh;
-
-    /**
      * 入驻审核状态：商家准入状态。
      * 约束：LOGICAL（DB tinyint DEFAULT '0'、无 CHECK；Service 写入白名单）。
      * 合法值：0-待审核、1-通过、2-拒绝（来源：StatusCode.MERCHANT_*）；
@@ -157,6 +148,21 @@ public class Merchant {
     @TableField(value = "future_booking_enabled_wsh")
     @Schema(description = "是否接受未来预约: 0-关闭 1-开启(默认开启)")
     private Integer future_booking_enabled_wsh;
+
+    /**
+     * 是否要求寄养员打卡后才能接单：1-要求（默认）0-不要求。
+     */
+    @TableField(value = "attendance_required_wsh")
+    @Schema(description = "是否要求打卡后才能接单: 0-关闭 1-开启(默认开启)")
+    private Integer attendance_required_wsh;
+
+    @TableField(value = "default_max_pets_wsh", updateStrategy = FieldStrategy.NEVER)
+    @Schema(description = "寄养员提交申请时使用的每人接待上限")
+    private Integer default_max_pets_wsh;
+
+    public int defaultMaxPets() {
+        return default_max_pets_wsh != null && default_max_pets_wsh > 0 ? default_max_pets_wsh : 10;
+    }
 
     /**
      * 逻辑删除标志：0-未删除 1-已删除。

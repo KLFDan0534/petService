@@ -27,7 +27,7 @@ public class MerchantScopeResolver {
     public Long resolve(Long requestedMerchantId, JwtAuthenticationToken token) {
         if (JwtAuthenticationToken.isAdmin(token)) {
             if (requestedMerchantId == null) {
-                throw new BusinessException(400, "管理员必须显式指定目标商家 merchantId");
+                throw new BusinessException(400, "管理员必须显式指定目标商家ID");
             }
             Merchant merchant = merchantService.getById(requestedMerchantId);
             if (merchant == null) {

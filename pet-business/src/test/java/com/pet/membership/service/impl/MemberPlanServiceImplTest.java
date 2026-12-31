@@ -5,7 +5,6 @@ import com.pet.marketing.service.CouponService;
 import com.pet.membership.dto.MemberPlanCreateRequestDTO;
 import com.pet.membership.entity.MemberPlan;
 import com.pet.membership.mapper.MemberPlanMapper;
-import com.pet.membership.mapper.MembershipOrderMapper;
 import com.pet.membership.mapper.UserMembershipMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,6 @@ class MemberPlanServiceImplTest {
 
     @Mock private MemberPlanMapper memberPlanMapper;
     @Mock private UserMembershipMapper userMembershipMapper;
-    @Mock private MembershipOrderMapper membershipOrderMapper;
 
     @Mock private CouponService couponService;
     private MemberPlanServiceImpl service;
@@ -38,7 +36,6 @@ class MemberPlanServiceImplTest {
         service = new MemberPlanServiceImpl(
                 memberPlanMapper,
                 userMembershipMapper,
-                membershipOrderMapper,
                 couponService);
     }
 
@@ -94,7 +91,6 @@ class MemberPlanServiceImplTest {
         assertThrows(BusinessException.class, () -> service.deletePlan(9L));
 
         verify(memberPlanMapper, never()).deleteById(9L);
-        verify(membershipOrderMapper, never()).selectCount(any());
     }
 
     @Test

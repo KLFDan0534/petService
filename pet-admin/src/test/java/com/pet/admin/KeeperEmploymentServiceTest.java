@@ -1,7 +1,9 @@
 package com.pet.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.pet.boarding.dto.KeeperCreateRequestDTO;
+import com.pet.boarding.dto.KeeperUpdateRequestDTO;
 import com.pet.boarding.entity.Keeper;
 import com.pet.boarding.entity.Merchant;
 import com.pet.boarding.mapper.KeeperMapper;
@@ -10,6 +12,7 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.impl.KeeperServiceImpl;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
+import com.pet.operation.service.ReviewResultNotifier;
 import com.pet.order.mapper.OrderMapper;
 import com.pet.qualification.service.QualificationService;
 import com.pet.system.entity.Role;
@@ -17,6 +20,7 @@ import com.pet.system.entity.UserRole;
 import com.pet.system.mapper.RoleMapper;
 import com.pet.system.mapper.UserMapper;
 import com.pet.system.mapper.UserRoleMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,11 +62,17 @@ class KeeperEmploymentServiceTest {
     @Mock private OrderMapper orderMapper;
     @Mock private UserMapper userMapper;
     @Mock private ServiceItemMapper serviceItemMapper;
+    @Mock private ReviewResultNotifier reviewResultNotifier;
+
+    @BeforeAll
+    static void initMappings() {
+        var assistant = new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, Merchant.class);
+        TableInfoHelper.initTableInfo(assistant, Keeper.class);
+    }
 
     @Test
     void directoryLoadsMerchantNamesOnceAndLeavesCertificatesForDetails() {
-        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
-                new org.apache.ibatis.builder.MapperBuilderAssistant(new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Merchant.class);
         var store = merchant(MERCHANT_ID);
         store.setName_wsh("门店");
         when(merchantMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(store));
@@ -207,17 +219,38 @@ class KeeperEmploymentServiceTest {
         Keeper keeper = new Keeper();
         keeper.setId_wsh(KEEPER_ID);
         keeper.setUser_id_wsh(KEEPER_USER_ID);
+        keeper.setMerchant_id_wsh(MERCHANT_ID);
         keeper.setStatus_wsh(StatusCode.KEEPER_PENDING.getValue());
 
         when(keeperMapper.selectById(KEEPER_ID)).thenReturn(keeper);
+        when(merchantMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(merchant(MERCHANT_ID));
         when(roleMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeperRole());
         when(userRoleMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(userRoleMapper.restoreUserRole(KEEPER_USER_ID, KEEPER_ROLE_ID)).thenReturn(1);
 
-        service().approve(KEEPER_ID);
+        service().approveByMerchant(KEEPER_ID, MERCHANT_USER_ID);
 
         assertEquals(StatusCode.KEEPER_ACTIVE.getValue(), keeper.getStatus_wsh());
+        verify(qualificationService).approvePendingByOwner(
+                QualificationService.OWNER_TYPE_KEEPER, KEEPER_ID, MERCHANT_USER_ID);
+        verify(reviewResultNotifier).notifyResult(KEEPER_USER_ID, KEEPER_ID, "看护者入驻申请", true, null);
         verify(userRoleMapper, never()).insert(any(UserRole.class));
+    }
+
+    @Test
+    void rejectingKeeperNotifiesApplicant() {
+        Keeper keeper = new Keeper();
+        keeper.setId_wsh(KEEPER_ID);
+        keeper.setUser_id_wsh(KEEPER_USER_ID);
+        keeper.setMerchant_id_wsh(MERCHANT_ID);
+        keeper.setStatus_wsh(StatusCode.KEEPER_PENDING.getValue());
+        when(keeperMapper.selectById(KEEPER_ID)).thenReturn(keeper);
+        when(merchantMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(merchant(MERCHANT_ID));
+
+        service().rejectByMerchant(KEEPER_ID, MERCHANT_USER_ID);
+
+        assertEquals(StatusCode.KEEPER_REJECTED.getValue(), keeper.getStatus_wsh());
+        verify(reviewResultNotifier).notifyResult(KEEPER_USER_ID, KEEPER_ID, "看护者入驻申请", false, null);
     }
 
     @Test
@@ -238,27 +271,105 @@ class KeeperEmploymentServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {5, 6})
-    void createAfterResignedOrTerminatedKeeperReusesExistingProfileAsPending(int status) {
+    @ValueSource(ints = {2, 5, 6})
+    void reapplicationReusesProfileWithNewStoreCapacity(int status) {
         Keeper existing = activeKeeper();
         existing.setStatus_wsh(status);
+        existing.setMax_pets_wsh(3);
 
-        existing.setRating_wsh(BigDecimal.valueOf(4.3));
         KeeperCreateRequestDTO request = keeperCreateRequest(99L);
-        when(merchantMapper.selectById(99L)).thenReturn(merchant(99L));
+        Merchant nextStore = merchant(99L);
+        nextStore.setDefault_max_pets_wsh(7);
+        when(merchantMapper.selectById(99L)).thenReturn(nextStore);
         when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existing);
 
         Keeper result = service().create(request, KEEPER_USER_ID);
 
         assertEquals(existing.getId_wsh(), result.getId_wsh());
         assertEquals(99L, existing.getMerchant_id_wsh());
+        assertEquals(7, existing.getMax_pets_wsh());
         assertEquals("new keeper", existing.getName_wsh());
         assertEquals(StatusCode.KEEPER_PENDING.getValue(), existing.getStatus_wsh());
-        assertEquals(BigDecimal.valueOf(4.3), existing.getRating_wsh());
         verify(fileRecordService).requireQualificationImages(KEEPER_USER_ID, request.getQualification_image_wsh());
-        verify(keeperMapper).updateById(existing);
+        verify(keeperMapper).update(eq(existing), argThat(change -> change.getSqlSet().contains("max_pets_wsh")));
         verify(keeperMapper, never()).insert(any(Keeper.class));
         verify(qualificationService).createOrUpdatePending(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createUsesMerchantDefaultCapacity() {
+        Merchant store = merchant(MERCHANT_ID);
+        store.setDefault_max_pets_wsh(20);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(store);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+
+        Keeper result = service().create(keeperCreateRequest(MERCHANT_ID), KEEPER_USER_ID);
+
+        store.setDefault_max_pets_wsh(8);
+        assertEquals(20, result.getMax_pets_wsh());
+        verify(keeperMapper).insert(result);
+    }
+
+    @Test
+    void profileEditLeavesCapacityAloneAndReturnsTheLatestLimit() {
+        Keeper current = activeKeeper();
+        current.setMax_pets_wsh(9);
+        when(keeperMapper.selectById(KEEPER_ID)).thenReturn(current);
+        var edit = new KeeperUpdateRequestDTO();
+        edit.setName_wsh("changed");
+
+        assertEquals(9, service().update(KEEPER_ID, edit).getMax_pets_wsh());
+        var calls = inOrder(keeperMapper);
+        calls.verify(keeperMapper).updateById(argThat((Keeper patch) ->
+                "changed".equals(patch.getName_wsh()) && patch.getMax_pets_wsh() == null));
+        calls.verify(keeperMapper).selectById(KEEPER_ID);
+    }
+
+    @Test
+    void onlyOwningMerchantCanSetIndividualCapacity() {
+        when(keeperMapper.updateMaxPets(KEEPER_ID, 4, MERCHANT_USER_ID)).thenReturn(1);
+        Keeper keeper = activeKeeper();
+        keeper.setMax_pets_wsh(4);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
+        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(4L);
+        service().setMaxPets(KEEPER_ID, 4, MERCHANT_USER_ID);
+        assertEquals(4, keeper.getCurrent_pets_wsh());
+        assertEquals(StatusCode.KEEPER_BUSY.getValue(), keeper.getStatus_wsh());
+        BusinessException denied = assertThrows(BusinessException.class,
+                () -> service().setMaxPets(KEEPER_ID, 4, 999L));
+        assertEquals(403, denied.getCode());
+    }
+
+    @Test
+    void raisingCapacityRestoresAvailableKeeperButPreservesManualOffline() {
+        Keeper keeper = activeKeeper();
+        keeper.setStatus_wsh(StatusCode.KEEPER_BUSY.getValue());
+        keeper.setMax_pets_wsh(6);
+        Merchant store = merchant(MERCHANT_ID);
+        store.setStatus_wsh(StatusCode.MERCHANT_APPROVED.getValue());
+        store.setStore_status_wsh(1);
+        when(merchantMapper.selectById(MERCHANT_ID)).thenReturn(store);
+        when(keeperMapper.updateMaxPets(KEEPER_ID, 6, MERCHANT_USER_ID)).thenReturn(1);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
+        when(orderMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(4L);
+
+        service().setMaxPets(KEEPER_ID, 6, MERCHANT_USER_ID);
+        assertEquals(StatusCode.KEEPER_ACTIVE.getValue(), keeper.getStatus_wsh());
+
+        keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
+        keeper.setOffline_source_wsh(KeeperServiceImpl.OFFLINE_SOURCE_MANUAL);
+        service().setMaxPets(KEEPER_ID, 6, MERCHANT_USER_ID);
+        assertEquals(StatusCode.KEEPER_OFFLINE.getValue(), keeper.getStatus_wsh());
+    }
+
+    @Test
+    void capacityMustBeAPositiveInteger() {
+        for (Number invalid : new Number[]{null, 0, -1, 1.5, 2147483648L}) {
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> service().setMaxPets(KEEPER_ID, invalid, MERCHANT_USER_ID));
+            assertEquals(400, error.getCode());
+        }
+        org.mockito.Mockito.verifyNoInteractions(keeperMapper);
     }
 
     @ParameterizedTest
@@ -273,7 +384,7 @@ class KeeperEmploymentServiceTest {
         assertThrows(BusinessException.class,
                 () -> service().create(keeperCreateRequest(MERCHANT_ID), KEEPER_USER_ID));
 
-        verify(keeperMapper, never()).updateById(any(Keeper.class));
+        verify(keeperMapper, never()).update(any(), any());
         verify(keeperMapper, never()).insert(any(Keeper.class));
         verify(qualificationService, never()).createOrUpdatePending(any(), any(), any(), any(), any(), any(), any());
     }
@@ -288,13 +399,14 @@ class KeeperEmploymentServiceTest {
                 orderMapper,
                 userMapper,
                 fileRecordService,
-                serviceItemMapper);
+                serviceItemMapper,
+                reviewResultNotifier);
     }
 
     @Test
     void setOnlineStatusToOfflineRecordsManualSource() {
         Keeper keeper = activeKeeper();
-        when(keeperMapper.selectById(KEEPER_ID)).thenReturn(keeper);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
 
         service().setOnlineStatus(KEEPER_ID, StatusCode.KEEPER_OFFLINE.getValue());
 
@@ -307,7 +419,7 @@ class KeeperEmploymentServiceTest {
         Keeper keeper = activeKeeper();
         keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
         keeper.setOffline_source_wsh(KeeperServiceImpl.OFFLINE_SOURCE_MANUAL);
-        when(keeperMapper.selectById(KEEPER_ID)).thenReturn(keeper);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
 
         service().setOnlineStatus(KEEPER_ID, StatusCode.KEEPER_ACTIVE.getValue());
 
@@ -317,12 +429,50 @@ class KeeperEmploymentServiceTest {
     }
 
     @Test
+    void fullKeeperStaysBusyWhenGoingOnlineOrOpeningTheStore() {
+        Keeper keeper = activeKeeper();
+        keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
+        keeper.setMax_pets_wsh(2);
+        keeper.setCurrent_pets_wsh(3);
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
+        stubStoreKeeper(keeper);
+
+        service().setOnlineStatus(KEEPER_ID, StatusCode.KEEPER_ACTIVE.getValue());
+        assertEquals(StatusCode.KEEPER_BUSY.getValue(), keeper.getStatus_wsh());
+        keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
+        service().syncMerchantStoreStatus(MERCHANT_ID, true);
+        assertEquals(StatusCode.KEEPER_BUSY.getValue(), keeper.getStatus_wsh());
+    }
+
+    @Test
+    void statusChangesRespectFullOccupancyCommittedBeforeTheLock() {
+        Keeper keeper = activeKeeper();
+        keeper.setMax_pets_wsh(1);
+        keeper.setCurrent_pets_wsh(1);
+        keeper.setStatus_wsh(StatusCode.KEEPER_BUSY.getValue());
+        when(keeperMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(keeper);
+        stubStoreKeeper(keeper);
+
+        var service = service();
+        service.syncMerchantStoreStatus(MERCHANT_ID, false);
+        assertThrows(BusinessException.class, () -> service.setOnlineStatus(KEEPER_ID, StatusCode.KEEPER_OFFLINE.getValue()));
+
+        verify(keeperMapper).selectList(argThat(q -> q.getSqlSegment().endsWith("FOR UPDATE")));
+        verify(keeperMapper).selectOne(argThat(q -> q.getSqlSegment().endsWith("FOR UPDATE")));
+        verify(keeperMapper, never()).updateById(any(Keeper.class));
+    }
+
+    private void stubStoreKeeper(Keeper keeper) {
+        when(keeperMapper.selectObjs(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(KEEPER_ID));
+        when(keeperMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(keeper));
+    }
+
+    @Test
     void storeOpenSyncDoesNotResetManualOfflineKeeper() {
         Keeper keeper = activeKeeper();
         keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
         keeper.setOffline_source_wsh(KeeperServiceImpl.OFFLINE_SOURCE_MANUAL);
-        when(keeperMapper.selectList(any(LambdaQueryWrapper.class)))
-                .thenReturn(java.util.List.of(keeper));
+        stubStoreKeeper(keeper);
 
         service().syncMerchantStoreStatus(MERCHANT_ID, true);
 
@@ -336,8 +486,7 @@ class KeeperEmploymentServiceTest {
         Keeper keeper = activeKeeper();
         keeper.setStatus_wsh(StatusCode.KEEPER_OFFLINE.getValue());
         keeper.setOffline_source_wsh(KeeperServiceImpl.OFFLINE_SOURCE_SYSTEM);
-        when(keeperMapper.selectList(any(LambdaQueryWrapper.class)))
-                .thenReturn(java.util.List.of(keeper));
+        stubStoreKeeper(keeper);
 
         service().syncMerchantStoreStatus(MERCHANT_ID, true);
 
@@ -350,8 +499,7 @@ class KeeperEmploymentServiceTest {
     void storeCloseSyncMarksActiveKeeperOfflineWithSystemSource() {
         Keeper keeper = activeKeeper();
         keeper.setOffline_source_wsh(KeeperServiceImpl.OFFLINE_SOURCE_MANUAL);
-        when(keeperMapper.selectList(any(LambdaQueryWrapper.class)))
-                .thenReturn(java.util.List.of(keeper));
+        stubStoreKeeper(keeper);
 
         service().syncMerchantStoreStatus(MERCHANT_ID, false);
 
@@ -389,7 +537,6 @@ class KeeperEmploymentServiceTest {
         request.setName_wsh("new keeper");
         request.setPhone_wsh("13800000000");
         request.setExperience_years_wsh(3);
-        request.setMax_pets_wsh(2);
         request.setBio_wsh("careful");
         request.setQualification_image_wsh("front.png,back.png");
         return request;

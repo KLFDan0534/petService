@@ -4,7 +4,6 @@ import com.pet.finance.dto.WalletDTO;
 import com.pet.finance.entity.Wallet;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.pet.common.PageRequestDTO;
-import java.util.List;
 
 public interface WalletService {
     /**
@@ -18,27 +17,6 @@ public interface WalletService {
      * @return 钱包实体（新建或已有）
      */
     Wallet getByUserId(Long userId);
-    /**
-     * 按钱包 ID 查询
-     *
-     * 业务作用：根据钱包 ID 查询钱包详情。
-     * 业务规则：不存在时抛出 BusinessException。
-     * 异常情况：钱包不存在时抛出 BusinessException("钱包不存在")。
-     *
-     * @param id 钱包 ID
-     * @return 钱包实体，不存在时抛出 BusinessException
-     */
-    Wallet getById(Long id);
-    /**
-     * 获取所有钱包列表
-     *
-     * 业务作用：获取所有钱包列表（按创建时间倒序，最多 1000 条）。
-     * 业务规则：最多返回 1000 条。
-     * 注意事项：默认上限 1000 条。
-     *
-     * @return 钱包列表
-     */
-    List<Wallet> listAll();
 
     /**
      * 分页获取钱包列表

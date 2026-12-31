@@ -11,6 +11,7 @@ import com.pet.boarding.mapper.ServiceItemMapper;
 import com.pet.boarding.service.BusinessHoursService;
 import com.pet.boarding.service.BusinessHoursTargetResolver;
 import com.pet.boarding.service.KeeperAttendanceService;
+import com.pet.boarding.service.KeeperService;
 import com.pet.boarding.service.MerchantService;
 import com.pet.common.BusinessException;
 import com.pet.common.StatusCode;
@@ -22,7 +23,6 @@ import com.pet.order.mapper.OrderMapper;
 import com.pet.order.mapper.PaymentMapper;
 import com.pet.order.service.OrderSnapshotService;
 import com.pet.order.service.OrderStatusBroadcaster;
-import com.pet.customer.mapper.RatingMapper;
 import com.pet.order.service.impl.OrderServiceImpl;
 import com.pet.pet.entity.Pet;
 import com.pet.pet.mapper.PetMapper;
@@ -53,6 +53,7 @@ import static org.mockito.Mockito.when;
 class OrderFulfillmentWindowBusinessHoursTest {
 
     @Mock private OrderMapper orderMapper;
+    @Mock private KeeperService keeperService;
     @Mock private com.pet.boarding.mapper.ServiceCategoryMapper serviceCategoryMapper;
     @Mock private PaymentMapper paymentMapper;
     @Mock private PetMapper petMapper;
@@ -72,7 +73,6 @@ class OrderFulfillmentWindowBusinessHoursTest {
     @Mock private BusinessHoursService businessHoursService;
 
     private final BusinessHoursTargetResolver resolver = new BusinessHoursTargetResolver();
-    @Mock private RatingMapper ratingMapper;
 
     @Test
     void deliveryOutsideBusinessHoursIsRejectedAtCreation() {
@@ -158,9 +158,9 @@ class OrderFulfillmentWindowBusinessHoursTest {
         return new OrderServiceImpl(
                 orderMapper, petMapper, keeperMapper, merchantMapper,
                 merchantService, serviceItemMapper, userMapper, orderSnapshotService,
-                eventPublisher, qualificationService, orderStatusBroadcaster,
+                eventPublisher, orderStatusBroadcaster,
                 messageSender, accountingService, keeperAttendanceService,
-                couponService, businessHoursService, resolver, ratingMapper, serviceCategoryMapper);
+                couponService, businessHoursService, resolver, serviceCategoryMapper, keeperService);
     }
 
     /** Stubs the entity lookups needed before validateFulfillmentWindow executes. */
