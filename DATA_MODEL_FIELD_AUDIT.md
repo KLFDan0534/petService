@@ -13,7 +13,7 @@
 - Java 17 + Spring Boot 3.2.5 + MyBatis-Plus + MySQL 8 + Redis + RabbitMQ + MinIO；前端 Vue3 + Vite + Pinia。
 - 数据库字段 / 实体 / DTO / 前端传输字段统一 `_wsh` 后缀。
 - 8 个后端模块：`pet-admin`（管理端）、`pet-ai`、`pet-business`（核心业务）、`pet-common`、`pet-framework`、`pet-security`、`pet-system`、`pet-web`（无 Java 源码）；`pet-allinone` 无 Java 源码。
-- 状态体系以 `final class + public static final String` 常量为主，仅 `StatusCode`、`UserProfileAction` 为真 `enum`。全项目数据库**无任何 CHECK 约束**，枚举取值靠常量类 + Service `if` 判断。
+- 状态体系以 `final class + public static final String` 常量为主，仅 `StatusCode` 为 `enum`。全项目数据库**无任何 CHECK 约束**，枚举取值靠常量类 + Service `if` 判断。
 
 ### 1.2 审计统计（真实扫描，非估算）
 
@@ -26,7 +26,7 @@
 | Request 类（以 `*RequestDTO.java` 命名，计入 DTO） | 已含于 155 |
 | Response 类（以 `*Response.java`/`*ResponseVO.java` 命名） | 已含于 DTO/VO |
 | Query 类（以 `*QueryDTO.java` 命名，计入 DTO） | 已含于 155 |
-| Enum 类 | 2（`StatusCode`、`UserProfileAction`） |
+| Enum 类 | 1（`StatusCode`） |
 | 状态/常量类（String 常量容器） | 15 |
 | 目标类合计 | 262 |
 | 总字段数（含常量字段） | 约 2246 |
@@ -171,7 +171,7 @@
 | 长度 | 36 处 DDL 源之间漂移（operation_log、ai_config 等） |
 | 默认值 | 状态/单位 DEFAULT 已由 V20261110_001 移除，须应用显式赋值 |
 | 唯一约束 | Java 侧无对应注解，全部依赖 DDL |
-| 枚举约束 | DB 无 CHECK；Java 侧常量类/枚举（仅 StatusCode、UserProfileAction 为 enum） |
+| 枚举约束 | DB 无 CHECK；Java 侧常量类/枚举（仅 StatusCode 为 enum） |
 | 自动填充 | `MyBatisPlusConfig` strictInsertFill/strictUpdateFill，字段已有值不覆盖 |
 
 ---

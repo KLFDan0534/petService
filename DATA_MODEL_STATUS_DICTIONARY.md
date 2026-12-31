@@ -11,7 +11,7 @@
 
 | 项 | 结论 |
 |---|---|
-| 状态定义形式 | 以 `final class + public static final String` 常量为主；仅 `StatusCode`、`UserProfileAction` 为真 `enum` |
+| 状态定义形式 | 以 `final class + public static final String` 常量为主；仅 `StatusCode` 为 `enum` |
 | DB 层枚举校验 | **无 CHECK**；状态列为 `varchar(20)` / `tinyint` / `int`，部分有 DEFAULT 与 COMMENT |
 | 合法值来源 | 常量类字段 + Service `if` 白名单 + CAS `WHERE status=<前态>` |
 | 非法值入库 | 接口路径多被白名单/CAS 拦截；直连改库可写入任意值，导致后续 CAS 落空、业务卡死 |
@@ -35,25 +35,26 @@
 | `in_progress` | 服务中 | 看护者 | `received` | `completed` |
 | `completed` | 已完成 | 看护者/系统 | `in_progress` | 终态 |
 | `cancelled` | 已取消 | 用户/商家/系统超时 | `pending`/`paid` | 终态 |
-| `refunding` | 退款中 | 用户发起 | `paid`/`confirmed` | `refunded`/回退 |
-| `refunded` | 已退款 | 审核通过+财务 | `refunding` | 终态 |
+| `refunding` | 退款中 | 用户发起 | `paid`/`confirmed`/`received`/`in_progress` | `refunded`/回退 |
+| `refunded` | 已退款 | 未接收直接退款 / 管理员审核完成 | `refunding` | 终态 |
 
 **流转图**：
 ```
 pending --付款--> paid --接单/指派--> confirmed --交接码--> received --开始照片--> in_progress --完成--> completed
   |                    |
   +--取消--> cancelled  +--退款申请--> refunding --退款完成--> refunded
-                                          +--驳回--> 回退(paid/confirmed)
+                                          +--驳回--> 回退(退款前状态：paid/confirmed/received/in_progress)
+未接收（paid/confirmed 且 received_at 为空）直接自动退款完成；已接收/服务中进入 pending 由管理员审核
 管理端手动接口仅允许: confirmed -> received -> in_progress（MANUAL_TRANSITIONS，OrderStatus.java:74-77）
 ```
 
-**流转取证**：`pending→paid` PaymentServiceImpl.java:320-328；`paid→confirmed` OrderServiceImpl.java:858-862/900-903；`confirmed→received` :1290-1315（交接码 CAS）；`received→in_progress` :1394-1408（开始照片 CAS）；`in_progress→completed` :1471-1472/1597-1601；`paid/confirmed→refunding` RefundServiceImpl.java:53-55（白名单 `REFUNDABLE_ORDER_STATUSES=Set.of(PAID,CONFIRMED)`）+ :198-206 CAS；管理员修正 `updateOrderStatus()` OrderServiceImpl.java:1673-1704（白名单 :106-110 + `guardManualStatusUpdate()` :1719-1727 禁止跳步/倒退/碰资金态）。
+**流转取证**：`pending→paid` PaymentServiceImpl.java:320-328；`paid→confirmed` OrderServiceImpl.java:858-862/900-903；`confirmed→received` :1290-1315（交接码 CAS）；`received→in_progress` :1394-1408（开始照片 CAS）；`in_progress→completed` :1471-1472/1597-1601；`paid/confirmed/received/in_progress→refunding` RefundServiceImpl.java（白名单 `REFUNDABLE_ORDER_STATUSES`，未接收的 PAID/CONFIRMED 直接自动完成退款，RECEIVED/IN_PROGRESS 进入待管理员审核）+ CAS；管理员修正 `updateOrderStatus()` OrderServiceImpl.java:1673-1704（白名单 :106-110 + `guardManualStatusUpdate()` :1719-1727 禁止跳步/倒退/碰资金态）。
 
 **权限**：管理员手动修正仅 `confirmed→received→in_progress`，不得触碰 paid/completed/cancelled/refunding/refunded（资金态必须走专用接口）。
 
 **历史遗留**：`delivered` 在 Java 全项目 grep 无任何匹配，`OrderStatus.java:35` 明确"主人不需要手动标记已送达"；DB 仅有 `delivered_at_wsh` 时间戳快照字段，非状态值。
 
-**前后端对照**：`statusMaps.js:2-12` 9 值键与后端一致。**不一致**：`AdminOrders.vue:190-196` 筛选 tab 仅 7 项，缺 `received`/`refunding`/`refunded`。
+**前后端对照**：`statusMaps.js:2-12` 9 值键与后端一致；`AdminOrders.vue` 筛选 tab 已补齐 `received`/`refunding`/`refunded`。
 
 **非法值行为**：接口写入均有白名单/CAS，非法值抛 400；直连改库写 `foo` 后 DB 接受，但所有 CAS 落空 → 订单永久卡死。
 
@@ -82,16 +83,17 @@ pending --付款--> paid --接单/指派--> confirmed --交接码--> received --
 
 | 值 | 含义 | 触发角色 | 前置 | 后继 |
 |---|---|---|---|---|
-| `pending` | 退款申请中 | 用户（:213 创建） | 无 | `approved`/`rejected` |
-| `approved` | 审核通过 | 商家/管理员（:231-243） | `pending` | `completed` |
-| `completed` | 退款完成 | 财务（:263-312） | `approved` | 终态 |
-| `rejected` | 审核拒绝 | 商家/管理员（:372-384） | `pending` | 终态 |
+| `pending` | 退款申请中（已送达/服务中订单待管理员审核） | 用户（未送达订单会在同一事务内继续自动流转，不落为终态） | 无 | `completed`/`rejected`（`approved` 仅事务内过渡） |
+| `approved` | 审核通过（事务内过渡态，仅兼容历史遗留记录） | 管理员审核通过 / 未送达订单直接退款自动通过 | `pending` | `completed` |
+| `completed` | 退款完成（资金退回，MQ 异步通知用户） | 未送达直接退款自动完成 / 管理员通过退款（approve 同事务直接完成） | `pending`/`approved` | 终态 |
+| `rejected` | 审核拒绝（订单回退退款前状态） | 管理员（驳回原因必填） | `pending` | 终态 |
 
-**流转图**：`pending --通过--> approved --完成--> completed`；`pending --驳回--> rejected`（订单 refunding 同步回退 paid/confirmed）。
-**取证**：`pending→approved` CAS :235-241；`approved→completed` CAS :309-313 + 订单 refunding→refunded CAS :318-323；`pending→rejected` CAS :376-382 + 订单回退 :393-397。
-**权限**：审核（approve/reject）限商家/管理员，完成（completed）限财务。
+**流转图**：`pending --通过（确认弹窗后同事务转账）--> completed`；`pending --驳回--> rejected`（订单 refunding 同步回退至退款前状态 paid/confirmed/received/in_progress）。`approved` 仅作为事务内过渡态并兼容历史数据，不再作为独立可停留状态。
+**补充字段**：`reject_reason_wsh`（管理员驳回原因，随站内信告知用户）、`merchant_reason_wsh`（商家后台针对待审核退款提交的申诉理由，供管理员审核查看，不改变退款状态；用户端接口不下发）。
+**权限**：审核（approve/reject）限管理员（`complete` 保留兼容历史 `approved` 记录）；商家仅可查看本店退款并提交申诉理由；未送达订单（PAID/CONFIRMED 且无接收时间）由系统直接自动退款。
+**通知**：用户发起退款后事务提交后投递 `order.refund.apply` MQ，消费者 `OrderRefundApplyListener` 给订单所属商家创建站内通知（发起用户、订单号、金额、原因）；退款完成后（含直接退款）投递 `order.refund` MQ，消费者 `OrderRefundCompleteListener` 异步创建用户站内通知并返还优惠券。
 **前后端对照**：`statusMaps.js:15-20` 4 值完全一致。
-**非法值行为**：审核接口前置态判断 + CAS，非法目标值无外部入口；直连改库写非法值→`in(RefundStatus.PENDING, APPROVED)` 查询（:193）漏单。
+**非法值行为**：审核接口前置态判断 + CAS，非法目标值无外部入口；直连改库写非法值→`in(RefundStatus.PENDING, APPROVED)` 查询漏单。
 
 ---
 
@@ -127,14 +129,14 @@ pending --付款--> paid --接单/指派--> confirmed --交接码--> received --
 ## 9. 内容/评价审核状态 `content_review_wsh.status_wsh`
 `ReviewStatus.java:28-33`，值含 pending/approved/rejected 类（04-status.md:249-270）。`ContentReviewServiceImpl.java:86/99/114` 有前置态 if。
 
-## 10. 投诉处理状态 `complaint_wsh.status_wsh`
-04-status.md:271-293，含待处理/处理中/已解决类值；处理动作限客服/管理员。
+## 10. 投诉处理状态 `ticket_wsh.status_wsh`
+`kind_wsh = 'complaint'` 时，待处理（`pending`）可受理为 `processing`。两种状态均可解决为 `resolved` 或驳回为 `rejected`，结案后不能变更结论。
 
 ## 11. 会员状态族
 | 子域 | 表/字段 | 定义位置 |
 |---|---|---|
 | 11.1 用户当前会员 | `user_membership_wsh.status_wsh` | 04-status.md:296-303 |
-| 11.2 会员订单 | `membership_order_wsh.status_wsh` | :304-311 |
+| 11.2 会员订单（已下线，2026-12-28 删表） | ~~`membership_order_wsh.status_wsh`~~ | :304-311 |
 | 11.3 会员套餐 | `member_plan_wsh.status_wsh` | :312-319（`MemberPlanStatusRequestDTO` 白名单） |
 | 11.4 权益使用 | `membership_benefit_usage_wsh.usage_status_wsh` | :320-322 |
 | 11.5 会员事件 | `membership_event_wsh.event_status_wsh` | :323-327 |
@@ -155,7 +157,7 @@ pending --付款--> paid --接单/指派--> confirmed --交接码--> received --
 04-status.md:384-402；提现状态硬编码无常量（P1-9），审核/打款由财务触发。
 
 ## 17. 工单状态 / 分类 / 优先级 `ticket_wsh`
-04-status.md:403-421；**分类存在两套前端映射**（P2），与后端常量不一致。
+`kind_wsh = 'ticket'` 时，待处理（`pending`）可分配为 `processing`。两种状态均可解决为 `resolved`，完成后才能关闭为 `closed`。历史分类 `category_wsh = 'complaint'` 仍按普通工单处理。
 
 ## 18. 优惠券状态族
 | 子域 | 说明 |
@@ -184,7 +186,7 @@ pending --付款--> paid --接单/指派--> confirmed --交接码--> received --
 |---|---|---|---|
 | 1 | 看护者状态 | DB 注释 0=offline vs 代码 0=待审核；前端缺 5/6 映射，离职/终止误标"已通过" | X-07、04-status.md:198-226 |
 | 2 | 订单筛选 tab | `AdminOrders.vue:190-196` 缺 `received`/`refunding`/`refunded` | 04-status.md:21+ |
-| 3 | 工单分类 | 前端两套映射，与后端常量不一致 | 05-cross-mapping-b.md |
+| 3 | 工单分类 | 已统一前端分类映射，正式投诉由服务端按流程区分 | 05-cross-mapping-b.md |
 | 4 | 支付状态 | `failed` 前端有映射（`statusMaps.js:122-126`），后端无写入证据 | 04-status.md:77-100 |
 | 5 | 通知类型 | 前端 7 值 vs 后端 5 值 | 04-status.md、05-cross-mapping-b.md |
 
